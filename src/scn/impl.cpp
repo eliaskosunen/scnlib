@@ -1272,6 +1272,30 @@ SCN_MAYBE_UNUSED bool has_nonzero_significand_digit(std::string_view source,
     return false;
 }
 
+// Ends a hexfloat in `source` before its exponent, if the sign of the exponent
+// isn't followed by a digit. libstdc++ (GCC 12 and later) reads "1p+-1" as
+// 0x1p-1 for float and double, instead of stopping after "1".
+std::string_view trim_hex_exponent_without_digits(std::string_view source)
+{
+    // The exponent is the first character that can't be part of a hexfloat
+    // significand. The search also skips signs, so it can run past the end of
+    // the number into the text after it. Trimming there changes nothing,
+    // since `from_chars` doesn't read that far.
+    const auto exponent =
+        source.find_first_not_of("+-.0123456789abcdefABCDEFxX");
+    if (exponent == std::string_view::npos || exponent + 2 >= source.size()) {
+        return source;
+    }
+    const bool is_sign_without_digits =
+        (source[exponent] == 'p' || source[exponent] == 'P') &&
+        (source[exponent + 1] == '+' || source[exponent + 1] == '-') &&
+        char_to_int(source[exponent + 2]) >= 10;
+    if (is_sign_without_digits) {
+        return source.substr(0, exponent);
+    }
+    return source;
+}
+
 struct convert_from_chars {
     convert_from_chars(kind_type kind, unsigned options)
         : m_kind(kind), m_options(options)
@@ -1300,9 +1324,12 @@ struct convert_from_chars {
             }
         }
 
-        const auto result =
-            std::from_chars(source.data() + offset,
-                            source.data() + source.size(), value, flags);
+        auto input = source;
+        if (flags == std::chars_format::hex) {
+            input = trim_hex_exponent_without_digits(source);
+        }
+        const auto result = std::from_chars(
+            input.data() + offset, input.data() + input.size(), value, flags);
 
         if (SCN_UNLIKELY(result.ec == std::errc::invalid_argument)) {
             can_fallback = false;

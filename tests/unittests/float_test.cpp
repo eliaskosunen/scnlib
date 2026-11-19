@@ -179,6 +179,51 @@ TEST(FloatTest, HexFloatWithoutPrefix)
     }
 }
 
+testing::AssertionResult check_stops_before_exponent(std::string_view format,
+                                                     std::string_view source)
+{
+    const auto result = scn::scan<double>(source, scn::runtime_format(format));
+    if (!result) {
+        return testing::AssertionFailure()
+               << "Scanning " << source << " with " << format << " failed";
+    }
+    if (auto value_result = check_that(result->value(), testing::DoubleEq(1.0));
+        !value_result) {
+        return value_result << "\n  Scanning " << source << " with " << format;
+    }
+    if (result->begin() != source.begin() + 3) {
+        return testing::AssertionFailure()
+               << "Scanning " << source << " with " << format << " consumed "
+               << (result->begin() - source.begin()) << " characters";
+    }
+    return testing::AssertionSuccess();
+}
+
+// In "0x1p+-1", the exponent has a second sign where its digit should be, so
+// the exponent is invalid, and the value ends before the 'p'.
+TEST(FloatTest, HexFloatExponentWithTwoSigns)
+{
+    EXPECT_TRUE(check_stops_before_exponent("{}", "0x1p+-1"));
+    EXPECT_TRUE(check_stops_before_exponent("{}", "0x1p-+1"));
+    EXPECT_TRUE(check_stops_before_exponent("{}", "0x1p--1"));
+    EXPECT_TRUE(check_stops_before_exponent("{:a}", "0x1p+-1"));
+    EXPECT_TRUE(check_stops_before_exponent("{:a}", "0x1p-+1"));
+    EXPECT_TRUE(check_stops_before_exponent("{:a}", "0x1p--1"));
+
+    const auto deque_source = make_non_contiguous("0x1p+-1");
+    const auto deque_result = scn::scan<double>(deque_source, "{}");
+    ASSERT_THAT(deque_result, Succeeded());
+    EXPECT_DOUBLE_EQ(deque_result->value(), 1.0);
+    EXPECT_EQ(std::distance(deque_source.begin(), deque_result->begin()), 3);
+
+    // A valid exponent is read in full, also when a second exponent follows
+    const std::string_view valid = "0x1p+1 0x1p+-1";
+    const auto valid_result = scn::scan<double>(valid, "{}");
+    ASSERT_THAT(valid_result, Succeeded());
+    EXPECT_DOUBLE_EQ(valid_result->value(), 2.0);
+    EXPECT_EQ(valid_result->begin(), valid.begin() + 6);
+}
+
 TEST(FloatTest, SpecialValues)
 {
     auto result = scn::scan<double>("-infinity", "{}");
