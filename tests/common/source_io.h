@@ -90,6 +90,20 @@ inline unique_file make_temporary_file(std::string_view contents)
     return file;
 }
 
+#if SCN_POSIX
+// A read-only file over `storage`, which must outlive the file.
+// Null if the file can't be opened.
+inline unique_file make_memory_file(std::string& storage)
+{
+    // `fmemopen` may reject a size of zero, so use an empty temporary file
+    // for empty `storage` instead.
+    if (storage.empty()) {
+        return make_temporary_file("");
+    }
+    return unique_file{::fmemopen(&storage[0], storage.size(), "r")};
+}
+#endif  // SCN_POSIX
+
 // Removes the file when destroyed
 class temporary_file_path {
 public:
