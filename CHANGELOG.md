@@ -289,6 +289,8 @@ scn::scan<...>(in, ...);
    The value now ends before it, like with a set of only ASCII characters, instead of failing with `invalid_scanned_value`
  * Fix characters outside the BMP being transcoded with an invalid low surrogate when scanning a narrow source
    into a wide string with a 16-bit `wchar_t` (Windows)
+ * A truncated invalid UTF-8 sequence (like `"\xe6\n"`) now ends at the first code unit that can't continue it,
+   instead of taking in the delimiter after it
  * `scn::scan_int` now returns an error for an invalid base, and rejects unsupported types at compile time instead of failing to link.
    `scn::scan_int_exhaustive_valid` is now supported on big-endian platforms, and accepts leading zeroes.
  * Fix integer overflow not being detected for some 64-bit values with the maximum number of digits

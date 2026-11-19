@@ -112,4 +112,60 @@ TEST(TranscodeTest, Utf16SurrogatePair)
     scn::impl::transcode_to_string(utf16, to8);
     EXPECT_EQ(to8, utf8);
 }
+
+template <typename Dest, typename Source>
+testing::AssertionResult check_transcoded(Source input,
+                                          std::basic_string_view<Dest> expected)
+{
+    std::basic_string<Dest> result{};
+    scn::impl::transcode_to_string(input, result);
+    if (result != expected) {
+        return testing::AssertionFailure()
+               << "Expected: " << testing::PrintToString(expected)
+               << "\n  Actual: " << testing::PrintToString(result);
+    }
+    return testing::AssertionSuccess();
+}
+
+TEST(TranscodeTest, TruncatedUtf8EndsAtUnitThatCantContinueIt)
+{
+    // Lead byte of a three-byte sequence, then 'a'
+    EXPECT_TRUE(
+        check_transcoded<char32_t>("\xe6"
+                                   "a"sv,
+                                   U"\ufffd"
+                                   "a"sv));
+    // Two of three bytes, then 'a'
+    EXPECT_TRUE(
+        check_transcoded<char32_t>("\xe6\xa4"
+                                   "a"sv,
+                                   U"\ufffd"
+                                   "a"sv));
+    // The input ends in the middle of a four-byte sequence
+    EXPECT_TRUE(check_transcoded<char32_t>("\xf0\x9f"sv, U"\ufffd"sv));
+    // A second lead byte can't continue the first sequence
+    EXPECT_TRUE(
+        check_transcoded<char32_t>("\xe6\xe6"
+                                   "a"sv,
+                                   U"\ufffd\ufffd"
+                                   "a"sv));
+    // The same input, transcoded to UTF-16
+    EXPECT_TRUE(
+        check_transcoded<char16_t>("\xe6"
+                                   "a"sv,
+                                   u"\ufffd"
+                                   "a"sv));
+}
+
+TEST(TranscodeTest, TruncatedUtf16SurrogateEndsAtUnitThatCantContinueIt)
+{
+    const char16_t lone_high[] = {0xd800, u'a'};
+    EXPECT_TRUE(check_transcoded<char32_t>(std::u16string_view{lone_high, 2},
+                                           U"\ufffd"
+                                           "a"sv));
+
+    const char16_t trailing_high[] = {u'a', 0xd800};
+    EXPECT_TRUE(check_transcoded<char32_t>(
+        std::u16string_view{trailing_high, 2}, U"a\ufffd"sv));
+}
 }  // namespace

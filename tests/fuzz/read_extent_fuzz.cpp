@@ -23,7 +23,6 @@
 #include <scn/chrono.h>
 #endif
 
-#include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <iomanip>
@@ -48,23 +47,11 @@
 // string, and the high bit selects the delimiter. The rest of the input is the
 // value text. For a format string with two values, the first byte of the rest
 // chooses where to split the text between them.
-//
-// Set the environment variable `SCN_FUZZ_NO_KNOWN_CAUSES=1` to check reads past
-// the data even for the inputs that `known_cause` explains.
 
 namespace scn::fuzz {
 using namespace scn::test;
 
 namespace {
-// Causes of reads past the data that are known and not yet fixed.
-// To stop excusing a cause when it is fixed, delete its enumerator and the
-// condition in `known_cause`.
-enum known_cause_bit : unsigned {
-    // A UTF-8 sequence cut short by a unit that can't continue it, or by the
-    // end of the text, is read to the length that its first unit announces
-    truncated_sequence = 1,
-};
-
 // The value text can be incomplete (e.g., an escaped string without its
 // closing quote), and then the scan legitimately needs more data than there
 // is. With `needs_success`, reads past the data are checked only if the
@@ -78,40 +65,6 @@ enum class whitespace_policy { rejected, allowed };
 // With `fixed`, the value is complete after a known number of units, and the
 // scan must not read past the units it consumes.
 enum class value_length { variable, fixed };
-
-bool has_truncated_sequence(std::string_view text)
-{
-    for (std::size_t i = 0; i < text.size(); ++i) {
-        const auto len =
-            scn::detail::code_point_length_by_starting_code_unit(text[i]);
-        for (std::size_t j = 1; j < len; ++j) {
-            if (i + j >= text.size() ||
-                scn::detail::is_code_point_start(text[i + j])) {
-                return true;
-            }
-        }
-    }
-    return false;
-}
-
-unsigned known_cause(std::string_view text)
-{
-    static const bool disabled = [] {
-        const char* env = std::getenv("SCN_FUZZ_NO_KNOWN_CAUSES");
-        return env != nullptr && env[0] == '1';
-    }();
-    if (disabled) {
-        return 0;
-    }
-
-    unsigned causes = 0;
-
-    if (has_truncated_sequence(text)) {
-        causes |= truncated_sequence;
-    }
-
-    return causes;
-}
 
 template <typename T>
 bool same(const T& a, const T& b)
@@ -262,7 +215,6 @@ void check_source(const scan_case& input,
                   const outcome<Ts...>& observed,
                   bool measured,
                   bool check_trips,
-                  unsigned causes,
                   value_length length)
 {
     if (baseline.ok != observed.ok) {
@@ -288,7 +240,7 @@ void check_source(const scan_case& input,
         fail(input, source, "Error code differs from the baseline");
     }
 
-    if (check_trips && causes == 0 && observed.trips != 0) {
+    if (check_trips && observed.trips != 0) {
         std::cerr << "Pulled " << observed.extent << " units, "
                   << observed.trips << " reads past the end\n";
         fail(input, source, "Read past the available data");
@@ -321,14 +273,13 @@ void check_text(std::string_view format,
 
     const bool check_trips =
         trip_check == trip_check_policy::always || baseline.ok;
-    const auto causes = known_cause(text);
 
     {
         tripwire_state<char> state{data};
         lazy_tripwire_view<char> view{state};
         const auto observed = observe_range<Ts...>(view, state, format, true);
         check_source(input, "lazy view", baseline, observed, true, check_trips,
-                     causes, length);
+                     length);
     }
     {
         // Eager sources read one past by design, so only the result is
@@ -337,7 +288,7 @@ void check_text(std::string_view format,
         eager_tripwire_view<char> view{state};
         const auto observed = observe_range<Ts...>(view, state, format, false);
         check_source(input, "eager view", baseline, observed, false, false,
-                     causes, length);
+                     length);
     }
 #if !SCN_DISABLE_IOSTREAM
     for (bool report_available : {true, false}) {
@@ -351,7 +302,7 @@ void check_text(std::string_view format,
             name = "istream pipe";
             istream_length = value_length::variable;
         }
-        check_source(input, name, baseline, observed, true, check_trips, causes,
+        check_source(input, name, baseline, observed, true, check_trips,
                      istream_length);
     }
 #endif

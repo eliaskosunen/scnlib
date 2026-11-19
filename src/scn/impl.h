@@ -1888,8 +1888,16 @@ constexpr auto get_next_code_point(std::basic_string_view<CharT> input)
         return {get_start_for_next_code_point(input),
                 detail::invalid_code_point};
     }
-    if (SCN_UNLIKELY(len > input.size())) {
-        return {input.end(), detail::invalid_code_point};
+    // A sequence that has fewer units than its first unit says is invalid.
+    // It ends before the first unit that starts a code point, so that the next
+    // code point is decoded from there.
+    std::size_t available = 1;
+    while (available < len && available < input.size() &&
+           !detail::is_code_point_start(input[available])) {
+        ++available;
+    }
+    if (SCN_UNLIKELY(available < len)) {
+        return {input.begin() + available, detail::invalid_code_point};
     }
 
     return {input.begin() + len,
@@ -2875,7 +2883,16 @@ auto read_code_point_into(Range range)
         return {it, string_type(range.begin(), 1)};
     }
 
-    ranges::advance(it, static_cast<std::ptrdiff_t>(len), range.end());
+    // A sequence that has fewer units than its first unit says ends before the
+    // first unit that starts a code point. Otherwise, reading a truncated
+    // sequence would consume units of the next code point, and could wait for
+    // input that it doesn't need.
+    ++it;
+    for (std::size_t i = 1;
+         i < len && it != range.end() && !detail::is_code_point_start(*it);
+         ++i) {
+        ++it;
+    }
     return {it, string_type{range.begin(), it}};
 }
 

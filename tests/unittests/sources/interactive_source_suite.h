@@ -377,6 +377,19 @@ TYPED_TEST_P(InteractiveSourceTest, DoubleInfinityAndNan)
     EXPECT_TRUE(TestFixture::check_extent(report, "nan", "nan\n"));
 }
 
+// The delimiter follows the lead byte of a UTF-8 sequence, and ends the match
+// by not being a continuation byte
+TYPED_TEST_P(InteractiveSourceTest, DoubleAfterUtf8LeadByte)
+{
+    if constexpr (!TestFixture::narrow) {
+        GTEST_SKIP() << "Narrow only";
+    }
+    else {
+        EXPECT_TRUE(TestFixture::template test_failure<double>(
+            "{}", "\xe6\n", scn::scan_error::invalid_scanned_value, "\xe6\n"));
+    }
+}
+
 TYPED_TEST_P(InteractiveSourceTest, Bool)
 {
     EXPECT_TRUE(TestFixture::test_success_at_end("{}", "1\n", true, "1"));
@@ -414,6 +427,8 @@ TYPED_TEST_P(InteractiveSourceTest, CodePoint)
         EXPECT_TRUE(TestFixture::test_success_at_end("{}", "a\n", U'a', "a"));
         EXPECT_TRUE(TestFixture::test_success_at_end("{}", "\xc3\xa4\n",
                                                      U'\xe4', "\xc3\xa4"));
+        EXPECT_TRUE(TestFixture::template test_failure<char32_t>(
+            "{}", "\xe6\n", scn::scan_error::invalid_scanned_value, "\xe6\n"));
     }
 }
 
@@ -453,6 +468,8 @@ TYPED_TEST_P(InteractiveSourceTest, StringUtf8)
                                               "\xc3\xa4\xc3\xb6"));
         EXPECT_TRUE(TestFixture::test_success_at_end(
             "{:1}", "\xc3\xa4x", string{"\xc3\xa4"}, "\xc3\xa4"));
+        EXPECT_TRUE(TestFixture::template test_failure<string>(
+            "{:s}", "\xcf ", scn::scan_error::invalid_scanned_value, "\xcf "));
     }
 }
 
@@ -553,6 +570,7 @@ REGISTER_TYPED_TEST_SUITE_P(InteractiveSourceTest,
                             Pointer,
                             Double,
                             DoubleInfinityAndNan,
+                            DoubleAfterUtf8LeadByte,
                             Bool,
                             Char,
                             CodePoint,
