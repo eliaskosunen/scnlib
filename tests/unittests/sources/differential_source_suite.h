@@ -309,10 +309,6 @@ TYPED_TEST_P(DifferentialSourceTest, ManyIntegers)
 
 TYPED_TEST_P(DifferentialSourceTest, NestedScan)
 {
-    if (!TypeParam::contiguous) {
-        GTEST_SKIP() << "Known issue: a nested scan returns an iterator too "
-                        "far ahead";
-    }
     TypeParam source{"1 2 3 4 5 6"};
     ASSERT_TRUE(source.ok());
 

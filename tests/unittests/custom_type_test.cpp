@@ -542,13 +542,15 @@ TEST(CustomTypeTest, IteratorBeforeStartOfFieldNonContiguous)
 
 // Scans its value by calling `scn::scan<int>` on `ctx.range()`,
 // instead of reading from the context directly.
+// The nested scan has a format spec (`{:x}`) if `Hex` is set.
+template <bool Hex>
 struct delegating_int_wrapper {
     int value{};
 };
 }  // namespace
 
-template <>
-struct scn::scanner<delegating_int_wrapper, char> {
+template <bool Hex>
+struct scn::scanner<delegating_int_wrapper<Hex>, char> {
     template <typename ParseCtx>
     constexpr auto parse(ParseCtx& pctx) -> typename ParseCtx::iterator
     {
@@ -556,10 +558,11 @@ struct scn::scanner<delegating_int_wrapper, char> {
     }
 
     template <typename Context>
-    auto scan(delegating_int_wrapper& val, Context& ctx) const
+    auto scan(delegating_int_wrapper<Hex>& val, Context& ctx) const
         -> scn::scan_expected<typename Context::iterator>
     {
-        auto result = scn::scan<int>(ctx.range(), "{}");
+        auto result = scn::scan<int>(ctx.range(),
+                                     scn::runtime_format(Hex ? "{:x}" : "{}"));
         if (!result) {
             return scn::unexpected(result.error());
         }
@@ -569,12 +572,36 @@ struct scn::scanner<delegating_int_wrapper, char> {
 };
 
 namespace {
+TEST(CustomTypeTest, DelegatingAfterAnotherValueNonContiguous)
+{
+    auto src = make_non_contiguous("10 20 30");
+    auto result =
+        scn::scan<int, delegating_int_wrapper<false>, int>(src, "{} {} {}");
+    ASSERT_THAT(result, Succeeded());
+    auto [first, second, third] = result->values();
+    EXPECT_EQ(first, 10);
+    EXPECT_EQ(second.value, 20);
+    EXPECT_EQ(third, 30);
+}
+
+TEST(CustomTypeTest, DelegatingWithSpecsAfterAnotherValueNonContiguous)
+{
+    auto src = make_non_contiguous("10 14 30");
+    auto result =
+        scn::scan<int, delegating_int_wrapper<true>, int>(src, "{} {} {}");
+    ASSERT_THAT(result, Succeeded());
+    auto [first, second, third] = result->values();
+    EXPECT_EQ(first, 10);
+    EXPECT_EQ(second.value, 0x14);
+    EXPECT_EQ(third, 30);
+}
+
 // The nested scan syncs the buffer of the outer scan, which syncs it again
 // when it ends. The second sync must not keep what the first one left over.
 TEST(CustomTypeTest, DelegatingFromInputRangeLeavesNothingBehind)
 {
     auto input = scn::ranges::views::to_input(std::string_view{"12 34"});
-    auto result = scn::scan<delegating_int_wrapper, int>(input, "{} {}");
+    auto result = scn::scan<delegating_int_wrapper<false>, int>(input, "{} {}");
     ASSERT_THAT(result, Succeeded());
     auto [first, second] = result->values();
     EXPECT_EQ(first.value, 12);

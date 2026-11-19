@@ -2128,7 +2128,7 @@ scan_expected<std::ptrdiff_t> scan_simple_single_argument(
     auto reader = impl::default_arg_reader<detail::default_context<CharT>>{
         source, SCN_MOVE(args), loc};
     SCN_TRY(it, arg.visit(SCN_MOVE(reader)));
-    return it.position();
+    return it.position() - source.begin().position();
 }
 
 // Parses the specs of `format` into `specs`. `format` must have passed
@@ -2179,7 +2179,7 @@ scan_expected<std::ptrdiff_t> scan_single_argument_with_specs(
     auto reader =
         impl::arg_reader<detail::default_context<CharT>>{source, specs, loc};
     SCN_TRY(it, arg.visit(SCN_MOVE(reader)));
-    return it.position();
+    return it.position() - source.begin().position();
 }
 
 template <typename Context, typename ID, typename Handler>
@@ -2616,7 +2616,7 @@ scan_expected<std::ptrdiff_t> scan_and_sync_buffer(
     // successfully from what was read before it
     const bool failed = !end_position || !buffer.get_source_error();
 
-    if (auto pos = failed ? begin_position : *end_position;
+    if (auto pos = failed ? begin_position : begin_position + *end_position;
         SCN_UNLIKELY(!buffer.sync(pos))) {
         return detail::unexpected_scan_error(
             scan_error::invalid_source_state,
