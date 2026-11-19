@@ -12,6 +12,10 @@
 "\\u"
 "\\U"
 " "
+# values
+"true"
+"false"
+"2"
 # oddballs
 "\\"
 "\\\\"
