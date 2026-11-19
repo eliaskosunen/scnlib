@@ -128,19 +128,17 @@ struct outcome {
 template <typename... Ts, typename Range>
 outcome<Ts...> observe_range(Range& range,
                              tripwire_state<char>& state,
-                             std::string_view format,
-                             bool measure_consumed)
+                             std::string_view format)
 {
     outcome<Ts...> obs;
     auto result = scn::scan<Ts...>(range, scn::runtime_format(format));
     obs.extent = state.extent();
     obs.trips = state.trips();
     obs.record(result);
-    if (result && measure_consumed) {
-        const auto buffered = result->range()._get_first().size();
-        obs.consumed =
-            static_cast<long>(state.available().size() - buffered -
-                              (state.available().size() - state.position));
+    if (result) {
+        // What wasn't consumed is what is left in the range of the result
+        obs.consumed = static_cast<long>(state.available().size() -
+                                         collect(result->range()).size());
     }
     return obs;
 }
@@ -213,7 +211,6 @@ void check_source(const scan_case& input,
                   std::string_view source,
                   const outcome<Ts...>& baseline,
                   const outcome<Ts...>& observed,
-                  bool measured,
                   bool check_trips,
                   value_length length)
 {
@@ -229,7 +226,7 @@ void check_source(const scan_case& input,
         if (!same(baseline.values, observed.values)) {
             fail(input, source, "Value differs from the baseline");
         }
-        if (measured && baseline.consumed != observed.consumed) {
+        if (baseline.consumed != observed.consumed) {
             fail(input, source, "Consumed length differs from the baseline");
         }
     }
@@ -245,7 +242,7 @@ void check_source(const scan_case& input,
                   << observed.trips << " reads past the end\n";
         fail(input, source, "Read past the available data");
     }
-    if (measured && length == value_length::fixed && baseline.ok &&
+    if (length == value_length::fixed && baseline.ok &&
         static_cast<long>(observed.extent) > baseline.consumed) {
         std::cerr << "Pulled " << observed.extent << " units, consumed "
                   << baseline.consumed << '\n';
@@ -277,34 +274,26 @@ void check_text(std::string_view format,
     {
         tripwire_state<char> state{data};
         lazy_tripwire_view<char> view{state};
-        const auto observed = observe_range<Ts...>(view, state, format, true);
-        check_source(input, "lazy view", baseline, observed, true, check_trips,
+        const auto observed = observe_range<Ts...>(view, state, format);
+        check_source(input, "lazy view", baseline, observed, check_trips,
                      length);
     }
     {
-        // Eager sources read one past by design, so only the result is
-        // checked
         tripwire_state<char> state{data};
         eager_tripwire_view<char> view{state};
-        const auto observed = observe_range<Ts...>(view, state, format, false);
-        check_source(input, "eager view", baseline, observed, false, false,
+        const auto observed = observe_range<Ts...>(view, state, format);
+        check_source(input, "eager view", baseline, observed, check_trips,
                      length);
     }
 #if !SCN_DISABLE_IOSTREAM
-    for (bool report_available : {true, false}) {
-        const auto observed =
-            observe_istream<Ts...>(format, data, report_available);
-        // `scan_istream` reads all the data that a pipe reports as available,
-        // which can't block, so it may read past a fixed-length value
-        auto name = "istream unbuffered";
-        auto istream_length = length;
-        if (report_available) {
-            name = "istream pipe";
-            istream_length = value_length::variable;
-        }
-        check_source(input, name, baseline, observed, true, check_trips,
-                     istream_length);
-    }
+    // `scan_istream` reads all the data that a pipe reports as available,
+    // which can't block, so it may read past a fixed-length value
+    check_source(input, "istream pipe", baseline,
+                 observe_istream<Ts...>(format, data, true), check_trips,
+                 value_length::variable);
+    check_source(input, "istream unbuffered", baseline,
+                 observe_istream<Ts...>(format, data, false), check_trips,
+                 length);
 #endif
 }
 

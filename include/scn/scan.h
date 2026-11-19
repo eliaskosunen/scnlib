@@ -3736,6 +3736,17 @@ public:
     {
         return static_cast<std::size_t>(this->m_sentinel - this->m_iterator);
     }
+
+    // Unlike `std::ranges::subrange::advance`, `n` can't be negative,
+    // since `I` may be an input iterator.
+    constexpr subrange& advance(iter_difference_t<I> n)
+    {
+        SCN_EXPECT(n >= 0);
+        for (; n > 0 && this->m_iterator != this->m_sentinel; --n) {
+            ++this->m_iterator;
+        }
+        return *this;
+    }
 };
 
 template <typename I,
@@ -5392,7 +5403,55 @@ struct pair_concat_access {
         return it._get_first();
     }
 };
+
+// The rest of an input-only range after a scan, returned by `range()` of the
+// result.
+//
+// Incrementing the iterator of an input-only range can read the next element
+// from the source (e.g., `std::ranges::istream_view` reads from its stream),
+// and that read could wait for input that never comes. So the scan doesn't
+// increment the iterator past the last element it consumed. This view does it
+// on its first `begin()` instead: `count` is 1 if the scan consumed the element
+// at the iterator, and 0 otherwise.
+template <typename V>
+class input_drop_view : public view_interface<input_drop_view<V>> {
+    static_assert(input_range<V>);
+    static_assert(!forward_iterator<iterator_t<V>>);
+
+public:
+    input_drop_view(V base, range_difference_t<V> count)
+        : m_base(SCN_MOVE(base)), m_count(count)
+    {
+        SCN_EXPECT(count >= 0);
+    }
+
+    iterator_t<V> begin()
+    {
+        // Copies of the iterator of an input-only range read from the same
+        // source, so skipping the elements in a copy on every `begin()`, like
+        // `std::ranges::drop_view` does, would skip more each time.
+        // Instead, the stored view is advanced once.
+        if (m_count > 0) {
+            m_base.advance(m_count);
+            m_count = 0;
+        }
+        return ranges::begin(m_base);
+    }
+
+    sentinel_t<V> end() const noexcept(noexcept(std::declval<const V&>().end()))
+    {
+        return m_base.end();
+    }
+
+private:
+    V m_base;
+    range_difference_t<V> m_count;
+};
 }  // namespace detail
+
+template <typename V>
+inline constexpr bool enable_borrowed_range<detail::input_drop_view<V>> =
+    enable_borrowed_range<V>;
 
 namespace views {
 
@@ -6980,21 +7039,6 @@ private:
 template <typename R>
 basic_scan_forward_range_buffer(const R&) -> basic_scan_forward_range_buffer<R>;
 
-template <typename T>
-struct move_only_wrapper {
-    explicit move_only_wrapper(T&& val) : value(SCN_MOVE(val)) {}
-
-    move_only_wrapper(const move_only_wrapper&) = delete;
-    move_only_wrapper& operator=(const move_only_wrapper&) = delete;
-
-    move_only_wrapper(move_only_wrapper&&) = default;
-    move_only_wrapper& operator=(move_only_wrapper&&) = default;
-
-    ~move_only_wrapper() = default;
-
-    T value;
-};
-
 template <typename CharT>
 inline void set_unsynced_after_sync(std::basic_string<CharT>& unsynced,
                                     std::ptrdiff_t expected_position,
@@ -7040,26 +7084,27 @@ public:
               std::enable_if_t<is_not_self<R, basic_scan_input_range_buffer>>* =
                   nullptr>
     basic_scan_input_range_buffer(R&& r)
-        : base(typename base::non_contiguous_tag{}),
-          m_range(SCN_FWD(r)),
-          m_cursor(ranges::begin(m_range))
+        : base(typename base::non_contiguous_tag{}), m_range(SCN_FWD(r))
     {
     }
 
-    template <typename R,
-              std::enable_if_t<is_not_self<R, basic_scan_input_range_buffer>>* =
-                  nullptr>
-    basic_scan_input_range_buffer(R&& r,
-                                  std::basic_string_view<char_type> prelude)
-        : base(typename base::non_contiguous_tag{}, prelude),
-          m_range(SCN_FWD(r)),
-          m_cursor(ranges::begin(m_range))
-    {
-    }
-
+    // The iterator at the latest element read from the range.
+    // The first call gets it from `begin()` of the range, which can read from
+    // the underlying source (e.g., `std::ranges::istream_view` reads from its
+    // stream), so the buffer doesn't call this before its first fill.
     iterator& get_iterator()
     {
-        return m_cursor.value;
+        if (!m_cursor) {
+            m_cursor.emplace(ranges::begin(m_range));
+        }
+        return *m_cursor;
+    }
+
+    // Whether the element at `get_iterator()` was consumed, and the iterator
+    // still has to be incremented past it. Set by the last sync.
+    bool has_pending_increment() const
+    {
+        return m_increment_pending;
     }
 
     std::basic_string<char_type>& get_prelude()
@@ -7070,32 +7115,53 @@ public:
 private:
     bool do_fill() override
     {
-        if (m_cursor.value == ranges::end(m_range)) {
+        auto& it = get_iterator();
+        // Like `begin()`, `operator++` can read from the underlying source, so
+        // the iterator is incremented past the latest element only now that the
+        // next one is needed
+        if (m_increment_pending) {
+            ++it;
+            m_increment_pending = false;
+        }
+        if (it == ranges::end(m_range)) {
             return false;
         }
         if constexpr (mp_valid_v<less_than_compare, iterator, sentinel>) {
-            SCN_ASSERT(m_cursor.value < ranges::end(m_range));
+            SCN_ASSERT(it < ranges::end(m_range));
         }
         if (!this->m_current_view.empty()) {
             this->m_putback_buffer.insert(this->m_putback_buffer.end(),
                                           this->m_current_view.begin(),
                                           this->m_current_view.end());
         }
-        m_latest = *m_cursor.value;
-        ++m_cursor.value;
+        m_latest = *it;
+        m_increment_pending = true;
         this->m_current_view = std::basic_string_view<char_type>{&m_latest, 1};
-        if constexpr (mp_valid_v<less_than_compare, iterator, sentinel>) {
-            SCN_ASSERT(m_cursor.value <= ranges::end(m_range));
-        }
         return true;
     }
 
     bool do_sync(std::ptrdiff_t position) override
     {
-        if (position != this->chars_available()) {
-            detail::set_unsynced_after_sync(
-                m_prelude, position, this->chars_available(),
-                this->m_current_view, this->m_putback_buffer);
+        // The scan result starts with the code units after `position`. Those
+        // that the iterator has already passed can't be read from the range
+        // again, so they're kept in `m_prelude`.
+        // The latest element read is different: the iterator stays at it until
+        // the next fill. If the scan didn't consume it, the result reads it
+        // from the range, so it's left out of `m_prelude`. If the scan
+        // consumed it, `m_increment_pending` stays set, and the result
+        // increments the iterator past it on its first `begin()`.
+        auto unsynced_end = this->chars_available();
+        auto current_view = this->m_current_view;
+        if (m_increment_pending && position < unsynced_end) {
+            m_increment_pending = false;
+            // The latest element is the only code unit in `m_current_view`
+            --unsynced_end;
+            current_view = {};
+        }
+        if (position < unsynced_end) {
+            detail::set_unsynced_after_sync(m_prelude, position, unsynced_end,
+                                            current_view,
+                                            this->m_putback_buffer);
         }
         else {
             m_prelude.clear();
@@ -7105,8 +7171,9 @@ private:
 
     std::basic_string<char_type> m_prelude{};
     Range m_range;
-    move_only_wrapper<iterator> m_cursor;
+    std::optional<iterator> m_cursor{};
     char_type m_latest{};
+    bool m_increment_pending{false};
 };
 
 template <typename R>
@@ -9037,11 +9104,23 @@ struct scan_result_alias_base<S, std::enable_if_t<ranges::range<S>>> {
  *     `ranges::subrange<ranges::iterator_t<S>, ranges::sentinel_t<S>>`,
  *     accessible with the `range()` member function.
  *  3. If `ranges::input_range<S> && !ranges::forward_range<S>` is true,
- *     contains a `ranges::pair_concat_view`,
- *     where the first range type is a `std::basic_string`
- *     with the appropriate character type,
- *     and the second range type is a `ranges::subrange<ITER_T<S>, SENT_T<S>>`,
+ *     contains a `ranges::pair_concat_view` (like the C++26
+ *     `std::ranges::concat_view`, but can only contain two ranges),
  *     accessible with the `range()` member function.
+ *     Its first range is a `std::basic_string`
+ *     with the appropriate character type.
+ *     It holds the code units that the scan read but didn't consume,
+ *     except for the last one read, if the iterator is still at it.
+ *     Its second range is a view over `ITER_T<S>` and `SENT_T<S>`
+ *     that behaves like
+ *     `std::ranges::drop_view<ranges::subrange<ITER_T<S>, SENT_T<S>>>`,
+ *     with a count of 1 if the scan consumed the element at the iterator,
+ *     and 0 otherwise.
+ *     Like with `drop_view`, the iterator is incremented only in `begin()`,
+ *     because incrementing it can read the next element from the source
+ *     (e.g., from the stream of a `std::ranges::istream_view`).
+ *     Thus, the scan reads only the elements it needs to look at.
+ *     Unlike `drop_view`, only the first `begin()` increments the iterator.
  *     If `S` itself is a specialization of `ranges::pair_concat_view`,
  *     `ITER_T` and `SENT_T` are the iterator and sentinel types of
  *     the second range in `S`, respectively.
@@ -9366,20 +9445,17 @@ using borrowed_input_range_tail_subrange_t = std::conditional_t<
     ranges::borrowed_range<Range>,
     ranges::pair_concat_view<
         ranges::owning_view<std::basic_string<detail::char_t<Range>>>,
-        ranges::subrange<ranges::iterator_t<Range>, ranges::sentinel_t<Range>>>,
+        ranges::detail::input_drop_view<
+            ranges::subrange<ranges::iterator_t<Range>,
+                             ranges::sentinel_t<Range>>>>,
     ranges::dangling>;
 
+// A scan from the result of an earlier scan gives a result of the same type
 template <typename Range>
-using borrowed_flattened_concat_tail_subrange_t = std::conditional_t<
-    ranges::borrowed_range<Range>,
-    ranges::pair_concat_view<
-        ranges::owning_view<
-            std::basic_string<detail::char_t<remove_cvref_t<Range>>>>,
-        ranges::subrange<ranges::iterator_t<
-                             typename remove_cvref_t<Range>::second_range_type>,
-                         ranges::sentinel_t<typename remove_cvref_t<
-                             Range>::second_range_type>>>,
-    ranges::dangling>;
+using borrowed_pair_concat_tail_t =
+    std::conditional_t<ranges::borrowed_range<Range>,
+                       remove_cvref_t<Range>,
+                       ranges::dangling>;
 
 template <typename SourceRange>
 auto make_vscan_result_end(SourceRange& source)
@@ -9424,10 +9500,16 @@ template <typename SourceRange,
 auto make_vscan_result(SourceRange&& source, Buffer& buffer, std::ptrdiff_t)
     -> borrowed_input_range_tail_subrange_t<SourceRange>
 {
-    return ranges::pair_concat_view{
-        ranges::owning_view{std::basic_string<detail::char_t<SourceRange>>(
-            SCN_MOVE(buffer.get_prelude()))},
-        ranges::subrange{SCN_MOVE(buffer.get_iterator()), ranges::end(source)}};
+    using head_type =
+        ranges::owning_view<std::basic_string<detail::char_t<SourceRange>>>;
+    using tail_type = ranges::detail::input_drop_view<ranges::subrange<
+        ranges::iterator_t<SourceRange>, ranges::sentinel_t<SourceRange>>>;
+    using result_type = ranges::pair_concat_view<head_type, tail_type>;
+
+    return result_type{
+        head_type{SCN_MOVE(buffer.get_prelude())},
+        tail_type{{SCN_MOVE(buffer.get_iterator()), ranges::end(source)},
+                  buffer.has_pending_increment() ? 1 : 0}};
 }
 
 template <typename SourceRange,
@@ -9438,21 +9520,27 @@ template <typename SourceRange,
                                                   ranges::pair_concat_view>>* =
               nullptr>
 auto make_vscan_result(SourceRange&& source, Buffer& buffer, std::ptrdiff_t)
-    -> borrowed_flattened_concat_tail_subrange_t<SourceRange>
+    -> borrowed_pair_concat_tail_t<SourceRange>
 {
+    using result_type = remove_cvref_t<SourceRange>;
+    using head_type = typename result_type::first_range_type;
+    using tail_type = typename result_type::second_range_type;
+
     if (buffer.get_iterator()._is_first()) {
         auto it = SCN_MOVE(buffer.get_iterator()._get_first());
+        if (buffer.has_pending_increment()) {
+            ++it;
+        }
         auto& s = source._get_first();
         s.base().erase(s.begin(), it);
         s.base().insert(0, buffer.get_prelude());
-        return ranges::pair_concat_view{SCN_MOVE(s),
-                                        SCN_MOVE(source._get_second())};
+        return result_type{SCN_MOVE(s), SCN_MOVE(source._get_second())};
     }
 
-    return ranges::pair_concat_view{
-        ranges::owning_view{SCN_MOVE(buffer.get_prelude())},
-        ranges::subrange{SCN_MOVE(buffer.get_iterator()._get_second()),
-                         ranges::end(source._get_second())}};
+    return result_type{head_type{SCN_MOVE(buffer.get_prelude())},
+                       tail_type{{SCN_MOVE(buffer.get_iterator()._get_second()),
+                                  ranges::end(source._get_second())},
+                                 buffer.has_pending_increment() ? 1 : 0}};
 }
 
 inline auto make_vscan_result(std::FILE* source,
@@ -12485,7 +12573,7 @@ using scan_result_value_type = typename mp_cond<
     mp_bool<ranges::forward_range<Source>>,
     mp_defer<borrowed_tail_subrange_t, Source>,
     is_specialization_of<remove_cvref_t<Source>, ranges::pair_concat_view>,
-    mp_defer<borrowed_flattened_concat_tail_subrange_t, Source>,
+    mp_defer<borrowed_pair_concat_tail_t, Source>,
     mp_bool<ranges::input_range<Source>>,
     mp_defer<borrowed_input_range_tail_subrange_t, Source>,
     std::true_type,

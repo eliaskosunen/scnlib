@@ -64,8 +64,6 @@ template <bool Unbuffered>
 struct cfile_source {
     using char_type = char;
     static constexpr bool measures_read = Unbuffered;
-    static constexpr bool detects_trips = true;
-    static constexpr bool reads_one_unit_more = false;
 
     template <typename... Ts, typename Scan>
     static scan_report<Ts...> run(std::string_view input, Scan scan)
@@ -111,8 +109,6 @@ struct cfile_source {
 struct stdin_source {
     using char_type = char;
     static constexpr bool measures_read = false;
-    static constexpr bool detects_trips = true;
-    static constexpr bool reads_one_unit_more = false;
 
     template <typename... Ts, typename Scan>
     static scan_report<Ts...> run(std::string_view input, Scan scan)

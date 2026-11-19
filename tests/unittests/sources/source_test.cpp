@@ -263,7 +263,9 @@ TEST(SourceTest, SourceIsInputRange)
     using expected_result = scn::scan_expected<scn::scan_result<
         scn::ranges::pair_concat_view<
             scn::ranges::owning_view<std::string>,
-            scn::detail::borrowed_tail_subrange_t<decltype(input)&>>,
+            scn::ranges::detail::input_drop_view<scn::ranges::subrange<
+                scn::ranges::iterator_t<decltype(input)>,
+                scn::ranges::sentinel_t<decltype(input)>>>>,
         int>>;
     static_assert(std::is_same_v<decltype(result), expected_result>);
     ASSERT_THAT(result, Succeeded());
@@ -273,7 +275,9 @@ TEST(SourceTest, SourceIsInputRange)
     using expected_result2 = scn::scan_expected<scn::scan_result<
         scn::ranges::pair_concat_view<
             scn::ranges::owning_view<std::string>,
-            scn::detail::borrowed_tail_subrange_t<decltype(input)&>>,
+            scn::ranges::detail::input_drop_view<scn::ranges::subrange<
+                scn::ranges::iterator_t<decltype(input)>,
+                scn::ranges::sentinel_t<decltype(input)>>>>,
         double>>;
     static_assert(std::is_same_v<decltype(result2), expected_result2>);
     static_assert(std::is_same_v<expected_result::value_type::source_type,
@@ -323,6 +327,8 @@ TEST(SourceTest, SourceIsIstreamView)
     auto result = scn::scan<int>(view, "{}");
     ASSERT_THAT(result, Succeeded());
     EXPECT_EQ(result->value(), 123);
+    // The space ends the number, and nothing after it is extracted
+    EXPECT_EQ(stream.tellg(), 4);
 
     auto result2 = scn::scan<int>(result->range(), "{}");
     ASSERT_THAT(result2, Succeeded());

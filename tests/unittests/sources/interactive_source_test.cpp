@@ -33,17 +33,11 @@ namespace {
 using scn::test::tripwire_state;
 using scn::test::widen;
 
-constexpr bool range_extracts_ahead = true;
-
-// Scans an input-only `range` that reads from `state`.
-// The units the scan didn't consume are in the buffer of the result and in
-// the source. `extracts_ahead` is `true` if the range has already taken its
-// current unit out of the source, like `std::ranges::istream_view`.
+// Scans an input-only `range` that reads from `state`
 template <typename... Ts, typename CharT, typename Range, typename Scan>
 scan_report<Ts...> scan_range(Range& range,
                               tripwire_state<CharT>& state,
-                              Scan scan,
-                              bool extracts_ahead = false)
+                              Scan scan)
 {
     auto result = scan(range);
     scan_report<Ts...> report;
@@ -51,15 +45,9 @@ scan_report<Ts...> scan_range(Range& range,
     report.read = state.extent();
     report.read_past_input = state.tripped();
     if (result) {
-        const auto available_size = state.available().size();
-        const auto buffered = result->range()._get_first().size();
-        auto unread = available_size - state.position;
-        // The range holds a unit that it has taken out of the source, which
-        // still counts as unread (unless the scan tripped)
-        if (extracts_ahead && !state.tripped()) {
-            ++unread;
-        }
-        report.consumed = available_size - buffered - unread;
+        // What wasn't consumed is what is left in the range of the result
+        report.consumed = state.available().size() -
+                          scn::test::collect(result->range()).size();
     }
     return report;
 }
@@ -72,8 +60,6 @@ template <typename CharT, bool ReportsAvailable>
 struct istream_source {
     using char_type = CharT;
     static constexpr bool measures_read = !ReportsAvailable;
-    static constexpr bool detects_trips = true;
-    static constexpr bool reads_one_unit_more = false;
 
     template <typename... Ts, typename Scan>
     static scan_report<Ts...> run(std::string_view input, Scan scan)
@@ -98,17 +84,13 @@ template <typename CharT>
 struct istreambuf_view_source {
     using char_type = CharT;
     static constexpr bool measures_read = true;
-    static constexpr bool detects_trips = true;
-    // Known issue: the input range buffer advances the source right after
-    // reading a unit
-    static constexpr bool reads_one_unit_more = true;
 
     template <typename... Ts, typename Scan>
     static scan_report<Ts...> run(std::string_view input, Scan scan)
     {
         scn::test::tripwire_streambuf<CharT> buf{widen<CharT>(input)};
         auto view = scn::ranges::views::istreambuf(buf);
-        return scan_range<Ts...>(view, buf.state(), scan, range_extracts_ahead);
+        return scan_range<Ts...>(view, buf.state(), scan);
     }
 };
 
@@ -117,10 +99,6 @@ template <typename CharT>
 struct istream_view_source {
     using char_type = CharT;
     static constexpr bool measures_read = true;
-    static constexpr bool detects_trips = true;
-    // Known issue: the input range buffer advances the source right after
-    // reading a unit
-    static constexpr bool reads_one_unit_more = true;
 
     template <typename... Ts, typename Scan>
     static scan_report<Ts...> run(std::string_view input, Scan scan)
@@ -129,7 +107,7 @@ struct istream_view_source {
         std::basic_istream<CharT> stream{&buf};
         stream >> std::noskipws;
         auto view = std::ranges::basic_istream_view<CharT, CharT>(stream);
-        return scan_range<Ts...>(view, buf.state(), scan, range_extracts_ahead);
+        return scan_range<Ts...>(view, buf.state(), scan);
     }
 };
 #endif  // SCN_TEST_HAS_ISTREAM_VIEW
@@ -140,8 +118,6 @@ template <typename CharT>
 struct lazy_view_source {
     using char_type = CharT;
     static constexpr bool measures_read = true;
-    static constexpr bool detects_trips = true;
-    static constexpr bool reads_one_unit_more = false;
 
     template <typename... Ts, typename Scan>
     static scan_report<Ts...> run(std::string_view input, Scan scan)
@@ -158,10 +134,6 @@ template <typename CharT>
 struct eager_view_source {
     using char_type = CharT;
     static constexpr bool measures_read = true;
-    static constexpr bool detects_trips = true;
-    // Known issue: the input range buffer advances the source right after
-    // reading a unit
-    static constexpr bool reads_one_unit_more = true;
 
     template <typename... Ts, typename Scan>
     static scan_report<Ts...> run(std::string_view input, Scan scan)
@@ -177,10 +149,6 @@ template <typename CharT>
 struct generator_source {
     using char_type = CharT;
     static constexpr bool measures_read = true;
-    static constexpr bool detects_trips = true;
-    // Known issue: the input range buffer advances the source right after
-    // reading a unit
-    static constexpr bool reads_one_unit_more = true;
 
     template <typename... Ts, typename Scan>
     static scan_report<Ts...> run(std::string_view input, Scan scan)

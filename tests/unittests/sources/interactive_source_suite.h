@@ -30,17 +30,10 @@
 // Whitespace in the format string (reads up to the next non-whitespace),
 // regex fields and custom scanners are exceptions.
 //
-// A known issue is marked as such in a comment. The test asserts the observed
-// deviation, so that it fails once the issue is fixed.
-//
 // The suite is instantiated once per source in interactive_source_test.cpp
 // and interactive_pipe_test.cpp. A source is a type with:
 //  - `char_type`,
 //  - `measures_read`: whether the source can tell how far a scan read,
-//  - `detects_trips`: whether the source can tell that a scan tried to read
-//    past the available data,
-//  - `reads_one_unit_more`: whether a scan from it reads one unit more than
-//    the contract allows (a known issue, see `check_extent`),
 //  - `run(input, scan)`: calls `scan` with the source made from `input`, and
 //    returns a `scan_report`. A source that fails a scan that would have
 //    waited for input sets `values_reliable` to `false` on such a scan.
@@ -156,35 +149,20 @@ protected:
                        << testing::PrintToString(report.input);
             }
         }
-        const auto consumed_units =
-            scn::test::widen<char_type>(consumed).size();
-        auto read_units = scn::test::widen<char_type>(read).size();
-        if (Source::reads_one_unit_more) {
-            // Known issue: the input range buffer advances the source right
-            // after reading a unit. If the input has no more units, that is a
-            // read past it.
-            if (read_units ==
-                scn::test::widen<char_type>(report.input).size()) {
-                reads_past_input = true;
-            }
-            else {
-                ++read_units;
-            }
-        }
         if (report.values_reliable && report.values &&
-            report.consumed != consumed_units) {
+            report.consumed != consumed.size()) {
             return testing::AssertionFailure()
                    << "Consumed " << report.consumed << " units, expected "
-                   << consumed_units << " (" << testing::PrintToString(consumed)
-                   << ")";
+                   << consumed.size() << " ("
+                   << testing::PrintToString(consumed) << ")";
         }
-        if (Source::measures_read && report.read != read_units) {
+        if (Source::measures_read && report.read != read.size()) {
             return testing::AssertionFailure()
                    << "Read " << report.read << " units, expected "
-                   << read_units << " (" << testing::PrintToString(read) << ")";
+                   << read.size() << " (" << testing::PrintToString(read)
+                   << ")";
         }
-        if (Source::detects_trips &&
-            report.read_past_input != reads_past_input) {
+        if (report.read_past_input != reads_past_input) {
             if (reads_past_input) {
                 return testing::AssertionFailure()
                        << "Expected a read past the available data";
