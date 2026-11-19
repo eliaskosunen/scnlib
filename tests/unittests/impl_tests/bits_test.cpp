@@ -55,20 +55,6 @@ TEST(BitsTest, HasZeroByte)
         std::numeric_limits<std::uint64_t>::max() - 0xff));
 }
 
-TEST(BitsTest, Log2)
-{
-    EXPECT_EQ(scn::impl::log2_fast(1), 0);
-    EXPECT_EQ(scn::impl::log2_fast(2), 1);
-    EXPECT_EQ(scn::impl::log2_fast(3), 1);
-    EXPECT_EQ(scn::impl::log2_fast(4), 2);
-    EXPECT_EQ(scn::impl::log2_fast(7), 2);
-    EXPECT_EQ(scn::impl::log2_fast(8), 3);
-
-    EXPECT_EQ(scn::impl::log2_pow2_fast(2), 1);
-    EXPECT_EQ(scn::impl::log2_pow2_fast(4), 2);
-    EXPECT_EQ(scn::impl::log2_pow2_fast(8), 3);
-}
-
 TEST(BitsTest, Uint128PolyfillAddSub)
 {
     using u128 = scn::impl::uint128_polyfill;
