@@ -146,6 +146,9 @@ TEST(StrtodFallbackTest, CommaDecimalPointInCLocale)
 template <typename CharT, typename FloatT>
 void test_strtod_embedded_null()
 {
+#if SCN_DISABLE_STRTOD
+    GTEST_SKIP() << "The strtod fallback is disabled";
+#else   // SCN_DISABLE_STRTOD
     using traits = scn::impl::float_conversion::convert_strtod_traits;
     if constexpr (traits::enabled<CharT, FloatT>) {
         const CharT source[] = {CharT{'1'}, CharT{'.'}, CharT{'5'}, CharT{0},
@@ -160,6 +163,7 @@ void test_strtod_embedded_null()
     else {
         GTEST_SKIP() << "The strtod fallback isn't used for this type";
     }
+#endif  // SCN_DISABLE_STRTOD
 }
 
 TEST(StrtodFallbackTest, EmbeddedNullIsNotACompleteRead)

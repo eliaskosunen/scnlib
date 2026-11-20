@@ -887,7 +887,7 @@ jobs:
             enable_tests: 1
           - key: from-chars-and-strtod
             flags: "-DSCN_DISABLE_FROM_CHARS=ON -DSCN_DISABLE_STRTOD=ON"
-            enable_tests: 0 # alters the behavior in float tests
+            enable_tests: 1
           - key: force-strtod-fallback
             # Scans float, double, and long double with the strtod fallback,
             # which is otherwise used only on platforms with exotic
@@ -896,7 +896,7 @@ jobs:
             enable_tests: 1
           - key: fast-float
             flags: "-DSCN_DISABLE_FAST_FLOAT=ON"
-            enable_tests: 0
+            enable_tests: 1
           - key: eknan
             flags: "-DSCN_DISABLE_EKNAN=ON"
             enable_tests: 1
