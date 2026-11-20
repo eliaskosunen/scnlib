@@ -665,6 +665,11 @@ jobs:
         std: [ 17, 20 ]
         cxx: [ clang++-18 ]
         build_type: [ Debug, Release ]
+        include:
+          - os: 24.04
+            std: 23
+            cxx: g++-14
+            build_type: Debug
 
     env:
       CXX: ${{ matrix.cxx }}

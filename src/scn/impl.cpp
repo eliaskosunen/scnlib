@@ -1049,7 +1049,8 @@ struct convert_custom_hex {
                 ++dropped_significand_digits;
             }
             else {
-                significand <<= significand_int_type{4u};
+                significand =
+                    static_cast<significand_int_type>(significand << 4u);
                 significand |= significand_int_type{d};
             }
         };
@@ -1113,7 +1114,8 @@ struct convert_custom_hex {
         if (biased_exp > 0) {
             // Normal: strip the implicit leading 1, then shift the remaining
             // N-1 fraction bits to fill the `fraction_bits` field.
-            significand ^= significand_int_type{1u} << (N - 1);
+            significand = static_cast<significand_int_type>(
+                significand ^ (significand_int_type{1u} << (N - 1)));
 
             const int shift = static_cast<int>(N) - 1 - fraction_bits;
             if (shift > 0) {
@@ -1131,7 +1133,8 @@ struct convert_custom_hex {
                 }
             }
             else {
-                significand <<= static_cast<unsigned>(-shift);
+                significand = static_cast<significand_int_type>(
+                    significand << static_cast<unsigned>(-shift));
             }
         }
         else {
@@ -1167,7 +1170,8 @@ struct convert_custom_hex {
                 }
             }
             else {
-                significand <<= static_cast<unsigned>(e_shift);
+                significand = static_cast<significand_int_type>(
+                    significand << static_cast<unsigned>(e_shift));
             }
 
             if (significand == significand_int_type{0u} && biased_exp == 0) {
