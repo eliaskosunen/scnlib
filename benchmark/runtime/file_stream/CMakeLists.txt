@@ -1,0 +1,1 @@
+scn_make_runtime_benchmark(scn_file_stream_bench file_stream_bench.cpp)
