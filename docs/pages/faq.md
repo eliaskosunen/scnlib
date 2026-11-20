@@ -77,6 +77,26 @@ a crafted pattern and input can take exponential time.
 If either the pattern or the input is untrusted, use the `re2` backend
 (`SCN_REGEX_BACKEND=re2`), which guarantees linear-time matching.
 
+\section faq-untrusted-memory How much memory does a scan of untrusted input take?
+
+A scan from stdin, a `scn::scan_file`, or a `scn::scan_istream` keeps every character it reads
+until it ends, so that a failed scan can give them all back to the source.
+Whitespace skipped before a field counts too:
+`scn::input<int>("{}")` on a pipe that sends nothing but spaces keeps all of them in memory,
+until a character that isn't whitespace or the end of the input arrives.
+A string field without a precision is also unbounded, e.g., `{}` holds a whole word.
+
+To bound the memory with input from an untrusted peer,
+read a limited amount with a character set and a precision, and scan the values from that.
+A character set doesn't skip whitespace, so nothing is read before the field:
+
+\code{.cpp}
+auto line = scn::input<std::string>("{:.4096[^\n]}");
+// Then scan the values from line->value().
+// The newline is still in stdin: read it with scn::input<char>("{}") before the next line.
+// If that gives another character, the line was longer than the limit.
+\endcode
+
 \section faq-input-retry Why does my scn::input retry loop never end?
 
 A failed `scn::input` doesn't consume any input, so the next call reads the same input again.

@@ -267,6 +267,7 @@ auto result = scn::input<int>("{}");
 or the stream buffer has already received, without waiting for more.
 When the scan ends, the characters it didn't consume go back to the source,
 or are kept for the next scan if they can't be put back (see \ref g-files).
+Until then, the scan keeps every character it has read in memory (see \ref faq-untrusted-memory).
 
 An input-only range, like `std::ranges::istream_view` or `scn::ranges::istreambuf_view`,
 models `std::ranges::input_range`, but not `std::ranges::forward_range`:
