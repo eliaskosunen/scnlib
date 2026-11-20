@@ -7817,7 +7817,7 @@ struct custom_value_type {
 
 struct unscannable {};
 struct unscannable_char : unscannable {};
-struct unscannable_const : unscannable {};
+struct unscannable_cv : unscannable {};
 struct unscannable_disabled : unscannable {
     unscannable_disabled() = default;
 
@@ -7911,7 +7911,7 @@ public:
 
     arg_value(unscannable);
     arg_value(unscannable_char);
-    arg_value(unscannable_const);
+    arg_value(unscannable_cv);
     arg_value(unscannable_disabled);
 
     union {
@@ -8046,8 +8046,9 @@ struct arg_mapper {
     }
 
     template <typename T,
-              std::enable_if_t<std::is_default_constructible_v<
-                  scanner<T, char_type>>>* = nullptr>
+              std::enable_if_t<!std::is_const_v<T> && !std::is_volatile_v<T> &&
+                               std::is_default_constructible_v<
+                                   scanner<T, char_type>>>* = nullptr>
     static needs_context_tag map(T&)
     {
         return {};
@@ -8060,6 +8061,14 @@ struct arg_mapper {
     static custom_wrapper<T, Context> map(T& val, context_tag<Context>)
     {
         return {val};
+    }
+
+    template <typename T,
+              std::enable_if_t<std::is_const_v<T> || std::is_volatile_v<T>>* =
+                  nullptr>
+    static unscannable_cv map(T&)
+    {
+        return {};
     }
 
     static unscannable map(...)
@@ -8131,9 +8140,9 @@ constexpr auto make_value_impl(Arg&& arg)
                   "Cannot scan an argument of an unsupported character "
                   "type (i.e. char from a wchar_t source)");
 
-    constexpr bool scannable_const =
-        !std::is_same_v<arg_nocvref_t, unscannable_const>;
-    static_assert(scannable_const, "Cannot scan a const argument");
+    constexpr bool scannable_cv =
+        !std::is_same_v<arg_nocvref_t, unscannable_cv>;
+    static_assert(scannable_cv, "Cannot scan a const or volatile argument");
 
     constexpr bool scannable_float_format =
         !is_float_format_unsupported_without_strtod<remove_cvref_t<T>>;
@@ -8180,28 +8189,51 @@ constexpr auto make_value(T& value)
 template <typename... Args>
 constexpr bool check_scan_arg_types()
 {
-    constexpr bool default_constructible_constraint =
-        std::conjunction_v<std::is_default_constructible<Args>...>;
-    static_assert(default_constructible_constraint,
-                  "Scan argument types must be default constructible");
+    // A reference, an array, or a const or volatile type would also fail the
+    // checks below, with messages that don't name the problem, so it's reported
+    // alone. The result is `false` for such a type, so that the check of the
+    // format string can be skipped.
+    constexpr bool has_reference =
+        std::disjunction_v<std::is_reference<Args>...>;
+    constexpr bool has_array = std::disjunction_v<std::is_array<Args>...>;
+    constexpr bool has_cv =
+        std::disjunction_v<std::is_const<Args>..., std::is_volatile<Args>...>;
 
-    constexpr bool destructible_constraint =
-        std::conjunction_v<std::is_destructible<Args>...>;
-    static_assert(destructible_constraint,
-                  "Scan argument types must be Destructible");
+    if constexpr (has_reference) {
+        static_assert(!has_reference,
+                      "Scan argument types must not be references");
+        return false;
+    }
+    else if constexpr (has_array) {
+        static_assert(!has_array,
+                      "Scan argument types must not be arrays: "
+                      "use std::string, or a container like std::vector "
+                      "(with <scn/ranges.h>), instead");
+        return false;
+    }
+    else if constexpr (has_cv) {
+        static_assert(!has_cv, "Cannot scan a const or volatile argument");
+        return false;
+    }
+    else {
+        constexpr bool default_constructible_constraint =
+            std::conjunction_v<std::is_default_constructible<Args>...>;
+        static_assert(default_constructible_constraint,
+                      "Scan argument types must be default constructible");
 
-    constexpr bool non_reference_constraint =
-        !std::disjunction_v<std::is_reference<Args>...>;
-    static_assert(non_reference_constraint,
-                  "Scan argument types must not be references");
+        constexpr bool destructible_constraint =
+            std::conjunction_v<std::is_destructible<Args>...>;
+        static_assert(destructible_constraint,
+                      "Scan argument types must be Destructible");
 
-    constexpr bool movable_constraint =
-        std::conjunction_v<std::is_move_constructible<Args>...>;
-    static_assert(movable_constraint,
-                  "Scan argument types must be move constructible");
+        constexpr bool movable_constraint =
+            std::conjunction_v<std::is_move_constructible<Args>...>;
+        static_assert(movable_constraint,
+                      "Scan argument types must be move constructible");
 
-    return default_constructible_constraint && destructible_constraint &&
-           non_reference_constraint && movable_constraint;
+        return default_constructible_constraint && destructible_constraint &&
+               movable_constraint;
+    }
 }
 
 enum class scan_arg_store_kind {
@@ -11862,13 +11894,21 @@ public:
             detail::is_not_self<S, basic_scan_format_string>>* = nullptr>
     SCN_CONSTEVAL basic_scan_format_string(const S& s) : m_str(s)
     {
+        // The argument types are checked first. Checking the format string
+        // against an invalid argument type would fail too, with a message that
+        // doesn't name the problem, so it's skipped then.
+        constexpr bool valid_args = detail::check_scan_arg_types<Args...>();
+        if constexpr (valid_args) {
 #if SCN_HAS_CONSTEVAL
-        using checker = detail::format_string_checker<CharT, Source, Args...>;
-        const auto e = detail::parse_format_string<true>(m_str, checker(m_str));
-        SCN_UNUSED(e);
+            using checker =
+                detail::format_string_checker<CharT, Source, Args...>;
+            const auto e =
+                detail::parse_format_string<true>(m_str, checker(m_str));
+            SCN_UNUSED(e);
 #else
-        detail::check_format_string<Source, Args...>(s);
+            detail::check_format_string<Source, Args...>(s);
 #endif
+        }
     }
     SCN_CLANG_POP
 
@@ -11887,6 +11927,7 @@ public:
     basic_scan_format_string(detail::basic_runtime_format_string<CharT> r)
         : m_str(r.str)
     {
+        detail::check_scan_arg_types<Args...>();
     }
 
     constexpr operator std::basic_string_view<CharT>() const
@@ -13230,6 +13271,7 @@ SCN_NODISCARD auto scan_value(Source&& source) -> scan_result_type<Source, T>
     static_assert(!std::is_same_v<T, wchar_t>,
                   "A wchar_t can't be scanned from a narrow source without "
                   "a format string: use scn::scan with \"{:d}\" instead");
+    detail::check_scan_arg_types<T>();
     auto result = make_scan_result<Source, T>();
     fill_scan_result(
         result, vscan_value(SCN_FWD(source),
@@ -13251,6 +13293,7 @@ SCN_NODISCARD auto scan_value(Source&& source, T initial_value)
     static_assert(!std::is_same_v<T, wchar_t>,
                   "A wchar_t can't be scanned from a narrow source without "
                   "a format string: use scn::scan with \"{:d}\" instead");
+    detail::check_scan_arg_types<T>();
     auto result =
         make_scan_result<Source>(std::tuple<T>{SCN_MOVE(initial_value)});
     fill_scan_result(

@@ -110,6 +110,13 @@ struct scn::scanner<char_wrapper, char> {
 };
 
 namespace {
+static_assert(scn::detail::is_scannable<char_wrapper, char>::value);
+static_assert(!scn::detail::is_scannable<const char_wrapper, char>::value);
+static_assert(!scn::detail::is_scannable<const int, char>::value);
+static_assert(!scn::detail::is_scannable<volatile int, char>::value);
+static_assert(!scn::detail::is_scannable<const volatile int, char>::value);
+static_assert(!scn::detail::is_scannable<volatile char_wrapper, char>::value);
+
 TEST(CustomTypeTest, CharWrapperWithDefaultFormatString)
 {
     for_each_source("c", [](auto& source) {

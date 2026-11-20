@@ -168,6 +168,7 @@ template <typename T,
           std::enable_if_t<detail::is_wide_source<Source>>* = nullptr>
 SCN_NODISCARD auto scan_value(Source&& source) -> scan_result_type<Source, T>
 {
+    detail::check_scan_arg_types<T>();
     auto result = make_scan_result<Source, T>();
     fill_scan_result(
         result, vscan_value(SCN_FWD(source),
@@ -186,6 +187,7 @@ template <typename T,
 SCN_NODISCARD auto scan_value(Source&& source, T initial_value)
     -> scan_result_type<Source, T>
 {
+    detail::check_scan_arg_types<T>();
     auto result =
         make_scan_result<Source>(std::tuple<T>{SCN_MOVE(initial_value)});
     fill_scan_result(

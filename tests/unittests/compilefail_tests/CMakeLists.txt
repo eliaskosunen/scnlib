@@ -2,12 +2,14 @@ include(icm_build_failure_testing)
 
 set(buildfail_sources
     alignment_in_format_string.cpp
+    array_argument.cpp
     character_pointer_source.cpp
     charset_backslash_escape.cpp
     charset_class.cpp
     charset_reversed_range.cpp
     charset_unterminated.cpp
     code_point_with_character_presentation.cpp
+    const_argument.cpp
     escaped_presentation_on_character_with_precision.cpp
     escaped_presentation_on_string_view.cpp
     escaped_presentation_on_string_with_width.cpp
@@ -23,6 +25,7 @@ set(buildfail_sources
     precision_leading_zero.cpp
     precision_without_digits.cpp
     precision_zero.cpp
+    reference_argument.cpp
     regex_disabled.cpp
     scan_int_exhaustive_valid_unsupported_type.cpp
     scan_int_unsupported_type.cpp
