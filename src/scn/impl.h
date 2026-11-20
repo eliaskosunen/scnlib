@@ -1531,18 +1531,17 @@ struct file_buffer_interface {
         scan_expected<void>& source_error,
         std::optional<char_type>& latest)
     {
-        std::basic_string<char_type> previous_view{current_view};
+        putback_buffer.append(current_view.begin(), current_view.end());
 
         if (file.has_buffering()) {
             if (is_view_in_file_buffer(file, current_view)) {
                 file.unsafe_advance_n(
                     static_cast<std::ptrdiff_t>(current_view.size()));
             }
+            current_view = {};
 
             if (!file.buffer().empty() || file.fill_buffer()) {
                 current_view = file.buffer();
-                putback_buffer.append(previous_view.begin(),
-                                      previous_view.end());
                 return true;
             }
 
@@ -1552,23 +1551,19 @@ struct file_buffer_interface {
             if (file.has_error()) {
                 source_error = read_error(file);
             }
-            putback_buffer.append(previous_view.begin(), previous_view.end());
-            current_view = {};
             return false;
         }
 
+        current_view = {};
         auto res = file.read_one();
         if (!res) {
             if (res.error() == stdio_file_error::error) {
                 source_error = read_error(file);
             }
-            putback_buffer.append(previous_view.begin(), previous_view.end());
-            current_view = {};
             return false;
         }
 
         latest = *res;
-        putback_buffer.append(previous_view.begin(), previous_view.end());
         current_view = {&*latest, 1};
         return true;
     }
