@@ -10182,6 +10182,28 @@ constexpr const CharT* parse_precision(const CharT* begin,
     return begin;
 }
 
+template <typename CharT>
+constexpr bool is_valid_code_point_sequence(const CharT* begin,
+                                            const CharT* end)
+{
+    while (begin != end) {
+        const auto len = code_point_length_by_starting_code_unit(*begin);
+        if (SCN_UNLIKELY(len == 0 ||
+                         static_cast<std::size_t>(end - begin) < len)) {
+            return false;
+        }
+
+        const auto cp = decode_code_point_exhaustive(
+            std::basic_string_view<CharT>{begin, len});
+        if (SCN_UNLIKELY(cp >= invalid_code_point)) {
+            return false;
+        }
+
+        begin += len;
+    }
+    return true;
+}
+
 template <typename CharT, typename SpecHandler>
 constexpr char32_t parse_presentation_set_code_point(const CharT*& begin,
                                                      const CharT* end,
@@ -10392,6 +10414,10 @@ constexpr const CharT* parse_presentation_regex(const CharT*& begin,
     auto regex_pattern = make_string_view_from_pointers(start + 1, regex_end);
     if (SCN_UNLIKELY(regex_pattern.empty())) {
         handler.on_error("Invalid (empty) regex in format string");
+        return begin;
+    }
+    if (SCN_UNLIKELY(!is_valid_code_point_sequence(start + 1, regex_end))) {
+        handler.on_error("Invalid encoding in regex pattern");
         return begin;
     }
     handler.on_regex_pattern(regex_pattern);
@@ -11650,20 +11676,8 @@ public:
         // We could do codeunit-to-codeunit matching,
         // but that could get messy wrt. whitespace matching.
         // It's simpler to not allow nonsense.
-        while (begin != end) {
-            const auto len = code_point_length_by_starting_code_unit(*begin);
-            if (SCN_UNLIKELY(len == 0 ||
-                             static_cast<std::size_t>(end - begin) < len)) {
-                return on_error("Invalid encoding in format string");
-            }
-
-            const auto cp = decode_code_point_exhaustive(
-                std::basic_string_view<CharT>{begin, len});
-            if (SCN_UNLIKELY(cp >= invalid_code_point)) {
-                return on_error("Invalid encoding in format string");
-            }
-
-            begin += len;
+        if (SCN_UNLIKELY(!is_valid_code_point_sequence(begin, end))) {
+            return on_error("Invalid encoding in format string");
         }
     }
 

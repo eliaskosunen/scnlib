@@ -454,6 +454,79 @@ TEST(RegexTest, EscapedSlashAfterEscapedBackslash)
     EXPECT_THAT(r->range(), IsEmptyRange());
 }
 
+testing::AssertionResult check_invalid_pattern_encoding(std::string_view fmt)
+{
+    if (auto result =
+            check_that(scn::scan<std::string>("abc", scn::runtime_format(fmt)),
+                       FailedWith(scn::scan_error::invalid_format_string));
+        !result) {
+        return result << "\n  Format: " << testing::PrintToString(fmt)
+                      << ", string";
+    }
+    return check_that(
+               scn::scan<scn::regex_matches>("abc", scn::runtime_format(fmt)),
+               FailedWith(scn::scan_error::invalid_format_string))
+           << "\n  Format: " << testing::PrintToString(fmt)
+           << ", regex_matches";
+}
+
+TEST(RegexTest, InvalidEncodingInPattern)
+{
+    // Each pattern is invalid UTF-8: a raw byte, a truncated sequence,
+    // and a surrogate
+    EXPECT_TRUE(check_invalid_pattern_encoding("{:/\xff/}"));
+    EXPECT_TRUE(check_invalid_pattern_encoding("{:/a\xc3/}"));
+    EXPECT_TRUE(check_invalid_pattern_encoding("{:/\xed\xa0\x80/}"));
+}
+
+TEST(RegexTest, NonAsciiPattern)
+{
+    auto r = scn::scan<std::string>("\xc3\xa4\xc3\xa4", "{:/(\xc3\xa4)+/}");
+    ASSERT_THAT(r, Succeeded());
+    EXPECT_EQ(r->value(), "\xc3\xa4\xc3\xa4");
+}
+
+TEST(RegexTest, AsciiHexEscapeInPattern)
+{
+    // The regex engine sees the four ASCII characters `\x41`, not a raw byte,
+    // so the pattern is valid even though a raw byte would be invalid UTF-8.
+    auto r = scn::scan<std::string>("A", "{:/\\x41/}");
+    ASSERT_THAT(r, Succeeded());
+    EXPECT_EQ(r->value(), "A");
+}
+
+#if SCN_REGEX_SUPPORTS_WIDE_STRINGS
+TEST(RegexTest, WideNonAsciiPattern)
+{
+    auto r = scn::scan<std::wstring>(L"ääb", L"{:/ä+/}");
+    ASSERT_THAT(r, Succeeded());
+    EXPECT_EQ(r->value(), L"ää");
+}
+
+testing::AssertionResult check_invalid_wide_pattern_encoding(
+    std::wstring_view fmt)
+{
+    return check_that(scn::scan<std::wstring>(L"abc", scn::runtime_format(fmt)),
+                      FailedWith(scn::scan_error::invalid_format_string))
+           << "\n  Format: " << testing::PrintToString(fmt);
+}
+
+TEST(RegexTest, WideInvalidEncodingInPattern)
+{
+#if WCHAR_MAX <= 0xffff
+    // With 16-bit `wchar_t`: a lone low surrogate, a high surrogate followed by
+    // a non-surrogate, and a high surrogate at the end of the pattern
+    EXPECT_TRUE(check_invalid_wide_pattern_encoding(L"{:/a\xdc00/}"));
+    EXPECT_TRUE(check_invalid_wide_pattern_encoding(L"{:/a\xd800x/}"));
+    EXPECT_TRUE(check_invalid_wide_pattern_encoding(L"{:/a\xd800/}"));
+#else
+    // With 32-bit `wchar_t`: a surrogate, and a value past U+10FFFF
+    EXPECT_TRUE(check_invalid_wide_pattern_encoding(L"{:/a\xd800/}"));
+    EXPECT_TRUE(check_invalid_wide_pattern_encoding(L"{:/a\x110000/}"));
+#endif  // WCHAR_MAX <= 0xffff
+}
+#endif  // SCN_REGEX_SUPPORTS_WIDE_STRINGS
+
 TEST(RegexTest, EmptyGroup)
 {
     auto r = scn::scan<scn::regex_matches>("b", "{:/(a*)b/}");

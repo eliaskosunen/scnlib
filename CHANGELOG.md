@@ -336,6 +336,8 @@ scn::scan<...>(in, ...);
    and with the re2 backend, `^` and `$` no longer match at line breaks without the `m` flag
  * A `/` in a regex in a format string is now escaped only by an odd number of backslashes,
    so that a regex can end in a literal backslash (`{:/\\/}`)
+ * A regex pattern with invalid encoding (like `{:/\xff/}`) is now a format string error with every regex backend.
+   Previously, Boost.Regex with ICU threw an exception out of `scn::scan`.
  * Scanning from a character pointer (like `const char*`) is now a call to a deleted function,
    with an explanation in C++26, instead of an unexplained "no matching function"
  * Fix fractional seconds being off by one unit of the `time_point` precision

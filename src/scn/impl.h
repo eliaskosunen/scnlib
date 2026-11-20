@@ -6574,6 +6574,38 @@ auto make_regex(std::basic_string_view<CharT> pattern,
 #endif
 }
 
+// Like `make_regex`, but returns an error for an invalid pattern, instead of a
+// regex with a nonzero `status()`, or an exception. With ICU,
+// `make_u32regex` throws `std::out_of_range` on a pattern that isn't valid
+// UTF-8, since `no_except` covers only syntax errors. The format string parser
+// already rejects such patterns, so catching the exception is a second line of
+// defense. Only these exceptions are caught: others, like `std::bad_alloc` or
+// the failure to initialize ICU, propagate.
+template <typename CharT>
+auto make_checked_regex(std::basic_string_view<CharT> pattern,
+                        boost::regex_constants::syntax_option_type flags)
+    -> scan_expected<decltype(make_regex(pattern, flags))>
+{
+    try {
+        auto re = make_regex(pattern, flags);
+        if (re.status() != 0) {
+            return detail::unexpected_scan_error(
+                scan_error::invalid_format_string, "Invalid regex");
+        }
+        return re;
+    }
+    catch (const boost::regex_error&) {
+        return detail::unexpected_scan_error(scan_error::invalid_format_string,
+                                             "Invalid regex pattern");
+    }
+#if SCN_REGEX_BOOST_USE_ICU
+    catch (const std::out_of_range&) {
+        return detail::unexpected_scan_error(scan_error::invalid_format_string,
+                                             "Invalid regex pattern");
+    }
+#endif
+}
+
 template <typename CharT, typename Input>
 auto make_regex_input(Input& input)
 {
@@ -6682,13 +6714,9 @@ auto read_regex_string_impl(std::basic_string_view<CharT> pattern,
     SCN_ENSURE(matches.ready());
     return std::next(input.begin(), matches.length(0));
 #elif SCN_REGEX_BACKEND == SCN_REGEX_BACKEND_BOOST
-    auto re =
-        make_regex(pattern, make_regex_flags(flags) | boost::regex::no_except |
-                                boost::regex::nosubs);
-    if (re.status() != 0) {
-        return detail::unexpected_scan_error(scan_error::invalid_format_string,
-                                             "Invalid regex");
-    }
+    SCN_TRY(re, make_checked_regex(pattern, make_regex_flags(flags) |
+                                                boost::regex::no_except |
+                                                boost::regex::nosubs));
 
     auto regex_input = make_regex_input<CharT>(input);
     boost::match_results<decltype(regex_input.begin())> matches{};
@@ -6852,12 +6880,8 @@ auto read_regex_matches_impl(std::basic_string_view<CharT> pattern,
         names.emplace_back(pattern.substr(i, end_i - i));
     }
 
-    auto re =
-        make_regex(pattern, make_regex_flags(flags) | boost::regex::no_except);
-    if (re.status() != 0) {
-        return detail::unexpected_scan_error(scan_error::invalid_format_string,
-                                             "Invalid regex");
-    }
+    SCN_TRY(re, make_checked_regex(pattern, make_regex_flags(flags) |
+                                                boost::regex::no_except));
 
     auto regex_input = make_regex_input<CharT>(input);
     boost::match_results<decltype(regex_input.begin())> matches{};
