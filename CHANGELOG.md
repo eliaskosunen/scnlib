@@ -353,6 +353,7 @@ scn::scan<...>(in, ...);
  * Fix `long double` hexfloats close to the smallest subnormal value: with musl, a value rounding to zero
    wasn't reported as an underflow, and with a double-double `long double` (PowerPC), an exact half of the smallest
    subnormal value gave 2^-970
+ * Fix the `std::strtod` fallback for floating-point values rounding in the caller's rounding mode, instead of to nearest
  * Fix the case-insensitive match of a base prefix accepting the byte `0x10` for the digit `0`
    with contiguous sources, and the chrono `%p` accepting `0x0E` for the `.` in `a.m.`
  * Fix a scan that had already failed still skipping whitespace after an escaped `}}` in the format string.

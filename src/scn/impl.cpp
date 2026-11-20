@@ -719,6 +719,7 @@ struct convert_strtod {
     scan_expected<void> operator()(std::basic_string_view<CharT> source,
                                    T& value)
     {
+        float_rounding_guard guard{};
         SCN_TRY(c_source, make_c_source(source));
 
         CharT* end{};

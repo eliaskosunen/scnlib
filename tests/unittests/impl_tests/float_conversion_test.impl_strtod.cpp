@@ -17,6 +17,7 @@
 
 #include "float_conversion_test.h"
 
+#include <cfenv>
 #include <clocale>
 
 namespace {
@@ -175,4 +176,97 @@ TEST(StrtodFallbackTest, EmbeddedNullIsNotACompleteRead)
     test_strtod_embedded_null<wchar_t, double>();
     test_strtod_embedded_null<wchar_t, long double>();
 }
+
+#ifdef FE_UPWARD
+// Restores the rounding mode of the thread, also if an assertion fails.
+// Unused when the strtod fallback converts none of the floating-point types.
+SCN_CLANG_PUSH
+SCN_CLANG_IGNORE("-Wunneeded-member-function")
+class rounding_mode_guard {
+public:
+    rounding_mode_guard() : m_mode(std::fegetround()) {}
+    ~rounding_mode_guard()
+    {
+        std::fesetround(m_mode);
+    }
+
+    rounding_mode_guard(const rounding_mode_guard&) = delete;
+    rounding_mode_guard& operator=(const rounding_mode_guard&) = delete;
+    rounding_mode_guard(rounding_mode_guard&&) = delete;
+    rounding_mode_guard& operator=(rounding_mode_guard&&) = delete;
+
+private:
+    int m_mode;
+};
+SCN_CLANG_POP
+
+template <typename CharT, typename FloatT>
+void test_strtod_ignores_rounding_mode()
+{
+#if SCN_DISABLE_STRTOD
+    GTEST_SKIP() << "The strtod fallback is disabled";
+#else   // SCN_DISABLE_STRTOD
+    using traits = scn::impl::float_conversion::convert_strtod_traits;
+    if constexpr (traits::enabled<CharT, FloatT>) {
+        const auto convert = [](std::string_view narrow_source) {
+            const auto source = widen<CharT>(narrow_source);
+            FloatT value{};
+            bool can_fallback = true;
+            auto result = traits::convert(
+                std::basic_string_view<CharT>{source}, value,
+                scn::impl::float_conversion::kind_type::decimal, can_fallback);
+            EXPECT_TRUE(result) << narrow_source;
+            return value;
+        };
+
+        const rounding_mode_guard guard;
+        ASSERT_EQ(std::fesetround(FE_TONEAREST), 0);
+        const FloatT tenth = convert("0.1");
+        const FloatT large = convert("1e23");
+
+        const auto check_ignores_mode = [&](int mode) {
+            if (std::fesetround(mode) != 0) {
+                return testing::AssertionFailure()
+                       << "fesetround failed for mode " << mode;
+            }
+            const FloatT tenth_in_mode = convert("0.1");
+            const FloatT large_in_mode = convert("1e23");
+            const int mode_after = std::fegetround();
+
+            if (mode_after != mode) {
+                return testing::AssertionFailure()
+                       << "rounding mode changed from " << mode << " to "
+                       << mode_after;
+            }
+            if (auto result = check_that(tenth_in_mode, testing::Eq(tenth));
+                !result) {
+                return result << " (0.1 in rounding mode " << mode << ")";
+            }
+            if (auto result = check_that(large_in_mode, testing::Eq(large));
+                !result) {
+                return result << " (1e23 in rounding mode " << mode << ")";
+            }
+            return testing::AssertionSuccess();
+        };
+
+        EXPECT_TRUE(check_ignores_mode(FE_UPWARD));
+        EXPECT_TRUE(check_ignores_mode(FE_DOWNWARD));
+        EXPECT_TRUE(check_ignores_mode(FE_TOWARDZERO));
+    }
+    else {
+        GTEST_SKIP() << "The strtod fallback isn't used for this type";
+    }
+#endif  // SCN_DISABLE_STRTOD
+}
+
+TEST(StrtodFallbackTest, RoundsToNearestRegardlessOfCallerRoundingMode)
+{
+    test_strtod_ignores_rounding_mode<char, float>();
+    test_strtod_ignores_rounding_mode<char, double>();
+    test_strtod_ignores_rounding_mode<char, long double>();
+    test_strtod_ignores_rounding_mode<wchar_t, float>();
+    test_strtod_ignores_rounding_mode<wchar_t, double>();
+    test_strtod_ignores_rounding_mode<wchar_t, long double>();
+}
+#endif  // FE_UPWARD
 }  // namespace
