@@ -30,7 +30,7 @@ lcov --list coverage-filtered.info --ignore-errors inconsistent
 
 # Generate html
 mkdir coverage-html
-genhtml --prefix $(dirname $(pwd)) coverage-filtered.info --legend --output-directory=coverage-html
+genhtml --prefix "$(dirname "$(pwd)")" coverage-filtered.info --legend --output-directory=coverage-html
 
 # See results:
 # firefox ./coverage-html/index.html
