@@ -541,4 +541,68 @@ TEST(FormatStringTest, PrecisionWithoutDigitsIsError)
     EXPECT_TRUE(check_invalid_format<int>(
         "42", {"{:.}", "{:5.}", "{:.d}", "{:.L}", "{:5.L}"}));
 }
+
+// A string literal is split after a hex escape that is followed by a digit
+// ("\xc3\xa4" "42"), because the escape would otherwise take the digit as
+// part of its value.
+TEST(FormatStringTest, NonAsciiLiteral)
+{
+    // "ä{}"
+    auto prefix = scn::scan<int>(
+        "\xc3\xa4"
+        "42",
+        scn::runtime_format("\xc3\xa4{}"));
+    ASSERT_THAT(prefix, Succeeded());
+    EXPECT_EQ(prefix->value(), 42);
+
+    // "{} €"
+    auto suffix = scn::scan<int>("42 \xe2\x82\xac", "{} \xe2\x82\xac");
+    ASSERT_THAT(suffix, Succeeded());
+    EXPECT_EQ(suffix->value(), 42);
+    EXPECT_TRUE(suffix->range().empty());
+}
+
+TEST(FormatStringTest, NonAsciiLiteralNonContiguousSource)
+{
+    const auto source = make_non_contiguous(
+        "\xc3\xa4"
+        "42 \xe2\x82\xac");
+    auto result = scn::scan<int>(source, "\xc3\xa4{} \xe2\x82\xac");
+    ASSERT_THAT(result, Succeeded());
+    EXPECT_EQ(result->value(), 42);
+    EXPECT_TRUE(result->begin() == source.end());
+}
+
+TEST(FormatStringTest, NonAsciiLiteralMismatch)
+{
+    // The literal is "ä" ("\xc3\xa4"). The sources start with "Ĥ" and "ã",
+    // which differ from it in the first and in the second code unit
+    EXPECT_THAT(scn::scan<int>("\xc4\xa4"
+                               "42",
+                               "\xc3\xa4{}"),
+                FailedWith(scn::scan_error::invalid_literal));
+    EXPECT_THAT(scn::scan<int>("\xc3\xa3"
+                               "42",
+                               "\xc3\xa4{}"),
+                FailedWith(scn::scan_error::invalid_literal));
+
+    // The source ends in the middle of the code point
+    EXPECT_THAT(scn::scan<int>("\xc3", "\xc3\xa4{}"),
+                FailedWith(scn::scan_error::end_of_input));
+}
+
+TEST(FormatStringTest, NonAsciiLiteralWide)
+{
+    auto result = scn::scan<int>(L"ä42", L"ä{}");
+    ASSERT_THAT(result, Succeeded());
+    EXPECT_EQ(result->value(), 42);
+
+    // U+1F600 is a surrogate pair where `wchar_t` is 16 bits
+    auto astral = scn::scan<int>(
+        L"\U0001F600"
+        L"42",
+        scn::runtime_format(L"\U0001F600{}"));
+    ASSERT_THAT(astral, Succeeded());
+    EXPECT_EQ(astral->value(), 42);
+}
 }  // namespace

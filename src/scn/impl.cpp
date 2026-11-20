@@ -2463,40 +2463,44 @@ struct format_handler : format_handler_base {
             return;
         }
 
-        for (; begin != end; ++begin) {
-            if (auto [after_space_it, cp, is_space] = impl::is_first_char_space(
-                    detail::make_string_view_from_pointers(begin, end));
-                cp == detail::invalid_code_point) {
+        while (begin != end) {
+            auto [after_cp_it, cp, is_space] = impl::is_first_char_space(
+                detail::make_string_view_from_pointers(begin, end));
+            if (cp == detail::invalid_code_point) {
                 SCN_UNLIKELY_ATTR
                 return on_error({scan_error::invalid_format_string,
                                  "Invalid encoding in format string"});
             }
-            else if (is_space) {
+            if (is_space) {
                 // Skip all whitespace in input (possibly none, even at EOF)
                 get_ctx().advance_to(
                     impl::read_while_classic_space(get_ctx().range()));
                 // And, skip all whitespace in the format string
-                auto begin_it = impl::read_while_classic_space(
+                begin = detail::to_address(impl::read_while_classic_space(
                     detail::make_string_view_from_pointers(
-                        detail::to_address(after_space_it),
-                        detail::to_address(end)));
-                // (-1 because of the for loop ++begin)
-                begin = detail::to_address(begin_it) - 1;
+                        detail::to_address(after_cp_it),
+                        detail::to_address(end))));
                 continue;
             }
 
+            // The context is advanced only after every code unit of the code
+            // point has matched, so that a mismatch leaves the source at the
+            // start of the code point
+            const auto cp_end = detail::to_address(after_cp_it);
             auto it = get_ctx().begin();
-            if (impl::is_range_eof(it, get_ctx().end())) {
-                SCN_UNLIKELY_ATTR
-                return on_error(
-                    {scan_error::end_of_input, "Unexpected end of source"});
+            for (; begin != cp_end; ++begin, ++it) {
+                if (impl::is_range_eof(it, get_ctx().end())) {
+                    SCN_UNLIKELY_ATTR
+                    return on_error(
+                        {scan_error::end_of_input, "Unexpected end of source"});
+                }
+                if (*it != *begin) {
+                    SCN_UNLIKELY_ATTR
+                    return on_error({scan_error::invalid_literal,
+                                     "Unexpected literal character in source"});
+                }
             }
-            if (*it != *begin) {
-                SCN_UNLIKELY_ATTR
-                return on_error({scan_error::invalid_literal,
-                                 "Unexpected literal character in source"});
-            }
-            get_ctx().advance_to(ranges::next(it));
+            get_ctx().advance_to(it);
         }
     }
 
