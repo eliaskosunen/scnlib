@@ -539,11 +539,15 @@ protected:
     const std::basic_filebuf<CharT>* m_filebuf;
 
 private:
+    static constexpr std::streamsize initial_bulk_read_size = 16;
+
     SCN_PUBLIC bool do_fill() override;
 
     SCN_PUBLIC bool do_sync(std::ptrdiff_t position) override;
 
     std::basic_string<CharT> m_buf;
+
+    std::streamsize m_bulk_read_size{initial_bulk_read_size};
     bool m_view_is_peeked{false};
 };
 

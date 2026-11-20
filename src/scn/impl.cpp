@@ -4706,8 +4706,13 @@ SCN_PUBLIC bool basic_scan_istream_buffer<CharT>::do_fill()
         // `in_avail()` can't be verified, and may be arbitrarily large.
         // Read a limited amount at a time, and handle getting fewer
         // characters.
-        constexpr std::streamsize max_bulk_read = 4096;
-        const auto n_to_read = std::min(*n_avail, max_bulk_read);
+        // The characters that the scan doesn't consume are put back one at a
+        // time when it ends, and a scan often consumes only a few.
+        // Thus, the first read is small, and each read after it is twice as
+        // large, up to `max_bulk_read_size`.
+        constexpr std::streamsize max_bulk_read_size = 4096;
+        const auto n_to_read = std::min(*n_avail, m_bulk_read_size);
+        m_bulk_read_size = std::min(m_bulk_read_size * 2, max_bulk_read_size);
         m_buf.resize(static_cast<std::size_t>(n_to_read));
         // If `sgetn` throws, the characters it had already taken from the
         // stream are lost
