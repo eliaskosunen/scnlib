@@ -1,0 +1,1 @@
+scn_make_runtime_benchmark(scn_range_bench range_bench.cpp)

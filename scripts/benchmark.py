@@ -70,6 +70,7 @@ RUNTIME_BINARIES = {
     "float": "float/scn_float_bench",
     "string": "string/scn_string_bench",
     "file_stream": "file_stream/scn_file_stream_bench",
+    "range": "range/scn_range_bench",
 }
 
 BINARYSIZE_BUILD_TYPES = {
