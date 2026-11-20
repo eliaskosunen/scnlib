@@ -467,6 +467,16 @@ TYPED_TEST_P(InteractiveSourceTest, Literal)
     EXPECT_TRUE(TestFixture::check_extent(report, "abc", "abc"));
 }
 
+// A scan that has failed doesn't read for the literal text after an escaped
+// `}}` in the format string, whitespace included
+TYPED_TEST_P(InteractiveSourceTest, LiteralMismatch)
+{
+    EXPECT_TRUE(TestFixture::template test_failure<int>(
+        "x}} {}", "\n", scn::scan_error::invalid_literal, "\n"));
+    EXPECT_TRUE(TestFixture::template test_failure<int>(
+        "{}x}} ", "1 \n", scn::scan_error::invalid_literal, "1 "));
+}
+
 TYPED_TEST_P(InteractiveSourceTest, TwoValues)
 {
     const auto report = TestFixture::template run<int, int>("{} {}", "1 2\n");
@@ -555,6 +565,7 @@ REGISTER_TYPED_TEST_SUITE_P(InteractiveSourceTest,
                             String,
                             StringUtf8,
                             Literal,
+                            LiteralMismatch,
                             TwoValues,
                             TrailingWhitespaceReadsPastInput,
                             ClassicLocale,

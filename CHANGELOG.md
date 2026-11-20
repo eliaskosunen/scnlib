@@ -349,6 +349,8 @@ scn::scan<...>(in, ...);
    subnormal value gave 2^-970
  * Fix the case-insensitive match of a base prefix accepting the byte `0x10` for the digit `0`
    with contiguous sources, and the chrono `%p` accepting `0x0E` for the `.` in `a.m.`
+ * Fix a scan that had already failed still skipping whitespace after an escaped `}}` in the format string.
+   For example, `scn::input<int>("x}} {}")` on an empty line waited for more input.
  * `%Ou` is now accepted in chrono format strings, `%OW` is no longer scanned as a weekday,
    and `%z` rejects minutes above 59
  * Fix a custom scanner that inherits from a built-in one (like `scn::scanner<int>`) accepting

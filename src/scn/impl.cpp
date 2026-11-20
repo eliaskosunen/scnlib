@@ -2451,6 +2451,14 @@ struct format_handler : format_handler_base {
 
     void on_literal_text(const char_type* begin, const char_type* end)
     {
+        // The format string parser keeps calling this after an error.
+        // Matching more literal text can't change the result of the scan, but
+        // skipping whitespace would read from the source, and wait for input if
+        // the source is interactive.
+        if (!get_error()) {
+            return;
+        }
+
         for (; begin != end; ++begin) {
             if (auto [after_space_it, cp, is_space] = impl::is_first_char_space(
                     detail::make_string_view_from_pointers(begin, end));
