@@ -89,6 +89,7 @@ a character set doesn't skip whitespace, so `"{:[^\n]}"` would fail on it.
 Also, like with `scanf("%%d\n")`, whitespace at the end of a format string (like in `"{}\n"`)
 makes the scan read until a non-whitespace character or the end of the input.
 When reading from a terminal, the scan waits for more input.
+See \ref g-read-extent for how far a scan reads in general.
 
 \section faq-input-nested Can I call scn::input inside a custom scanner?
 

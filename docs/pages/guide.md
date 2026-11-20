@@ -245,6 +245,60 @@ auto result = scn::scan<int>(file, "{}");
 // result->range() doesn't exist
 \endcode
 
+\section g-read-extent How far a scan reads
+
+A scan reads only as much of its source as `std::scanf` would.
+For each field, that is the code units the field consumes,
+any code units after them that could still make the match longer,
+and the code point that ends the match.
+
+On an interactive source, like a terminal, a pipe, or a socket,
+reading a character that hasn't arrived yet waits for it.
+For example, `scn::input<int>("{}")` returns as soon as the user has typed `123` and Enter:
+it needs the newline to find the end of the number, and doesn't wait for anything after it.
+
+\code{.cpp}
+// Waits only for "123\n" from stdin
+auto result = scn::input<int>("{}");
+// The newline is put back, and the next read from stdin gets it first
+\endcode
+
+`scn::input`, `scn::scan_file`, and `scn::scan_istream` may take up to what the `FILE`
+or the stream buffer has already received, without waiting for more.
+When the scan ends, the characters it didn't consume go back to the source,
+or are kept for the next scan if they can't be put back (see \ref g-files).
+
+An input-only range, like `std::ranges::istream_view` or `scn::ranges::istreambuf_view`,
+models `std::ranges::input_range`, but not `std::ranges::forward_range`:
+in practice, its elements can be read only once.
+It is read one element at a time, only as far as the scan needs.
+A successful scan from an input-only range calls `begin()` on it once,
+because the returned range needs an iterator.
+For `std::ranges::istream_view` and `scn::ranges::istreambuf_view`, `begin()` reads an element,
+so a scan with an empty format string reads one.
+The range returned by `scn::scan_result::range()` may still have to step past
+the last element the scan consumed.
+It does that on its first `begin()`, so a later scan from it, or another read from the range,
+reads only what that scan or read needs.
+
+Forward ranges are read one element at a time too.
+A scan calls `begin()` on a forward range before it parses the format string.
+The exception is a range that is sized, bidirectional, and iterable when `const`, but not contiguous
+(like `std::deque`, or a `transform_view` over a `std::vector`).
+Such a range is read in chunks of up to 16 elements, to cut down on the overhead per element.
+Reading ahead doesn't consume those elements, since the returned range
+begins right after the last scanned element.
+It also can't wait for input, because the elements of a sized range already exist.
+
+Some parts of a format string read further:
+
+ - Whitespace in the format string skips all whitespace that follows, as in `scanf`.
+   Thus, it reads until the first non-whitespace character or the end of the input:
+   on a terminal, `"{}\n"` waits for a line that isn't empty.
+ - A regular expression field (`{:/.../}`) may read further ahead,
+   depending on the regex backend, when the source isn't contiguous.
+ - A scanner for a user type reads as much as its implementation does.
+
 \section g-format Format string
 
 Parsing of a given value can be customized with the format string.
