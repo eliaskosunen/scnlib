@@ -122,3 +122,14 @@ else()
         )
     endforeach()
 endif()
+
+# Each of these tests runs a build in the build directory of the project.
+# Concurrent builds there corrupt Ninja's log, and relink the library while
+# another build reads it, so run them one at a time under `ctest -j`.
+get_property(build_tree_tests DIRECTORY PROPERTY TESTS)
+if(build_tree_tests)
+    set_tests_properties(
+        ${build_tree_tests}
+        PROPERTIES RESOURCE_LOCK scn_build_tree
+    )
+endif()
