@@ -16,6 +16,7 @@
 //     https://github.com/eliaskosunen/scnlib
 
 #include "test_common.h"
+#include "test_locale.h"
 
 #include <array>
 #include <map>
@@ -595,3 +596,41 @@ TEST(RangesTest, MultiCharacterSeparatorAndBracketsTruncated)
     }
 }
 }  // namespace
+
+#if !SCN_DISABLE_LOCALE
+namespace {
+struct localized_int {
+    int value;
+};
+}  // namespace
+
+template <>
+struct scn::scanner<localized_int, char> : scn::scanner<int, char> {
+    template <typename Context>
+    auto scan(localized_int& val, Context& ctx) const
+        -> scn::scan_expected<typename Context::iterator>
+    {
+        return scn::scanner<int, char>::scan(val.value, ctx);
+    }
+};
+
+namespace {
+TEST(RangesTest, VectorOfIntsUsesLocaleArgument)
+{
+    const auto loc = make_numpunct_locale<char>("\3", '.', ',');
+
+    auto result = scn::scan<std::vector<int>>(loc, "[1.000, 2.000]", "{::L}");
+    ASSERT_THAT(result, Succeeded());
+    EXPECT_THAT(result->value(), testing::ElementsAre(1000, 2000));
+}
+
+TEST(RangesTest, InheritedBuiltinScannerUsesLocaleArgument)
+{
+    const auto loc = make_numpunct_locale<char>("\3", '.', ',');
+
+    auto result = scn::scan<localized_int>(loc, "1.000", "{:L}");
+    ASSERT_THAT(result, Succeeded());
+    EXPECT_EQ(result->value().value, 1000);
+}
+}  // namespace
+#endif  // !SCN_DISABLE_LOCALE

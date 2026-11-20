@@ -194,7 +194,7 @@ scan_expected<typename Context::iterator>
 scanner_scan_for_builtin_type(T& val, Context& ctx, const format_specs& specs)
 {
     if constexpr (!detail::is_type_disabled<T>) {
-        return impl::arg_reader<Context>{ctx.range(), specs, {}}(val);
+        return impl::arg_reader<Context>{ctx.range(), specs, ctx.locale()}(val);
     }
     else {
         SCN_UNREACHABLE;

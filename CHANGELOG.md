@@ -324,6 +324,8 @@ scn::scan<...>(in, ...);
  * Fix compilation with libc++ 23, which removed `__wrap_iter::base()`
  * Fix `<scn/scan.h>` not compiling with `_GLIBCXX_DEBUG` and libstdc++ 9 or later
  * Fix the locale not being passed on when scanning a single argument with the default format string (`"{}"`)
+ * Fix the `L` flag on the elements of ranges, and in scanners inheriting from the scanner of a built-in type,
+   using the global locale instead of the one passed to `scn::scan`
  * Fix non-ASCII literal text in a format string (like `"{} €"`) always failing with "Invalid encoding in format string"
  * Regular expressions: with the Boost backend, `.` no longer matches a newline without the `s` flag,
    and with the re2 backend, `^` and `$` no longer match at line breaks without the `m` flag
