@@ -43,7 +43,7 @@ T generate_single_float()
     do {
         for (auto ptr = bytes; ptr != bytes + sizeof(T); ++ptr) {
             auto rand = dist(get_rng());
-            std::memcpy(ptr, &rand, 1);
+            *ptr = static_cast<unsigned char>(rand);
         }
         f = make_float();
     } while (!is_good_float(f));
