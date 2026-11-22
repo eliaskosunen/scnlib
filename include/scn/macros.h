@@ -67,8 +67,12 @@
 #include <endian.h>
 #endif
 
+// Two digits for the minor version, and five for the patch, so that the
+// five-digit build number of MSVC fits (e.g., 35229 in 19.44.35229).
+// No digit separators: clang-scan-deps (at least Clang 15 to 22) rejects them
+// in `#if`, which breaks module builds (llvm/llvm-project#177170).
 #define SCN_COMPILER(major, minor, patch) \
-    ((major) * 10000000 + (minor) * 10000 + (patch))
+    ((major) * 10000000 + (minor) * 100000 + (patch))
 
 #define SCN_VERSION SCN_COMPILER(4, 0, 1)
 
@@ -415,15 +419,10 @@ static_assert("\u00A7"[1] == '\xA7',
 #endif
 
 #if defined(_MSC_VER) && defined(_MSC_FULL_VER)
-// MSVC
-#if _MSC_VER == _MSC_FULL_VER / 10000
+// MSVC, and clang-cl.
+// The value equals _MSC_FULL_VER (e.g., 194435229 for 19.44.35229).
 #define SCN_MSVC \
-    SCN_COMPILER(_MSC_VER / 100, _MSC_VER % 100, _MSC_FULL_VER % 10000)
-#else
-#define SCN_MSVC                                                \
-    SCN_COMPILER(_MSC_VER / 100, (_MSC_FULL_VER / 100000) % 10, \
-                 _MSC_FULL_VER % 100000)
-#endif  // _MSC_VER == _MSC_FULL_VER / 10000
+    SCN_COMPILER(_MSC_VER / 100, _MSC_VER % 100, _MSC_FULL_VER % 100000)
 #endif  // _MSC_VER
 
 #ifndef SCN_INTEL
@@ -772,7 +771,10 @@ static_assert("\u00A7"[1] == '\xA7',
 #endif
 
 // Detect [[no_unique_address]]
-#if SCN_MSVC >= SCN_COMPILER(19, 29, 0) && SCN_STD >= SCN_STD_20
+// MSVC and clang-cl ignore the standard `[[no_unique_address]]`, so their own
+// spelling, `[[msvc::no_unique_address]]`, is checked first.
+// They accept it in C++17, too.
+#if SCN_HAS_CPP_ATTRIBUTE(msvc::no_unique_address)
 #define SCN_HAS_NO_UNIQUE_ADDRESS_MSVC 1
 #define SCN_HAS_NO_UNIQUE_ADDRESS_STD  0
 #elif SCN_HAS_CPP_ATTRIBUTE(no_unique_address) >= 201803L && \

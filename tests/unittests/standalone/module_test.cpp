@@ -18,6 +18,7 @@
 #include <cstddef>
 #include <cstdio>
 #include <deque>
+#include <iostream>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -75,6 +76,7 @@ static_assert(std::is_base_of_v<scn::bad_expected_access<void>,
                                 scn::bad_expected_access<scn::scan_error>>);
 static_assert(std::is_same_v<decltype(scn::ranges::default_sentinel),
                              const scn::ranges::default_sentinel_t>);
+}  // namespace
 
 // Defined in module_test_layout.cpp, which uses the headers instead of the
 // module, like the compiled library does
@@ -82,36 +84,57 @@ std::size_t header_sizeof_scan_expected();
 std::size_t header_alignof_scan_expected();
 std::size_t header_sizeof_scan_result();
 std::size_t header_alignof_scan_result();
+std::size_t header_sizeof_scan_context_range();
+std::size_t header_alignof_scan_context_range();
+std::size_t header_sizeof_scan_context();
+std::size_t header_alignof_scan_context();
+
+namespace {
+
+template <typename T>
+bool check_layout(const char* name,
+                  std::size_t header_size,
+                  std::size_t header_alignment)
+{
+    if (sizeof(T) == header_size && alignof(T) == header_alignment) {
+        return true;
+    }
+    std::cerr << "Layout mismatch between module and header: " << name << " is "
+              << sizeof(T) << '/' << alignof(T) << " vs. " << header_size << '/'
+              << header_alignment << " (size/alignment)\n";
+    return false;
+}
 }  // namespace
 
 int main()
 {
     using expected_type = scn::scan_expected<std::ptrdiff_t>;
     using result_type = decltype(scn::scan<int>(std::string_view{}, "{}"));
-    if (sizeof(expected_type) != header_sizeof_scan_expected() ||
-        alignof(expected_type) != header_alignof_scan_expected() ||
-        sizeof(result_type) != header_sizeof_scan_result() ||
-        alignof(result_type) != header_alignof_scan_result()) {
-        std::fprintf(stderr,
-                     "Layout mismatch between module and header: "
-                     "scan_expected %zu/%zu vs. %zu/%zu, "
-                     "scan result %zu/%zu vs. %zu/%zu (size/alignment)\n",
-                     sizeof(expected_type), alignof(expected_type),
-                     header_sizeof_scan_expected(),
-                     header_alignof_scan_expected(), sizeof(result_type),
-                     alignof(result_type), header_sizeof_scan_result(),
-                     header_alignof_scan_result());
+    int mismatches = 0;
+    mismatches += !check_layout<expected_type>("scan_expected",
+                                               header_sizeof_scan_expected(),
+                                               header_alignof_scan_expected());
+    mismatches +=
+        !check_layout<result_type>("scan result", header_sizeof_scan_result(),
+                                   header_alignof_scan_result());
+    mismatches += !check_layout<scn::scan_context::range_type>(
+        "scan_context::range_type", header_sizeof_scan_context_range(),
+        header_alignof_scan_context_range());
+    mismatches += !check_layout<scn::scan_context>(
+        "scan_context", header_sizeof_scan_context(),
+        header_alignof_scan_context());
+    if (mismatches != 0) {
         return 1;
     }
 
     auto result = scn::scan<int>("42", "{}");
 
     if (!result) {
-        std::fprintf(stderr, "Failed to scan: %s\n", result.error().msg());
+        std::cerr << "Failed to scan: " << result.error().msg() << '\n';
         return 1;
     }
     if (result->value() != 42) {
-        std::fprintf(stderr, "Invalid value: %d\n", result->value());
+        std::cerr << "Invalid value: " << result->value() << '\n';
         return 1;
     }
 
@@ -119,7 +142,7 @@ int main()
         scn::unexpect, scn::scan_error{scn::scan_error::end_of_input, "EOF"}};
     if (failed.has_value() ||
         failed.error().code() != scn::scan_error::end_of_input) {
-        std::fprintf(stderr, "Invalid scn::unexpect result\n");
+        std::cerr << "Invalid scn::unexpect result\n";
         return 1;
     }
     scn::monostate monostate{};
@@ -127,7 +150,7 @@ int main()
 
     auto custom = scn::scan<streamable>("123", "{}");
     if (!custom || custom->value().i != 123) {
-        std::fprintf(stderr, "Failed to scan with istream_scanner\n");
+        std::cerr << "Failed to scan with istream_scanner\n";
         return 1;
     }
 
@@ -136,39 +159,39 @@ int main()
     static_assert(std::is_same_v<decltype(view), scn::ranges::istreambuf_view>);
     auto from_stream = scn::scan<int>(view, "{}");
     if (!from_stream || from_stream->value() != 456) {
-        std::fprintf(stderr, "Failed to scan from istreambuf_view\n");
+        std::cerr << "Failed to scan from istreambuf_view\n";
         return 1;
     }
 
     std::string lvalue_string{"11"};
     auto from_lvalue = scn::scan<int>(lvalue_string, "{}");
     if (!from_lvalue || from_lvalue->value() != 11) {
-        std::fprintf(stderr, "Failed to scan from std::string lvalue\n");
+        std::cerr << "Failed to scan from std::string lvalue\n";
         return 1;
     }
 
     auto from_rvalue = scn::scan<int>(std::string{"12"}, "{}");
     if (!from_rvalue || from_rvalue->value() != 12) {
-        std::fprintf(stderr, "Failed to scan from std::string rvalue\n");
+        std::cerr << "Failed to scan from std::string rvalue\n";
         return 1;
     }
 
     auto from_string_view = scn::scan<int>(std::string_view{"13"}, "{}");
     if (!from_string_view || from_string_view->value() != 13) {
-        std::fprintf(stderr, "Failed to scan from std::string_view\n");
+        std::cerr << "Failed to scan from std::string_view\n";
         return 1;
     }
 
     std::deque<char> deque{'1', '4'};
     auto from_deque = scn::scan<int>(deque, "{}");
     if (!from_deque || from_deque->value() != 14) {
-        std::fprintf(stderr, "Failed to scan from std::deque\n");
+        std::cerr << "Failed to scan from std::deque\n";
         return 1;
     }
 
     std::FILE* file = std::tmpfile();
     if (!file) {
-        std::fprintf(stderr, "Failed to create a temporary file\n");
+        std::cerr << "Failed to create a temporary file\n";
         return 1;
     }
     std::fputs("15", file);
@@ -177,7 +200,7 @@ int main()
     auto from_file = scn::scan<int>(scannable_file, "{}");
     std::fclose(file);
     if (!from_file || from_file->value() != 15) {
-        std::fprintf(stderr, "Failed to scan from scn::scan_file\n");
+        std::cerr << "Failed to scan from scn::scan_file\n";
         return 1;
     }
 
@@ -190,7 +213,7 @@ int main()
     std::istringstream direct_stream{"16"};
     auto from_istream = scn::scan<int>(direct_stream, "{}");
     if (!from_istream || from_istream->value() != 16) {
-        std::fprintf(stderr, "Failed to scan from std::istream\n");
+        std::cerr << "Failed to scan from std::istream\n";
         return 1;
     }
 
@@ -199,14 +222,14 @@ int main()
     auto from_wrapper = scn::scan<int>(wrapper, "{}");
     if (!from_wrapper || from_wrapper->value() != 17 ||
         &from_wrapper->source() != &wrapper || !wrapper.sync()) {
-        std::fprintf(stderr, "Failed to scan from scn::scan_istream\n");
+        std::cerr << "Failed to scan from scn::scan_istream\n";
         return 1;
     }
 
     auto two_values = scn::scan<int, double>("1 2.5", "{} {}");
     if (!two_values || std::get<0>(two_values->values()) != 1 ||
         std::get<1>(two_values->values()) != 2.5) {
-        std::fprintf(stderr, "Failed to scan two values\n");
+        std::cerr << "Failed to scan two values\n";
         return 1;
     }
 }

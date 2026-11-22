@@ -22,6 +22,27 @@
 #include <string_view>
 
 namespace {
+// These compilers must detect `[[no_unique_address]]`, so a broken detection is
+// caught here, instead of silently making the context larger.
+// clang-cl supports it since version 18.
+// MSVC 19.29 accepts it, but `__has_cpp_attribute` doesn't report it.
+#if (((SCN_GCC >= SCN_COMPILER(10, 0, 0) ||    \
+       SCN_CLANG >= SCN_COMPILER(12, 0, 0)) && \
+      SCN_STD >= SCN_STD_20) ||                \
+     SCN_MSVC >= SCN_COMPILER(19, 44, 0)) &&   \
+    !(SCN_MSVC && SCN_CLANG && SCN_CLANG < SCN_COMPILER(18, 0, 0))
+static_assert(SCN_HAS_NO_UNIQUE_ADDRESS_MSVC || SCN_HAS_NO_UNIQUE_ADDRESS_STD);
+#endif
+
+#if SCN_HAS_NO_UNIQUE_ADDRESS_MSVC || SCN_HAS_NO_UNIQUE_ADDRESS_STD
+// The sentinel of the context's range is an empty type.
+// It takes no space, so the range is only as large as its iterator.
+static_assert(sizeof(scn::scan_context::range_type) ==
+              sizeof(scn::scan_context::iterator));
+static_assert(sizeof(scn::wscan_context::range_type) ==
+              sizeof(scn::wscan_context::iterator));
+#endif
+
 TEST(ParseContextTest, AdvanceTo)
 {
     const char storage[] = "abcdef";

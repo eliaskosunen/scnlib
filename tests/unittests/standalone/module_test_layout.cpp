@@ -43,3 +43,19 @@ std::size_t header_alignof_scan_result()
 {
     return alignof(result_type);
 }
+std::size_t header_sizeof_scan_context_range()
+{
+    return sizeof(scn::scan_context::range_type);
+}
+std::size_t header_alignof_scan_context_range()
+{
+    return alignof(scn::scan_context::range_type);
+}
+std::size_t header_sizeof_scan_context()
+{
+    return sizeof(scn::scan_context);
+}
+std::size_t header_alignof_scan_context()
+{
+    return alignof(scn::scan_context);
+}

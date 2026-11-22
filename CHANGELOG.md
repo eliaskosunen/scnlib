@@ -35,6 +35,9 @@ scn::scan<...>(in, ...);
  * `file_marker` is removed as a return type of `scan`
  * The `basic_scan_parse_context` constructor only taking a format string is now deprecated.
    Use the new constructor that takes a `scn::source_tag<Source>` instead, so that more can be checked at compile time.
+ * `SCN_COMPILER` now gives the patch version in five digits instead of four,
+   which changes `SCN_VERSION`, `SCN_GCC`, and `SCN_CLANG` for a nonzero minor version.
+   `SCN_MSVC` is now equal to `_MSC_FULL_VER`.
  * `scn::basic_regex_matches` is no longer a `std::vector` of `std::optional<scn::basic_regex_match>`:
    it can't be modified, and doesn't have `data()` or reverse iterators.
    `operator[]`, `at()`, and its iterators return the `std::optional<scn::basic_regex_match>` by value.
@@ -313,6 +316,7 @@ scn::scan<...>(in, ...);
  * Defining `SCN_USE_EXCEPTIONS` as `0` now makes scnlib behave as if exceptions were disabled. Previously, the macro had no effect.
    Building with the CMake option `SCN_USE_EXCEPTIONS=OFF` now defines it for the users of the library too,
    and no longer fails to compile.
+ * Fix `[[msvc::no_unique_address]]` not being used with MSVC and clang-cl
  * `scn::scan_error::to_errc()` now returns `std::errc::invalid_argument` for `max_error` instead of being undefined behavior.
    `scn::basic_scan_parse_context::advance_to()` now reports an error for an iterator outside of the format string,
    which fails the scan when a custom scanner's `parse` returns one.
