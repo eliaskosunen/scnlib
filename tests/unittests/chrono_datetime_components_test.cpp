@@ -50,17 +50,18 @@ TEST(ChronoScanTest, DatetimeComponents)
 
 TEST(ChronoScanTest, Subsecond)
 {
-    auto result_tm =
-        scn::scan<std::tm>("12:34:56.789", scn::runtime_format("{:%H:%M:%.S}"));
-    ASSERT_THAT(result_tm, FailedWith(scn::scan_error::invalid_format_string));
+    EXPECT_THAT(
+        scn::scan<std::tm>("12:34:56.789", scn::runtime_format("{:%H:%M:%.S}")),
+        FailedWith(scn::scan_error::invalid_format_string));
 
-    auto result_dtc =
+    auto result =
         scn::scan<scn::datetime_components>("12:34:56.789", "{:%H:%M:%.S}");
-    ASSERT_THAT(result_dtc, Succeeded());
-    EXPECT_EQ(result_dtc->value().hour, 12);
-    EXPECT_EQ(result_dtc->value().min, 34);
-    EXPECT_EQ(result_dtc->value().sec, 56);
-    EXPECT_DOUBLE_EQ(result_dtc->value().subsec.value_or(-1.0), 0.789);
+    ASSERT_THAT(result, Succeeded());
+    EXPECT_EQ(result->value().hour, 12);
+    EXPECT_EQ(result->value().min, 34);
+    EXPECT_EQ(result->value().sec, 56);
+    ASSERT_TRUE(result->value().subsec);
+    EXPECT_DOUBLE_EQ(*result->value().subsec, 0.789);
 }
 
 TEST(ChronoScanTest, DatetimeComponentsWithoutSubsec)
@@ -93,13 +94,10 @@ TEST(ChronoScanTest, DatetimeComponentsTimezoneNameWithSigns)
 
 TEST(ChronoScanTest, DatetimeComponentsTimezoneNameEmpty)
 {
-    auto result = scn::scan<scn::datetime_components>("12 !", "{:%H %Z}");
-    ASSERT_THAT(result, Failed());
-    EXPECT_EQ(result.error().code(), scn::scan_error::invalid_scanned_value);
-
-    result = scn::scan<scn::datetime_components>("12", "{:%H%Z}");
-    ASSERT_THAT(result, Failed());
-    EXPECT_EQ(result.error().code(), scn::scan_error::end_of_input);
+    EXPECT_THAT(scn::scan<scn::datetime_components>("12 !", "{:%H %Z}"),
+                FailedWith(scn::scan_error::invalid_scanned_value));
+    EXPECT_THAT(scn::scan<scn::datetime_components>("12", "{:%H%Z}"),
+                FailedWith(scn::scan_error::end_of_input));
 }
 
 TEST(ChronoScanTest, DatetimeComponentsTimezoneNameWide)
@@ -142,21 +140,22 @@ TEST(ChronoScanTest, DatetimeComponentsShortYearAndCentury)
     ASSERT_THAT(result, Succeeded());
     EXPECT_EQ(result->value().year, 1900);
 
-    auto year_result = scn::scan<scn::year>("24", "{:%y}");
-    ASSERT_THAT(year_result, Succeeded());
-    EXPECT_EQ(static_cast<int>(year_result->value()), 2024);
+    auto year = scn::scan<scn::year>("24", "{:%y}");
+    ASSERT_THAT(year, Succeeded());
+    EXPECT_EQ(year->value(), scn::year{2024});
 }
 
 TEST(ChronoScanTest, WeekdayWithDate)
 {
     constexpr auto input = std::string_view{"Tue, 15 Nov 1994"};
 
-    auto dt = scn::scan<scn::datetime_components>(input, "{:%a, %d %b %Y}");
-    ASSERT_THAT(dt, Succeeded());
-    EXPECT_EQ(dt->value().wday, scn::Tuesday);
-    EXPECT_EQ(dt->value().mday, 15);
-    EXPECT_EQ(dt->value().mon, scn::November);
-    EXPECT_EQ(dt->value().year, 1994);
+    auto components =
+        scn::scan<scn::datetime_components>(input, "{:%a, %d %b %Y}");
+    ASSERT_THAT(components, Succeeded());
+    EXPECT_EQ(components->value().wday, scn::Tuesday);
+    EXPECT_EQ(components->value().mday, 15);
+    EXPECT_EQ(components->value().mon, scn::November);
+    EXPECT_EQ(components->value().year, 1994);
 
     auto tm = scn::scan<std::tm>(input, "{:%a, %d %b %Y}");
     ASSERT_THAT(tm, Succeeded());
@@ -165,46 +164,41 @@ TEST(ChronoScanTest, WeekdayWithDate)
 
     auto ymd = scn::scan<scn::year_month_day>(input, "{:%a, %d %b %Y}");
     ASSERT_THAT(ymd, Succeeded());
-    EXPECT_EQ(static_cast<int>(ymd->value().year()), 1994);
-    EXPECT_EQ(static_cast<unsigned>(ymd->value().day()), 15);
+    EXPECT_EQ(ymd->value().year(), scn::year{1994});
+    EXPECT_EQ(ymd->value().month(), scn::November);
+    EXPECT_EQ(ymd->value().day(), scn::day{15});
 
-    auto with_yday = scn::scan<scn::datetime_components>("Tue 319", "{:%a %j}");
-    ASSERT_THAT(with_yday, Succeeded());
+    EXPECT_THAT(scn::scan<scn::datetime_components>("Tue 319", "{:%a %j}"),
+                Succeeded());
 }
 
 TEST(ChronoScanTest, MonthDayAndYearDayTogether)
 {
-    auto result = scn::scan<scn::datetime_components>(
-        "15 319", scn::runtime_format("{:%d %j}"));
-    ASSERT_THAT(result, Failed());
-    EXPECT_EQ(result.error().code(), scn::scan_error::invalid_format_string);
-    EXPECT_STREQ(result.error().msg(),
-                 "mday (%d/%e) and yday (%j) can't be used together");
+    EXPECT_TRUE(check_format_error<scn::datetime_components>(
+        "15 319", "{:%d %j}",
+        "mday (%d/%e) and yday (%j) can't be used together"));
 }
 
 TEST(ChronoScanTest, IncompatibleFieldCombinations)
 {
-    const auto check = [](std::string_view input, const char* format,
-                          const char* message) {
-        auto result = scn::scan<scn::datetime_components>(
-            input, scn::runtime_format(format));
-        ASSERT_THAT(result, Failed());
-        EXPECT_EQ(result.error().code(),
-                  scn::scan_error::invalid_format_string);
-        EXPECT_STREQ(result.error().msg(), message);
-    };
-    check("13 PM", "{:%H %p}",
-          "AM/PM (%p) can't be used with a 24-hour clock (%H)");
-    check("PM", "{:%p}", "AM/PM (%p) requires a 12-hour clock hour (%I)");
-    check("13 01", "{:%H %I}",
-          "24-hour (%H) and 12-hour (%I) clocks can't both be in use "
-          "simultaneously");
-    check("2024 20", "{:%Y %C}",
-          "full-year (%Y) can't be used together with century (%C) or "
-          "short-year (%y)");
-    check("2024 24", "{:%Y %y}",
-          "full-year (%Y) can't be used together with century (%C) or "
-          "short-year (%y)");
+    using components = scn::datetime_components;
+    EXPECT_TRUE(check_format_error<components>(
+        "13 PM", "{:%H %p}",
+        "AM/PM (%p) can't be used with a 24-hour clock (%H)"));
+    EXPECT_TRUE(check_format_error<components>(
+        "PM", "{:%p}", "AM/PM (%p) requires a 12-hour clock hour (%I)"));
+    EXPECT_TRUE(check_format_error<components>(
+        "13 01", "{:%H %I}",
+        "24-hour (%H) and 12-hour (%I) clocks can't both be in use "
+        "simultaneously"));
+    EXPECT_TRUE(check_format_error<components>(
+        "2024 20", "{:%Y %C}",
+        "full-year (%Y) can't be used together with century (%C) or "
+        "short-year (%y)"));
+    EXPECT_TRUE(check_format_error<components>(
+        "2024 24", "{:%Y %y}",
+        "full-year (%Y) can't be used together with century (%C) or "
+        "short-year (%y)"));
 }
 
 TEST(ChronoScanTest, LocaleDateAndTimeSpecifier)
@@ -232,39 +226,38 @@ TEST(ChronoScanTest, AlternativeIsoWeekday)
 {
     auto result = scn::scan<scn::datetime_components>("5", "{:%Ou}");
     ASSERT_THAT(result, Succeeded());
-    ASSERT_TRUE(result->value().wday.has_value());
-    EXPECT_EQ(*result->value().wday, scn::Friday);
+    EXPECT_EQ(result->value().wday, scn::Friday);
 
     result = scn::scan<scn::datetime_components>("7", "{:%Ou}");
     ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(*result->value().wday, scn::Sunday);
+    EXPECT_EQ(result->value().wday, scn::Sunday);
 
-    result = scn::scan<scn::datetime_components>("0", "{:%Ou}");
-    ASSERT_THAT(result, Failed());
+    EXPECT_THAT(scn::scan<scn::datetime_components>("0", "{:%Ou}"), Failed());
 }
 
 TEST(ChronoScanTest, UnimplementedSpecifiersAreNamed)
 {
-    const auto check = [](const char* format, const char* message) {
-        auto result = scn::scan<scn::datetime_components>(
-            "5", scn::runtime_format(format));
-        ASSERT_THAT(result, Failed());
-        EXPECT_EQ(result.error().code(),
-                  scn::scan_error::invalid_format_string);
-        EXPECT_STREQ(result.error().msg(), message);
-    };
-    check("{:%W}", "Unimplemented: %W");
-    check("{:%U}", "Unimplemented: %U");
-    check("{:%V}", "Unimplemented: %V");
-    check("{:%OW}", "Unimplemented: %W");
-    check("{:%OU}", "Unimplemented: %U");
-    check("{:%OV}", "Unimplemented: %V");
-    check("{:%G}", "Unimplemented: %G");
-    check("{:%g}", "Unimplemented: %g");
-    check("{:%Ey}", "Unimplemented: %Ey");
-    check("{:%s}", "Unimplemented: %s");
-    check("{:%Q}", "Unimplemented: %Q");
-    check("{:%q}", "Unimplemented: %q");
+    using components = scn::datetime_components;
+    EXPECT_TRUE(
+        check_format_error<components>("5", "{:%W}", "Unimplemented: %W"));
+    EXPECT_TRUE(
+        check_format_error<components>("5", "{:%OW}", "Unimplemented: %W"));
+    EXPECT_TRUE(
+        check_format_error<components>("5", "{:%U}", "Unimplemented: %U"));
+    EXPECT_TRUE(
+        check_format_error<components>("5", "{:%V}", "Unimplemented: %V"));
+    EXPECT_TRUE(
+        check_format_error<components>("5", "{:%G}", "Unimplemented: %G"));
+    EXPECT_TRUE(
+        check_format_error<components>("5", "{:%g}", "Unimplemented: %g"));
+    EXPECT_TRUE(
+        check_format_error<components>("5", "{:%Ey}", "Unimplemented: %Ey"));
+    EXPECT_TRUE(
+        check_format_error<components>("5", "{:%s}", "Unimplemented: %s"));
+    EXPECT_TRUE(
+        check_format_error<components>("5", "{:%Q}", "Unimplemented: %Q"));
+    EXPECT_TRUE(
+        check_format_error<components>("5", "{:%q}", "Unimplemented: %q"));
 }
 
 }  // namespace

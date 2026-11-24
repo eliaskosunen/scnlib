@@ -34,6 +34,7 @@ using sys_microseconds = std::chrono::time_point<std::chrono::system_clock,
                                                  std::chrono::microseconds>;
 using sys_nanoseconds = std::chrono::time_point<std::chrono::system_clock,
                                                 std::chrono::nanoseconds>;
+using system_time_point = std::chrono::system_clock::time_point;
 
 template <typename T>
 testing::AssertionResult check_format_error(std::string_view input,

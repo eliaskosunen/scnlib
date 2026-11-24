@@ -29,75 +29,71 @@ using namespace scn::test;
 
 TEST(ChronoScanTest, ChronoCalendarTypes)
 {
-    auto result_wd = scn::scan<scn::weekday>("Monday", "{:%a}");
-    ASSERT_THAT(result_wd, Succeeded());
-    EXPECT_EQ(result_wd->value().c_encoding(), 1);
+    auto weekday_name = scn::scan<scn::weekday>("Monday", "{:%a}");
+    ASSERT_THAT(weekday_name, Succeeded());
+    EXPECT_EQ(weekday_name->value(), scn::Monday);
 
-    result_wd = scn::scan<scn::weekday>("2", "{:%w}");
-    ASSERT_THAT(result_wd, Succeeded());
-    EXPECT_EQ(result_wd->value().c_encoding(), 2);
+    auto weekday_number = scn::scan<scn::weekday>("2", "{:%w}");
+    ASSERT_THAT(weekday_number, Succeeded());
+    EXPECT_EQ(weekday_number->value(), scn::Tuesday);
 
-    auto result_d = scn::scan<scn::day>("10", "{:%d}");
-    ASSERT_THAT(result_d, Succeeded());
-    EXPECT_EQ(static_cast<unsigned>(result_d->value()), 10);
+    auto day = scn::scan<scn::day>("10", "{:%d}");
+    ASSERT_THAT(day, Succeeded());
+    EXPECT_EQ(day->value(), scn::day{10});
 
-    auto result_ymd =
-        scn::scan<scn::year_month_day>("2024-08-24", "{:%Y-%m-%d}");
-    ASSERT_THAT(result_ymd, Succeeded());
-    EXPECT_EQ(static_cast<int>(result_ymd->value().year()), 2024);
-    EXPECT_EQ(static_cast<unsigned>(result_ymd->value().month()), 8);
-    EXPECT_EQ(static_cast<unsigned>(result_ymd->value().day()), 24);
+    auto ymd = scn::scan<scn::year_month_day>("2024-08-24", "{:%Y-%m-%d}");
+    ASSERT_THAT(ymd, Succeeded());
+    EXPECT_EQ(ymd->value().year(), scn::year{2024});
+    EXPECT_EQ(ymd->value().month(), scn::August);
+    EXPECT_EQ(ymd->value().day(), scn::day{24});
 }
 
 TEST(ChronoScanTest, ChronoMonth)
 {
-    auto result = scn::scan<scn::month>("03", "{:%m}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(static_cast<unsigned>(result->value()), 3);
+    auto numeric = scn::scan<scn::month>("03", "{:%m}");
+    ASSERT_THAT(numeric, Succeeded());
+    EXPECT_EQ(numeric->value(), scn::March);
 
-    result = scn::scan<scn::month>("December", "{:%B}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(static_cast<unsigned>(result->value()), 12);
+    auto name = scn::scan<scn::month>("December", "{:%B}");
+    ASSERT_THAT(name, Succeeded());
+    EXPECT_EQ(name->value(), scn::December);
 }
 
 TEST(ChronoScanTest, ChronoYear)
 {
     auto result = scn::scan<scn::year>("2024", "{:%Y}");
     ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(static_cast<int>(result->value()), 2024);
+    EXPECT_EQ(result->value(), scn::year{2024});
 
     result = scn::scan<scn::year>("1999", "{:%Y}");
     ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(static_cast<int>(result->value()), 1999);
+    EXPECT_EQ(result->value(), scn::year{1999});
 }
 
 TEST(ChronoScanTest, ChronoYearMonth)
 {
     auto result = scn::scan<scn::year_month>("2024-08", "{:%Y-%m}");
     ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(static_cast<int>(result->value().year()), 2024);
-    EXPECT_EQ(static_cast<unsigned>(result->value().month()), 8);
+    EXPECT_EQ(result->value().year(), scn::year{2024});
+    EXPECT_EQ(result->value().month(), scn::August);
 }
 
 TEST(ChronoScanTest, ChronoMonthDay)
 {
     auto result = scn::scan<scn::month_day>("08-21", "{:%m-%d}");
     ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(static_cast<unsigned>(result->value().month()), 8);
-    EXPECT_EQ(static_cast<unsigned>(result->value().day()), 21);
-}
+    EXPECT_EQ(result->value().month(), scn::August);
+    EXPECT_EQ(result->value().day(), scn::day{21});
 
-TEST(ChronoScanTest, MonthDayVariations)
-{
-    auto result = scn::scan<scn::month_day>("01-15", "{:%m-%d}");
+    result = scn::scan<scn::month_day>("01-15", "{:%m-%d}");
     ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(static_cast<unsigned>(result->value().month()), 1);
-    EXPECT_EQ(static_cast<unsigned>(result->value().day()), 15);
+    EXPECT_EQ(result->value().month(), scn::January);
+    EXPECT_EQ(result->value().day(), scn::day{15});
 
     result = scn::scan<scn::month_day>("12-31", "{:%m-%d}");
     ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(static_cast<unsigned>(result->value().month()), 12);
-    EXPECT_EQ(static_cast<unsigned>(result->value().day()), 31);
+    EXPECT_EQ(result->value().month(), scn::December);
+    EXPECT_EQ(result->value().day(), scn::day{31});
 }
 
 TEST(ChronoScanTest, InvalidDayOfMonth)
@@ -131,18 +127,15 @@ TEST(ChronoScanTest, InvalidDayOfMonth)
 
 TEST(ChronoScanTest, CalendarTypeWithoutRequiredField)
 {
-    auto month = scn::scan<scn::month>("15", scn::runtime_format("{:%d}"));
-    ASSERT_THAT(month, Failed());
-    EXPECT_EQ(month.error().code(), scn::scan_error::invalid_format_string);
+    EXPECT_THAT(scn::scan<scn::month>("15", scn::runtime_format("{:%d}")),
+                FailedWith(scn::scan_error::invalid_format_string));
+    EXPECT_THAT(scn::scan<scn::year_month_day>("2024-08",
+                                               scn::runtime_format("{:%Y-%m}")),
+                FailedWith(scn::scan_error::invalid_format_string));
 
-    auto ymd = scn::scan<scn::year_month_day>("2024-08",
-                                              scn::runtime_format("{:%Y-%m}"));
-    ASSERT_THAT(ymd, Failed());
-    EXPECT_EQ(ymd.error().code(), scn::scan_error::invalid_format_string);
-
-    auto month_by_name = scn::scan<scn::month>("Aug", "{:%b}");
-    ASSERT_THAT(month_by_name, Succeeded());
-    EXPECT_EQ(static_cast<unsigned>(month_by_name->value()), 8);
+    auto abbreviated = scn::scan<scn::month>("Aug", "{:%b}");
+    ASSERT_THAT(abbreviated, Succeeded());
+    EXPECT_EQ(abbreviated->value(), scn::August);
 }
 
 }  // namespace
