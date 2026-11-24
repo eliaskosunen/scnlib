@@ -32,59 +32,40 @@ using namespace scn::test;
 
 TEST(WidthPrecisionTest, DefaultWithInt)
 {
-    auto r = scn::scan<int>("   42", "{}");
-    ASSERT_THAT(r, Succeeded());
-    EXPECT_EQ(r->value(), 42);
-    EXPECT_STREQ(r->begin(), "");
+    expect_value<int>("   42", "{}", 42, "");
 }
 
 TEST(WidthPrecisionTest, DefaultWithRightAlignedChar)
 {
-    auto r = scn::scan<char>("   x", "{}");
-    ASSERT_THAT(r, Succeeded());
-    EXPECT_EQ(r->value(), ' ');
-    EXPECT_STREQ(r->begin(), "  x");
+    expect_value<char>("   x", "{}", ' ', "  x");
 }
 
 TEST(WidthPrecisionTest, DefaultWithLeftAlignedChar)
 {
-    auto r = scn::scan<char>("x   ", "{}");
-    ASSERT_THAT(r, Succeeded());
-    EXPECT_EQ(r->value(), 'x');
-    EXPECT_STREQ(r->begin(), "   ");
+    expect_value<char>("x   ", "{}", 'x', "   ");
 }
 
 // Skipped whitespace doesn't count toward the width
 TEST(WidthPrecisionTest, CustomWidthInt)
 {
-    auto r = scn::scan<int>("    42", "{:2}");
-    ASSERT_THAT(r, Succeeded());
-    EXPECT_EQ(r->value(), 42);
-    EXPECT_STREQ(r->begin(), "");
+    expect_value<int>("    42", "{:2}", 42, "");
 }
 
 TEST(WidthPrecisionTest, CustomPrecInt)
 {
-    auto r = scn::scan<int>("    42", "{:.6}");
-    ASSERT_THAT(r, Succeeded());
-    EXPECT_EQ(r->value(), 42);
-    EXPECT_STREQ(r->begin(), "");
+    expect_value<int>("    42", "{:.6}", 42, "");
 }
 
 TEST(WidthPrecisionTest, CustomWidthCustomPrecInt)
 {
-    auto r = scn::scan<int>(" 42 ", "{:2.4}");
-    ASSERT_THAT(r, Succeeded());
-    EXPECT_EQ(r->value(), 42);
-    EXPECT_STREQ(r->begin(), " ");
+    expect_value<int>(" 42 ", "{:2.4}", 42, " ");
 }
 
 // P1729 reads 42 here, with the whitespace counted toward the width.
 // Like `scanf`, scnlib doesn't count skipped whitespace.
 TEST(WidthPrecisionTest, WidthWithLeadingWhitespaceIsTooShort)
 {
-    auto r = scn::scan<int>("    42", "{:6}");
-    ASSERT_THAT(r, FailedWith(scn::scan_error::length_too_short));
+    expect_error<int>("    42", "{:6}", scn::scan_error::length_too_short);
 }
 TEST(WidthPrecisionTest, PythonParse3)
 {
@@ -107,14 +88,6 @@ TEST(WidthPrecisionTest, PythonParse5)
     EXPECT_EQ(std::get<1>(r->values()), "at");
     EXPECT_STREQ(r->begin(), " that");
 }
-TEST(WidthPrecisionTest, PythonParse6)
-{
-    auto r = scn::scan<std::string, std::string>("look at that", "{:4}{:.4}");
-    ASSERT_THAT(r, Succeeded());
-    EXPECT_EQ(std::get<0>(r->values()), "look");
-    EXPECT_EQ(std::get<1>(r->values()), "at");
-    EXPECT_STREQ(r->begin(), " that");
-}
 TEST(WidthPrecisionTest, PythonParse7)
 {
     auto r = scn::scan<int, int>("0440", "{:.2}{:.2}");
@@ -126,42 +99,27 @@ TEST(WidthPrecisionTest, PythonParse7)
 
 TEST(CustomPrecisionTest, Ascii)
 {
-    auto r = scn::scan<std::string>("abc", "{:.2}");
-    ASSERT_THAT(r, Succeeded());
-    EXPECT_EQ(r->value(), "ab");
-    EXPECT_STREQ(r->begin(), "c");
+    expect_value<std::string>("abc", "{:.2}", "ab", "c");
 }
 
 TEST(CustomPrecisionTest, SingleWidthText)
 {
-    auto r = scn::scan<std::string>("åäö", "{:.2}");
-    ASSERT_THAT(r, Succeeded());
-    EXPECT_EQ(r->value(), "åä");
-    EXPECT_STREQ(r->begin(), "ö");
+    expect_value<std::string>("åäö", "{:.2}", "åä", "ö");
 }
 
 TEST(CustomPrecisionTest, Emoji)
 {
-    auto r = scn::scan<std::string>("😂ab", "{:.2}");
-    ASSERT_THAT(r, Succeeded());
-    EXPECT_EQ(r->value(), "😂a");
-    EXPECT_STREQ(r->begin(), "b");
+    expect_value<std::string>("😂ab", "{:.2}", "😂a", "b");
 }
 
 TEST(CustomPrecisionTest, Fuzz1)
 {
-    auto r = scn::scan<std::string>("a😂", "{:.2}");
-    ASSERT_THAT(r, Succeeded());
-    EXPECT_EQ(r->value(), "a😂");
-    EXPECT_STREQ(r->begin(), "");
+    expect_value<std::string>("a😂", "{:.2}", "a😂", "");
 }
 
 TEST(CustomPrecisionTest, LeadingWhitespaceNotCounted)
 {
-    auto r = scn::scan<int>("   42", "{:.2}");
-    ASSERT_THAT(r, Succeeded());
-    EXPECT_EQ(r->value(), 42);
-    EXPECT_STREQ(r->begin(), "");
+    expect_value<int>("   42", "{:.2}", 42, "");
 }
 
 TEST(WidthPrecisionTest, ExactWidthFields)

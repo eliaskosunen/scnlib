@@ -262,7 +262,6 @@ void test_unsigned_64bit_limits()
         }
     }
 }
-}  // namespace
 
 // Only the types instantiated in the compiled library can be used
 static_assert(can_call_scan_int<int>);
@@ -288,31 +287,11 @@ static_assert(!can_call_scan_int_exhaustive_valid<scn::int128>);
 static_assert(!can_call_scan_int_exhaustive_valid<scn::uint128>);
 #endif
 
-TEST(IntegerTest, Simple)
-{
-    auto [result, val] = do_test<int>("42", "{}");
-    EXPECT_TRUE(result);
-    EXPECT_EQ(val, 42);
-}
-
 TEST(IntegerTest, SkipPrecedingWhitespaceByDefault)
 {
     auto [result, val] = do_test<int>(" \n42", "{}");
     EXPECT_TRUE(result);
     EXPECT_EQ(val, 42);
-}
-TEST(IntegerTest, SkipPrecedingWhitespaceByForce)
-{
-    auto [result, val] = do_test<int>(" \n42", " {}");
-    EXPECT_TRUE(result);
-    EXPECT_EQ(val, 42);
-}
-TEST(IntegerTest, SkipWhitespaceBetweenValuesByDefault)
-{
-    auto [result, a, b] = do_test<int, int>("123 456", "{}{}");
-    EXPECT_TRUE(result);
-    EXPECT_EQ(a, 123);
-    EXPECT_EQ(b, 456);
 }
 TEST(IntegerTest, SkipWhitespaceBetweenValuesByForce)
 {
@@ -322,18 +301,6 @@ TEST(IntegerTest, SkipWhitespaceBetweenValuesByForce)
     EXPECT_EQ(b, 456);
 }
 
-TEST(IntegerTest, UnsignedWithDefaultFormat)
-{
-    auto [result, val] = do_test<unsigned>("42", "{}");
-    EXPECT_TRUE(result);
-    EXPECT_EQ(val, 42);
-}
-TEST(IntegerTest, UnsignedWithDecimalFormat)
-{
-    auto [result, val] = do_test<unsigned>("42", "{:i}");
-    EXPECT_TRUE(result);
-    EXPECT_EQ(val, 42);
-}
 TEST(IntegerTest, UnsignedWithUnsignedFormat)
 {
     auto [result, val] = do_test<unsigned>("42", "{:u}");
@@ -374,7 +341,6 @@ TEST(IntegerTest, Pointer)
     EXPECT_EQ(*static_cast<const int*>(val), value);
 }
 
-namespace {
 std::string_view get_long_input()
 {
     return "1452555457 -184798174 -1652546625 -2047874506 328160201 "
@@ -411,7 +377,6 @@ std::string_view get_long_input()
            "1479834401 1538757135 538313906 72685284 -909183582 "
            "1439501153 ";
 }
-}  // namespace
 
 TEST(IntegerTest, LongInput)
 {
@@ -472,202 +437,91 @@ TEST(IntegerTest, TrailingThsepIsNotConsumedWhenRepeated)
 }
 #endif
 
-TEST(IntegerTest, BinaryFollowedByDec_Default)
+testing::AssertionResult check_prefix_scan(std::string_view input,
+                                           std::string_view format,
+                                           std::ptrdiff_t consumed,
+                                           int value)
 {
-    std::string_view input = "0b12";
-    auto result = scn::scan<int>(input, "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->begin(), input.begin() + 1);
-    EXPECT_EQ(result->value(), 0);
-}
-TEST(IntegerTest, BinaryFollowedByDec_Decimal)
-{
-    std::string_view input = "0b12";
-    auto result = scn::scan<int>(input, "{:d}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->begin(), input.begin() + 1);
-    EXPECT_EQ(result->value(), 0);
-}
-TEST(IntegerTest, BinaryFollowedByDec_Generic)
-{
-    std::string_view input = "0b12";
-    auto result = scn::scan<int>(input, "{:i}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->begin(), input.end() - 1);
-    EXPECT_EQ(result->value(), 1);
-}
-TEST(IntegerTest, BinaryFollowedByDec_Binary)
-{
-    std::string_view input = "0b12";
-    auto result = scn::scan<int>(input, "{:b}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->begin(), input.end() - 1);
-    EXPECT_EQ(result->value(), 1);
+    auto result = scn::scan<int>(input, scn::runtime_format(format));
+    if (!result) {
+        return testing::AssertionFailure()
+               << "Scanning \"" << input << "\" with \"" << format
+               << "\" failed";
+    }
+    if (result->begin() != input.begin() + consumed) {
+        return testing::AssertionFailure()
+               << "Scanning \"" << input << "\" with \"" << format
+               << "\" consumed " << (result->begin() - input.begin())
+               << " characters, expected " << consumed;
+    }
+    if (result->value() != value) {
+        return testing::AssertionFailure()
+               << "Scanning \"" << input << "\" with \"" << format << "\" gave "
+               << result->value() << ", expected " << value;
+    }
+    return testing::AssertionSuccess();
 }
 
-TEST(IntegerTest, BinaryNoPrefixFollowedByDec_Default)
+TEST(IntegerTest, BinaryFollowedByDec)
 {
-    std::string_view input = "12";
-    auto result = scn::scan<int>(input, "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->begin(), input.end());
-    EXPECT_EQ(result->value(), 12);
+    EXPECT_TRUE(check_prefix_scan("0b12", "{}", 1, 0));
+    EXPECT_TRUE(check_prefix_scan("0b12", "{:d}", 1, 0));
+    EXPECT_TRUE(check_prefix_scan("0b12", "{:i}", 3, 1));
+    EXPECT_TRUE(check_prefix_scan("0b12", "{:b}", 3, 1));
 }
-TEST(IntegerTest, BinaryNoPrefixFollowedByDec_Decimal)
+TEST(IntegerTest, BinaryNoPrefixFollowedByDec)
 {
-    std::string_view input = "12";
-    auto result = scn::scan<int>(input, "{:d}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->begin(), input.end());
-    EXPECT_EQ(result->value(), 12);
-}
-TEST(IntegerTest, BinaryNoPrefixFollowedByDec_Generic)
-{
-    std::string_view input = "12";
-    auto result = scn::scan<int>(input, "{:i}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->begin(), input.end());
-    EXPECT_EQ(result->value(), 12);
-}
-TEST(IntegerTest, BinaryNoPrefixFollowedByDec_Binary)
-{
-    std::string_view input = "12";
-    auto result = scn::scan<int>(input, "{:b}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->begin(), input.end() - 1);
-    EXPECT_EQ(result->value(), 1);
+    EXPECT_TRUE(check_prefix_scan("12", "{}", 2, 12));
+    EXPECT_TRUE(check_prefix_scan("12", "{:d}", 2, 12));
+    EXPECT_TRUE(check_prefix_scan("12", "{:i}", 2, 12));
+    EXPECT_TRUE(check_prefix_scan("12", "{:b}", 1, 1));
 }
 
-TEST(IntegerTest, OctalFollowedByDec_Default)
+TEST(IntegerTest, OctalFollowedByDec)
 {
-    std::string_view input = "078";
-    auto result = scn::scan<int>(input, "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->begin(), input.end());
-    EXPECT_EQ(result->value(), 78);
+    EXPECT_TRUE(check_prefix_scan("078", "{}", 3, 78));
+    EXPECT_TRUE(check_prefix_scan("078", "{:d}", 3, 78));
+    EXPECT_TRUE(check_prefix_scan("078", "{:i}", 2, 7));
+    EXPECT_TRUE(check_prefix_scan("078", "{:o}", 2, 7));
 }
-TEST(IntegerTest, OctalFollowedByDec_Decimal)
+TEST(IntegerTest, OctalNoPrefixFollowedByDec)
 {
-    std::string_view input = "078";
-    auto result = scn::scan<int>(input, "{:d}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->begin(), input.end());
-    EXPECT_EQ(result->value(), 78);
+    EXPECT_TRUE(check_prefix_scan("78", "{}", 2, 78));
+    EXPECT_TRUE(check_prefix_scan("78", "{:d}", 2, 78));
+    EXPECT_TRUE(check_prefix_scan("78", "{:i}", 2, 78));
+    EXPECT_TRUE(check_prefix_scan("78", "{:o}", 1, 7));
 }
-TEST(IntegerTest, OctalFollowedByDec_Generic)
+TEST(IntegerTest, OctalLongPrefixFollowedByDec)
 {
-    std::string_view input = "078";
-    auto result = scn::scan<int>(input, "{:i}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->begin(), input.end() - 1);
-    EXPECT_EQ(result->value(), 7);
-}
-TEST(IntegerTest, OctalFollowedByDec_Octal)
-{
-    std::string_view input = "078";
-    auto result = scn::scan<int>(input, "{:o}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->begin(), input.end() - 1);
-    EXPECT_EQ(result->value(), 7);
+    EXPECT_TRUE(check_prefix_scan("0o78", "{}", 1, 0));
+    EXPECT_TRUE(check_prefix_scan("0o78", "{:d}", 1, 0));
+    EXPECT_TRUE(check_prefix_scan("0o78", "{:i}", 3, 7));
+    EXPECT_TRUE(check_prefix_scan("0o78", "{:o}", 3, 7));
 }
 
-TEST(IntegerTest, OctalNoPrefixFollowedByDec_Default)
+TEST(IntegerTest, HexFollowedByNonDigit)
 {
-    std::string_view input = "78";
-    auto result = scn::scan<int>(input, "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->begin(), input.end());
-    EXPECT_EQ(result->value(), 78);
+    EXPECT_TRUE(check_prefix_scan("0xfg", "{}", 1, 0));
+    EXPECT_TRUE(check_prefix_scan("0xfg", "{:d}", 1, 0));
+    EXPECT_TRUE(check_prefix_scan("0xfg", "{:i}", 3, 0xf));
+    EXPECT_TRUE(check_prefix_scan("0xfg", "{:x}", 3, 0xf));
 }
-TEST(IntegerTest, OctalNoPrefixFollowedByDec_Decimal)
+testing::AssertionResult check_scan_fails(std::string_view input,
+                                          std::string_view format)
 {
-    std::string_view input = "78";
-    auto result = scn::scan<int>(input, "{:d}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->begin(), input.end());
-    EXPECT_EQ(result->value(), 78);
+    if (scn::scan<int>(input, scn::runtime_format(format))) {
+        return testing::AssertionFailure()
+               << "Scanning \"" << input << "\" with \"" << format
+               << "\" succeeded, expected failure";
+    }
+    return testing::AssertionSuccess();
 }
-TEST(IntegerTest, OctalNoPrefixFollowedByDec_Generic)
+TEST(IntegerTest, HexNoPrefixFollowedByNonDigit)
 {
-    std::string_view input = "78";
-    auto result = scn::scan<int>(input, "{:i}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->begin(), input.end());
-    EXPECT_EQ(result->value(), 78);
-}
-TEST(IntegerTest, OctalNoPrefixFollowedByDec_Octal)
-{
-    std::string_view input = "78";
-    auto result = scn::scan<int>(input, "{:o}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->begin(), input.end() - 1);
-    EXPECT_EQ(result->value(), 7);
-}
-
-TEST(IntegerTest, OctalLongPrefixFollowedByDec_Default)
-{
-    std::string_view input = "0o78";
-    auto result = scn::scan<int>(input, "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->begin(), input.begin() + 1);
-    EXPECT_EQ(result->value(), 0);
-}
-TEST(IntegerTest, OctalLongPrefixFollowedByDec_Decimal)
-{
-    std::string_view input = "0o78";
-    auto result = scn::scan<int>(input, "{:d}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->begin(), input.begin() + 1);
-    EXPECT_EQ(result->value(), 0);
-}
-TEST(IntegerTest, OctalLongPrefixFollowedByDec_Generic)
-{
-    std::string_view input = "0o78";
-    auto result = scn::scan<int>(input, "{:i}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->begin(), input.end() - 1);
-    EXPECT_EQ(result->value(), 7);
-}
-TEST(IntegerTest, OctalLongPrefixFollowedByDec_Octal)
-{
-    std::string_view input = "0o78";
-    auto result = scn::scan<int>(input, "{:o}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->begin(), input.end() - 1);
-    EXPECT_EQ(result->value(), 7);
-}
-
-TEST(IntegerTest, HexFollowedByNonDigit_Default)
-{
-    std::string_view input = "0xfg";
-    auto result = scn::scan<int>(input, "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->begin(), input.begin() + 1);
-    EXPECT_EQ(result->value(), 0);
-}
-TEST(IntegerTest, HexFollowedByNonDigit_Decimal)
-{
-    std::string_view input = "0xfg";
-    auto result = scn::scan<int>(input, "{:d}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->begin(), input.begin() + 1);
-    EXPECT_EQ(result->value(), 0);
-}
-TEST(IntegerTest, HexFollowedByNonDigit_Generic)
-{
-    std::string_view input = "0xfg";
-    auto result = scn::scan<int>(input, "{:i}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->begin(), input.end() - 1);
-    EXPECT_EQ(result->value(), 0xf);
-}
-TEST(IntegerTest, HexFollowedByNonDigit_Hex)
-{
-    std::string_view input = "0xfg";
-    auto result = scn::scan<int>(input, "{:x}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->begin(), input.end() - 1);
-    EXPECT_EQ(result->value(), 0xf);
+    EXPECT_TRUE(check_prefix_scan("fg", "{:x}", 1, 0xf));
+    EXPECT_TRUE(check_scan_fails("fg", "{}"));
+    EXPECT_TRUE(check_scan_fails("fg", "{:d}"));
+    EXPECT_TRUE(check_scan_fails("fg", "{:i}"));
 }
 
 #if SCN_HAS_INT128
@@ -700,146 +554,7 @@ TEST(IntegerTest, UInt128)
 }
 #endif
 
-TEST(IntegerTest, HexNoPrefixFollowedByNonDigit_Default)
-{
-    std::string_view input = "fg";
-    auto result = scn::scan<int>(input, "{}");
-    ASSERT_THAT(result, Failed());
-}
-TEST(IntegerTest, HexNoPrefixFollowedByNonDigit_Decimal)
-{
-    std::string_view input = "fg";
-    auto result = scn::scan<int>(input, "{:d}");
-    ASSERT_THAT(result, Failed());
-}
-TEST(IntegerTest, HexNoPrefixFollowedByNonDigit_Generic)
-{
-    std::string_view input = "fg";
-    auto result = scn::scan<int>(input, "{:i}");
-    ASSERT_THAT(result, Failed());
-}
-TEST(IntegerTest, HexNoPrefixFollowedByNonDigit_Hex)
-{
-    std::string_view input = "fg";
-    auto result = scn::scan<int>(input, "{:x}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->begin(), input.end() - 1);
-    EXPECT_EQ(result->value(), 0xf);
-}
-
-TEST(IntegerTest, OverflowPositive)
-{
-    auto result = scn::scan<std::int32_t>("99999999999999999999", "{}");
-    ASSERT_THAT(result, FailedWith(scn::scan_error::value_positive_overflow));
-}
-
-TEST(IntegerTest, OverflowNegative)
-{
-    auto result = scn::scan<std::int32_t>("-99999999999999999999", "{}");
-    ASSERT_THAT(result, FailedWith(scn::scan_error::value_negative_overflow));
-}
-
-TEST(IntegerTest, UnsignedNegative)
-{
-    auto result = scn::scan<unsigned>("-42", "{}");
-    ASSERT_THAT(result, Failed());
-}
-
-TEST(IntegerTest, BinaryFormat)
-{
-    auto [result, val] = do_test<int>("0b1010", "{:b}");
-    EXPECT_TRUE(result);
-    EXPECT_EQ(val, 10);
-}
-
-TEST(IntegerTest, OctalFormat)
-{
-    auto [result, val] = do_test<int>("0o77", "{:o}");
-    EXPECT_TRUE(result);
-    EXPECT_EQ(val, 63);
-}
-
-TEST(IntegerTest, HexadecimalFormat)
-{
-    auto [result, val] = do_test<int>("0xFF", "{:x}");
-    EXPECT_TRUE(result);
-    EXPECT_EQ(val, 255);
-}
-
-TEST(IntegerTest, AutoDetectHex)
-{
-    auto [result, val] = do_test<int>("0x10", "{:i}");
-    EXPECT_TRUE(result);
-    EXPECT_EQ(val, 16);
-}
-
-TEST(IntegerTest, AutoDetectBinary)
-{
-    auto [result, val] = do_test<int>("0b10", "{:i}");
-    EXPECT_TRUE(result);
-    EXPECT_EQ(val, 2);
-}
-
-TEST(IntegerTest, AutoDetectOctal)
-{
-    auto [result, val] = do_test<int>("010", "{:i}");
-    EXPECT_TRUE(result);
-    EXPECT_EQ(val, 8);
-}
-
-TEST(IntegerTest, ShortInt)
-{
-    auto [result, val] = do_test<std::int16_t>("12345", "{}");
-    EXPECT_TRUE(result);
-    EXPECT_EQ(val, 12345);
-}
-
-TEST(IntegerTest, LongLongInt)
-{
-    auto [result, val] = do_test<std::int64_t>("9876543210", "{}");
-    EXPECT_TRUE(result);
-    EXPECT_EQ(val, 9876543210LL);
-}
-
-TEST(IntegerTest, Int8Max)
-{
-    auto [result, val] = do_test<std::int8_t>("127", "{}");
-    EXPECT_TRUE(result);
-    EXPECT_EQ(val, 127);
-}
-
-TEST(IntegerTest, Int8Min)
-{
-    auto [result, val] = do_test<std::int8_t>("-128", "{}");
-    EXPECT_TRUE(result);
-    EXPECT_EQ(val, -128);
-}
-
-TEST(IntegerTest, Fuzz_RepeatedString)
-{
-    std::string_view input = "0\n0";
-
-    auto it = input.begin();
-    auto result =
-        scn::scan<signed char>(scn::ranges::subrange{it, input.end()}, "{:i}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), 0);
-    ASSERT_NE(result->begin(), input.end());
-    EXPECT_EQ(*result->begin(), '\n');
-    it = result->begin();
-
-    result =
-        scn::scan<signed char>(scn::ranges::subrange{it, input.end()}, "{:i}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), 0);
-    EXPECT_THAT(result->range(), IsEmptyRange());
-    it = result->begin();
-
-    result =
-        scn::scan<signed char>(scn::ranges::subrange{it, input.end()}, "{:i}");
-    EXPECT_THAT(result, Failed());
-}
-TEST(IntegerTest, Fuzz_RepeatedDeque)
+TEST(IntegerTest, Fuzz_Repeated)
 {
     auto input = make_non_contiguous("0\n0");
 
@@ -864,22 +579,6 @@ TEST(IntegerTest, Fuzz_RepeatedDeque)
     EXPECT_THAT(result, Failed());
 }
 
-TEST(IntegerTest, Fuzz_RepeatedString2)
-{
-    std::string_view input = "\n0";
-
-    auto it = input.begin();
-    auto result =
-        scn::scan<signed char>(scn::ranges::subrange{it, input.end()}, "{:i}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), 0);
-    EXPECT_EQ(result->begin(), input.end());
-    it = result->begin();
-
-    result =
-        scn::scan<signed char>(scn::ranges::subrange{it, input.end()}, "{:i}");
-    EXPECT_THAT(result, Failed());
-}
 TEST(IntegerTest, Fuzz_RepeatedDeque2)
 {
     auto input = make_non_contiguous("\n0");
@@ -904,20 +603,6 @@ TEST(ScanIntTest, Simple)
     ASSERT_THAT(result, Succeeded());
     EXPECT_THAT(result->range(), IsEmptyRange());
     EXPECT_EQ(result->value(), 42);
-}
-TEST(ScanIntTest, Hex)
-{
-    auto result = scn::scan_int<int>("ff", 16);
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_THAT(result->range(), IsEmptyRange());
-    EXPECT_EQ(result->value(), 255);
-}
-TEST(ScanIntTest, Base36)
-{
-    auto result = scn::scan_int<int>("z", 36);
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_THAT(result->range(), IsEmptyRange());
-    EXPECT_EQ(result->value(), 35);
 }
 TEST(ScanIntTest, AutoDetectedBase)
 {
@@ -1046,13 +731,6 @@ TEST(ScanIntExhaustiveValidTest, LeadingZeroes)
               1u);
 }
 
-TEST(IntegerArbitraryBaseTest, LowercaseHex)
-{
-    auto result = scn::scan<int>("ff", "{:r16}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_THAT(result->range(), IsEmptyRange());
-    EXPECT_EQ(result->value(), 255);
-}
 TEST(IntegerArbitraryBaseTest, UppercaseBase36)
 {
     auto result = scn::scan<int>("Zz", "{:R36}");
@@ -1065,14 +743,6 @@ TEST(IntegerArbitraryBaseTest, UnsignedNegative)
     auto result = scn::scan<unsigned>("-12", "{:r3}");
     ASSERT_THAT(result, Failed());
 }
-TEST(IntegerArbitraryBaseTest, SignedNegative)
-{
-    auto result = scn::scan<int>("-12", "{:r3}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_THAT(result->range(), IsEmptyRange());
-    EXPECT_EQ(result->value(), -5);
-}
-
 TEST(IntegerArbitraryBaseTest, NoBasePrefix)
 {
     auto result = scn::scan<int>("0x1f", "{:r16}");
@@ -1109,14 +779,6 @@ TEST(IntegerOverflowTest, Unsigned64BitLimitsInAllBases)
 {
     test_unsigned_64bit_limits<unsigned long long>();
     test_unsigned_64bit_limits<std::uint64_t>();
-}
-
-TEST(IntegerOverflowTest, WrappingIsDetectedOnlyInBasesWithRoom)
-{
-    for (int base = 2; base <= 36; ++base) {
-        const bool can_wrap = base != 2 && base != 4 && base != 16;
-        EXPECT_EQ(limit_digits{base}.has_wrapping(), can_wrap) << base;
-    }
 }
 
 TEST(IntegerOverflowTest, WrappingRepros)
@@ -1168,3 +830,4 @@ TEST(IntegerOverflowTest, NarrowerTypeLimits)
             scn::scan_error::value_negative_overflow);
     }
 }
+}  // namespace

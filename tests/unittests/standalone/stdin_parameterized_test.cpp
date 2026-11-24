@@ -47,10 +47,13 @@ std::string to_hex(int val)
     return to_hex(std::to_string(val));
 }
 
-template <typename T>
-int do_scan_with_input(std::string_view format)
+// Scans a value, then the rest of the line, and prints each as hex on its own
+// line for stdin_parameterized_test_runner.py to read.
+// Returns 0 if scanning the value succeeded, and 1 if it didn't.
+template <typename ScanValue, typename ScanLeftovers>
+int report_scan(ScanValue scan_value, ScanLeftovers scan_leftovers)
 {
-    auto result = scn::input<T>(scn::runtime_format(format));
+    auto result = scan_value();
     if (result) {
         std::cout << to_hex(result->value());
     }
@@ -59,7 +62,7 @@ int do_scan_with_input(std::string_view format)
     }
     std::cout << std::endl;
 
-    if (auto leftovers = scn::input<std::string>("{:[^\n]}"); leftovers) {
+    if (auto leftovers = scan_leftovers(); leftovers) {
         std::cout << to_hex(leftovers->value());
     }
     std::cout << std::endl;
@@ -71,90 +74,42 @@ template <typename T>
 int do_scan_with_file(std::string_view format)
 {
     auto file = scn::scan_file{stdin};
-    auto result = scn::scan<T>(file, scn::runtime_format(format));
-    if (result) {
-        std::cout << to_hex(result->value());
-    }
-    else {
-        std::cerr << "Error: " << result.error().msg() << std::endl;
-    }
-    std::cout << std::endl;
-
-    if (auto leftovers = scn::scan<std::string>(file, "{:[^\n]}"); leftovers) {
-        std::cout << to_hex(leftovers->value());
-    }
-    std::cout << std::endl;
-
-    return result ? 0 : 1;
+    return report_scan(
+        [&] { return scn::scan<T>(file, scn::runtime_format(format)); },
+        [&] { return scn::scan<std::string>(file, "{:[^\n]}"); });
 }
-
-template <typename T>
-int do_scan_with_cfile(std::string_view format)
-{
-    auto result = scn::scan<T>(stdin, scn::runtime_format(format));
-    if (result) {
-        std::cout << to_hex(result->value());
-    }
-    else {
-        std::cerr << "Error: " << result.error().msg() << std::endl;
-    }
-    std::cout << std::endl;
-
-    if (auto leftovers = scn::scan<std::string>(stdin, "{:[^\n]}"); leftovers) {
-        std::cout << to_hex(leftovers->value());
-    }
-    std::cout << std::endl;
-
-    return result ? 0 : 1;
-}
-
-#if !SCN_DISABLE_IOSTREAM
-template <typename T>
-int do_scan_with_stream(std::string_view format)
-{
-    scn::scan_istream cin_wrapper{std::cin};
-    auto result = scn::scan<T>(cin_wrapper, scn::runtime_format(format));
-    if (result) {
-        std::cout << to_hex(result->value());
-    }
-    else {
-        std::cerr << "Error: " << result.error().msg() << std::endl;
-    }
-    std::cout << std::endl;
-
-    if (auto leftovers = scn::scan<std::string>(cin_wrapper, "{:[^\n]}");
-        leftovers) {
-        std::cout << to_hex(leftovers->value());
-    }
-    std::cout << std::endl;
-
-    return result ? 0 : 1;
-}
-#endif
 
 template <typename T>
 int do_scan(int method, std::string_view format)
 {
     if (method == 0) {
-        return do_scan_with_input<T>(format);
+        return report_scan(
+            [&] { return scn::input<T>(scn::runtime_format(format)); },
+            [] { return scn::input<std::string>("{:[^\n]}"); });
     }
     if (method == 1) {
         return do_scan_with_file<T>(format);
     }
     if (method == 2) {
-        return do_scan_with_cfile<T>(format);
+        return report_scan(
+            [&] { return scn::scan<T>(stdin, scn::runtime_format(format)); },
+            [] { return scn::scan<std::string>(stdin, "{:[^\n]}"); });
     }
     if (method == 3) {
 #if !SCN_DISABLE_IOSTREAM
-        return do_scan_with_stream<T>(format);
+        scn::scan_istream cin_wrapper{std::cin};
+        return report_scan(
+            [&] {
+                return scn::scan<T>(cin_wrapper, scn::runtime_format(format));
+            },
+            [&] { return scn::scan<std::string>(cin_wrapper, "{:[^\n]}"); });
 #else
-        std::fputs("SCN_DISABLE_IOSTREAM is true, skipping stream test",
-                   stderr);
+        std::cerr << "SCN_DISABLE_IOSTREAM is true, skipping stream test";
         return do_scan_with_file<T>(format);
 #endif
     }
-    std::fprintf(stderr, "Invalid value for the method parameter (got %d)",
-                 method);
+    std::cerr << "Invalid value for the method parameter (got " << method
+              << ")";
     return -1;
 }
 
@@ -163,19 +118,19 @@ int do_scan(int method, std::string_view format)
 int main(int argc, char** argv)
 {
     if (argc != 4) {
-        std::fprintf(stderr, "argc must be 4, got %d", argc);
+        std::cerr << "argc must be 4, got " << argc;
         return -1;
     }
 
     auto type = scn::scan_int<int>(argv[1]);
     if (!type) {
-        std::fputs("Invalid type parameter", stderr);
+        std::cerr << "Invalid type parameter";
         return -1;
     }
 
     auto method = scn::scan_int<int>(argv[2]);
     if (!method) {
-        std::fputs("Invalid method parameter", stderr);
+        std::cerr << "Invalid method parameter";
         return -1;
     }
 
@@ -185,7 +140,7 @@ int main(int argc, char** argv)
     if (type->value() == 1) {
         return do_scan<int>(method->value(), argv[3]);
     }
-    std::fprintf(stderr, "Invalid value for the type parameter (got %d)",
-                 type->value());
+    std::cerr << "Invalid value for the type parameter (got " << type->value()
+              << ")";
     return -1;
 }
