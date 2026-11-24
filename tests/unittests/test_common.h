@@ -21,6 +21,8 @@
 
 #include <scn/scan.h>
 
+#include "../common/widen.h"
+
 #include <cstdlib>
 #include <deque>
 #include <ostream>

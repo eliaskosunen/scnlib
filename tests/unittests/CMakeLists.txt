@@ -56,6 +56,8 @@ make_scn_test(
     sources/source_test.cpp
     standalone_fwd_include_test.cpp
     standalone_scan_include_test.cpp
+    string_charset_test.cpp
+    string_escaped_test.cpp
     string_test.cpp
     string_view_test.cpp
     unicode_test.cpp
