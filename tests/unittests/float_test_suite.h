@@ -453,7 +453,7 @@ protected:
     {
         base::SetUpTestSuite();
 
-        if (!scn_test_detail::is_verbose_test_output()) {
+        if (!scn::test::detail::is_verbose_test_output()) {
             return;
         }
 

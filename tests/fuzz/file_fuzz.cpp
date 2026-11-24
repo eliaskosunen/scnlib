@@ -29,44 +29,24 @@
 namespace {
 
 using namespace scn::fuzz;
+using namespace scn::test;
 
-// Unique per process, so that parallel fuzzing jobs don't share the file
-struct temporary_path {
-    temporary_path()
-        : path((std::filesystem::temp_directory_path() /
-                ("scn_fuzz_file_" + std::to_string(std::random_device{}())))
-                   .string())
-    {
-    }
-
-    ~temporary_path()
-    {
-        std::remove(path.c_str());
-    }
-
-    std::string path;
-};
-
-const std::string& path()
+const std::string& input_file_path()
 {
-    static const temporary_path instance{};
-    return instance.path;
+    // Unique per process, so that parallel fuzzing jobs don't share the file
+    static const temporary_file_path instance{
+        (std::filesystem::temp_directory_path() /
+         ("scn_fuzz_file_" + std::to_string(std::random_device{}())))
+            .string()};
+    return instance.path();
 }
 
-struct cfile_guard {
-    cfile_guard()
-    {
-        file = std::fopen(path().c_str(), "rb");
-        SCN_ENSURE(file);
-    }
-
-    ~cfile_guard()
-    {
-        std::fclose(file);
-    }
-
-    std::FILE* file;
-};
+unique_file open_input_file()
+{
+    unique_file file{std::fopen(input_file_path().c_str(), "rb")};
+    SCN_ENSURE(file != nullptr);
+    return file;
+}
 
 template <typename Source>
 std::string do_run_line_by_line(Source& source,
@@ -165,15 +145,15 @@ void run_file(std::string_view expected, bool is_valid_unicode)
     };
 
     {
-        const cfile_guard guard{};
-        scn::scan_file file{guard.file};
+        const auto input_file = open_input_file();
+        scn::scan_file file{input_file.get()};
         const auto s = do_run_all(file, expected);
         check(s, expected);
         ensure_eof(file);
     }
     {
-        const cfile_guard guard{};
-        scn::scan_file file{guard.file};
+        const auto input_file = open_input_file();
+        scn::scan_file file{input_file.get()};
         const auto s = do_run_line_by_line(file, expected, is_valid_unicode);
         check(s, expected);
         ensure_eof(file);
@@ -197,14 +177,14 @@ void run_fstream(std::string_view expected, bool is_valid_unicode)
     };
 
     {
-        std::ifstream strm{path(), std::ios::in | std::ios::binary};
+        std::ifstream strm{input_file_path(), std::ios::in | std::ios::binary};
         scn::scan_istream wrapper{strm};
         const auto s = do_run_all(wrapper, expected);
         check(s, expected);
         ensure_eof(wrapper, strm);
     }
     {
-        std::ifstream strm{path(), std::ios::in | std::ios::binary};
+        std::ifstream strm{input_file_path(), std::ios::in | std::ios::binary};
         scn::scan_istream wrapper{strm};
         const auto s = do_run_line_by_line(wrapper, expected, is_valid_unicode);
         check(s, expected);
@@ -224,8 +204,9 @@ void run(const std::uint8_t* data, std::size_t size)
     std::string_view input{buffer.data()};
 
     {
-        auto out = std::ofstream{
-            path(), std::ios::out | std::ios::binary | std::ios::trunc};
+        auto out =
+            std::ofstream{input_file_path(),
+                          std::ios::out | std::ios::binary | std::ios::trunc};
         out.write(input.data(), static_cast<std::streamsize>(input.size()));
     }
 

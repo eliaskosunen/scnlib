@@ -20,41 +20,20 @@
 
 #include "../test_common.h"
 
+#include "../../common/source_io.h"
+
 #if !SCN_DISABLE_IOSTREAM
 
 #include <algorithm>
 #include <array>
-#include <cstdio>
-#include <fstream>
 #include <limits>
 #include <locale>
 #include <sstream>
-#include <string>
 
-#if SCN_POSIX && !SCN_WINDOWS
-#include <unistd.h>
-#endif
-
+using namespace scn::test;
 using testing::FieldsAre;
 
 namespace {
-// Reads from the streambuf directly, ignoring the state of the stream, like
-// `std::istreambuf_iterator`. Constructing a string from an
-// `istreambuf_iterator` range triggers a bogus `-Wnull-dereference` in
-// libstdc++ with some GCC versions (GCC bug 105580).
-template <typename CharT>
-std::basic_string<CharT> read_rest(std::basic_istream<CharT>& stream)
-{
-    using traits = typename std::basic_istream<CharT>::traits_type;
-    auto& buffer = *stream.rdbuf();
-    std::basic_string<CharT> rest;
-    for (auto ch = buffer.sbumpc(); !traits::eq_int_type(ch, traits::eof());
-         ch = buffer.sbumpc()) {
-        rest.push_back(traits::to_char_type(ch));
-    }
-    return rest;
-}
-
 // Only has the bare minimum of a streambuf:
 // no get area, and thus no support for putback
 class string_streambuf : public std::streambuf {
@@ -319,33 +298,6 @@ std::basic_string<CharT> unscanned(scn::basic_scan_istream<CharT>& wrapper,
 {
     return std::basic_string<CharT>{wrapper.unsynced()} + rest_of(buf);
 }
-
-// Removes the file when destroyed
-class temporary_file_path {
-public:
-    temporary_file_path(const std::string& name, const std::string& contents)
-        : m_path(testing::TempDir() + name)
-    {
-        std::ofstream out{m_path, std::ios::binary};
-        out << contents;
-    }
-
-    ~temporary_file_path()
-    {
-        std::remove(m_path.c_str());
-    }
-
-    temporary_file_path(const temporary_file_path&) = delete;
-    temporary_file_path& operator=(const temporary_file_path&) = delete;
-
-    const std::string& path() const
-    {
-        return m_path;
-    }
-
-private:
-    std::string m_path;
-};
 }  // namespace
 
 TEST(IstreamSourceTest, Stringstream)
@@ -620,7 +572,8 @@ TEST(IstreamSourceTest, IfstreamFailedScanAtEnd)
 #if SCN_WINDOWS
     GTEST_SKIP() << "No seeking on Windows, and putback is limited there";
 #else
-    temporary_file_path file{"scn_istream_source_test_ifstream.txt", "12"};
+    temporary_file_path file{
+        testing::TempDir() + "scn_istream_source_test_ifstream.txt", "12"};
     std::ifstream stream{file.path(), std::ios::binary};
     ASSERT_TRUE(stream.is_open());
     scn::scan_istream wrapper{stream};
@@ -641,7 +594,8 @@ TEST(IstreamSourceTest, IfstreamFailedScanAcrossBufferRefill)
     GTEST_SKIP() << "No seeking on Windows, and putback is limited there";
 #else
     const std::string input = "1234567890 abcdefghijklmnop";
-    temporary_file_path file{"scn_istream_source_test_refill.txt", input};
+    temporary_file_path file{
+        testing::TempDir() + "scn_istream_source_test_refill.txt", input};
     std::ifstream stream;
     char buffer[4];
     stream.rdbuf()->pubsetbuf(buffer, sizeof(buffer));
@@ -1016,52 +970,8 @@ TEST(IstreamSourceTest, Spanstream)
 }
 #endif
 
-#if SCN_POSIX && !SCN_WINDOWS
+#if SCN_POSIX
 namespace {
-// The read end of a pipe, opened as a file with `/dev/fd`,
-// so that it can be given to a `std::basic_ifstream`
-class pipe_with_contents {
-public:
-    explicit pipe_with_contents(const std::string& contents)
-    {
-        int fds[2];
-        if (::pipe(fds) != 0) {
-            return;
-        }
-        m_read_fd = fds[0];
-        // The contents must fit in the pipe (16 KiB on macOS), because nothing
-        // reads from it yet
-        if (::write(fds[1], contents.data(), contents.size()) !=
-            static_cast<::ssize_t>(contents.size())) {
-            m_read_fd = -1;
-        }
-        ::close(fds[1]);
-    }
-
-    ~pipe_with_contents()
-    {
-        if (m_read_fd != -1) {
-            ::close(m_read_fd);
-        }
-    }
-
-    pipe_with_contents(const pipe_with_contents&) = delete;
-    pipe_with_contents& operator=(const pipe_with_contents&) = delete;
-
-    std::string path() const
-    {
-        return "/dev/fd/" + std::to_string(m_read_fd);
-    }
-
-    bool valid() const
-    {
-        return m_read_fd != -1;
-    }
-
-private:
-    int m_read_fd{-1};
-};
-
 // Whether the file descriptor of a `std::basic_filebuf` is accessible
 constexpr bool has_filebuf_descriptor =
 #if defined(__cpp_lib_fstream_native_handle) || defined(_LIBCPP_VERSION)
@@ -1092,7 +1002,8 @@ public:
 
 TEST(IstreamSourceTest, SeekableFilebufRegularFile)
 {
-    temporary_file_path file{"scn_istream_source_test_seekable.txt", "12"};
+    temporary_file_path file{
+        testing::TempDir() + "scn_istream_source_test_seekable.txt", "12"};
     std::ifstream stream{file.path(), std::ios::binary};
     ASSERT_TRUE(stream.is_open());
     expect_filebuf_seekability(*stream.rdbuf(), true);
@@ -1133,7 +1044,8 @@ TEST(IstreamSourceTest, SeekableFilebufClosed)
     ASSERT_TRUE(result.has_value());
     EXPECT_FALSE(*result);
 
-    temporary_file_path file{"scn_istream_source_test_closed.txt", "12"};
+    temporary_file_path file{
+        testing::TempDir() + "scn_istream_source_test_closed.txt", "12"};
     stream.open(file.path(), std::ios::binary);
     ASSERT_TRUE(stream.is_open());
     stream.close();
@@ -1167,7 +1079,8 @@ TEST(IstreamSourceTest, IfstreamOnPipeFailedScan)
 
 TEST(IstreamSourceTest, WideIfstreamFailedScanAtEnd)
 {
-    temporary_file_path file{"scn_istream_source_test_wifstream.txt", "12"};
+    temporary_file_path file{
+        testing::TempDir() + "scn_istream_source_test_wifstream.txt", "12"};
     std::wifstream stream{file.path(), std::ios::binary};
     ASSERT_TRUE(stream.is_open());
     scn::wscan_istream wrapper{stream};
@@ -1183,7 +1096,8 @@ TEST(IstreamSourceTest, WideIfstreamFailedScanAtEnd)
 
 TEST(IstreamSourceTest, Fstream)
 {
-    temporary_file_path file{"scn_istream_source_test_fstream.txt", "12 34"};
+    temporary_file_path file{
+        testing::TempDir() + "scn_istream_source_test_fstream.txt", "12 34"};
     std::fstream stream{file.path(), std::ios::in | std::ios::binary};
     ASSERT_TRUE(stream.is_open());
     scn::scan_istream wrapper{stream};
@@ -1198,7 +1112,8 @@ TEST(IstreamSourceTest, Fstream)
 
 TEST(IstreamSourceTest, DerivedIfstreamIsReadThroughItsFilebuf)
 {
-    temporary_file_path file{"scn_istream_source_test_derived.txt", "12 34"};
+    temporary_file_path file{
+        testing::TempDir() + "scn_istream_source_test_derived.txt", "12 34"};
     derived_ifstream stream{file.path(), std::ios::binary};
     ASSERT_TRUE(stream.is_open());
     std::stringbuf other{"99 99"};
@@ -1218,7 +1133,8 @@ TEST(IstreamSourceTest, DerivedIfstreamIsReadThroughItsFilebuf)
 
 TEST(IstreamSourceTest, MoveCarriesTheFilebuf)
 {
-    temporary_file_path file{"scn_istream_source_test_move.txt", "12 34 56"};
+    temporary_file_path file{
+        testing::TempDir() + "scn_istream_source_test_move.txt", "12 34 56"};
     std::ifstream stream{file.path(), std::ios::binary};
     ASSERT_TRUE(stream.is_open());
     std::stringbuf other{"99 99"};
@@ -1239,6 +1155,6 @@ TEST(IstreamSourceTest, MoveCarriesTheFilebuf)
     auto moved_from = scn::scan<int>(moved, "{}");
     EXPECT_THAT(moved_from, FailedWith(scn::scan_error::invalid_source_state));
 }
-#endif
+#endif  // SCN_POSIX
 
 #endif  // !SCN_DISABLE_IOSTREAM

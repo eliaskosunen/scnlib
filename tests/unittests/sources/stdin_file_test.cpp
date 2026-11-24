@@ -17,28 +17,26 @@
 
 #include <scn/scan.h>
 
+#include "../../common/source_io.h"
+#include "../test_common.h"
+
 #include <atomic>
 #include <chrono>
-#include <cstdio>
-#include <fstream>
 #include <locale>
-#include <optional>
 #include <streambuf>
-#include <string>
 #include <thread>
-#include <utility>
 
 #if !SCN_DISABLE_IOSTREAM
 #include <iostream>
 #endif
 
-#if !defined(_WIN32)
+#if SCN_POSIX
 #include <unistd.h>
 #endif
 
-#include "../wrapped_gtest.h"
-
 namespace {
+
+using namespace scn::test;
 
 class StdinFile : public testing::Test {
 protected:
@@ -49,7 +47,23 @@ protected:
 
     void TearDown() override
     {
-        if (!m_fed) {
+        remove_input();
+    }
+
+    void feed(const std::string& data)
+    {
+        remove_input();
+        m_input.emplace(testing::TempDir() + "scn_stdin_file_test_input.txt",
+                        data);
+        std::FILE* reopened =
+            std::freopen(m_input->path().c_str(), "rb", stdin);
+        ASSERT_NE(reopened, nullptr);
+    }
+
+private:
+    void remove_input()
+    {
+        if (!m_input) {
             return;
         }
         // On Windows, the file can't be removed while it's open as stdin.
@@ -57,36 +71,19 @@ protected:
         // that expands to itself, which Clang flags inside another macro.
         std::FILE* const reopened = std::freopen(null_device(), "rb", stdin);
         EXPECT_NE(reopened, nullptr);
-        std::remove(input_path().c_str());
-    }
-
-    void feed(const std::string& data)
-    {
-        {
-            std::ofstream file{input_path(), std::ios_base::binary};
-            file << data;
-        }
-        std::FILE* reopened = std::freopen(input_path().c_str(), "rb", stdin);
-        m_fed = true;
-        ASSERT_NE(reopened, nullptr);
-    }
-
-private:
-    static std::string input_path()
-    {
-        return testing::TempDir() + "scn_stdin_file_test_input.txt";
+        m_input.reset();
     }
 
     static const char* null_device()
     {
-#if defined(_WIN32)
+#if SCN_WINDOWS
         return "NUL";
 #else
         return "/dev/null";
 #endif
     }
 
-    bool m_fed{false};
+    std::optional<temporary_file_path> m_input;
 };
 
 TEST_F(StdinFile, InputReadsFromStdin)
@@ -312,7 +309,7 @@ private:
 };
 #endif
 
-#if !defined(_WIN32)
+#if SCN_POSIX
 // Redirects the stdout file descriptor to a temporary file while alive
 class stdout_capture {
 public:
@@ -365,9 +362,9 @@ private:
     int m_saved{-1};
     std::FILE* m_file{nullptr};
 };
-#endif
+#endif  // SCN_POSIX
 
-#if !defined(_WIN32) && !SCN_DISABLE_IOSTREAM
+#if SCN_POSIX && !SCN_DISABLE_IOSTREAM
 // The prompt must flush std::cout itself. With the streams synchronized with
 // stdio, cout would be unbuffered, so this test replaces its buffer.
 TEST_F(StdinFile, PromptWritesAfterCout)
@@ -390,7 +387,7 @@ TEST_F(StdinFile, PromptWritesAfterCout)
     EXPECT_EQ(result->value(), 42);
     EXPECT_EQ(output, "abc");
 }
-#endif
+#endif  // SCN_POSIX && !SCN_DISABLE_IOSTREAM
 
 TEST_F(StdinFile, MovedFromLockedStdinFileCannotBeScanned)
 {
@@ -603,7 +600,7 @@ TEST_F(StdinFile, NestedStdinScanDoesNotBreakTheNextOne)
     EXPECT_EQ(std::get<1>(next->values()), 4);
 }
 
-#if !defined(_WIN32)
+#if SCN_POSIX
 TEST_F(StdinFile, NestedPromptDoesNotPrint)
 {
     feed("1 2 3");

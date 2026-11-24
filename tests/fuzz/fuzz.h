@@ -22,6 +22,8 @@
 #include <scn/scan.h>
 #include <scn/xchar.h>
 
+#include "../common/source_io.h"
+
 #include <algorithm>
 #include <deque>
 #include <fstream>
@@ -206,26 +208,11 @@ template <typename CharT>
 void do_basic_run(const std::basic_string<CharT>& data,
                   const format_strings_type<CharT>& format_strings)
 {
-    struct tmpfile_guard {
-        tmpfile_guard() : file(std::tmpfile())
-        {
-            SCN_ENSURE(file);
-        }
-
-        ~tmpfile_guard()
-        {
-            std::fclose(file);
-        }
-
-        std::FILE* file;
-    };
-
     // Files are only scanned as `char`
-    std::optional<tmpfile_guard> guard{};
+    scn::test::unique_file file{};
     if constexpr (std::is_same_v<CharT, char>) {
-        guard.emplace();
-        std::fwrite(data.data(), 1, data.size(), guard->file);
-        std::fflush(guard->file);
+        file = scn::test::make_temporary_file(data);
+        SCN_ENSURE(file != nullptr);
     }
 
     std::deque<CharT> deque{};
@@ -247,9 +234,9 @@ void do_basic_run(const std::basic_string<CharT>& data,
         }
 
         if constexpr (std::is_same_v<CharT, char>) {
-            std::rewind(guard->file);
-            scn::scan_file file{guard->file};
-            do_basic_run_for_source<char>(file, format_string);
+            std::rewind(file.get());
+            scn::scan_file scanned_file{file.get()};
+            do_basic_run_for_source<char>(scanned_file, format_string);
         }
     }
 }

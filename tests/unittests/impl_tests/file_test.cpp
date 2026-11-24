@@ -26,6 +26,8 @@ SCN_GCC_COMPAT_IGNORE("-Wdeprecated-declarations")
 
 #include "../test_common.h"
 
+#include "../../common/source_io.h"
+
 #include <algorithm>
 #include <array>
 #include <cerrno>
@@ -39,7 +41,7 @@ SCN_GCC_COMPAT_IGNORE("-Wdeprecated-declarations")
 #include <string>
 #include <vector>
 
-#if SCN_POSIX && !SCN_WINDOWS
+#if SCN_POSIX
 #include <unistd.h>
 #endif
 
@@ -586,60 +588,12 @@ protected:
 };
 #endif
 
-// A temporary file with the given contents, opened for reading with the given
-// stdio buffer size (0 for unbuffered).
-// MSVC requires buffer sizes to be at least 2.
-class temporary_file {
-public:
-    temporary_file(const std::string& contents, std::size_t buffer_size)
-        : m_handle(std::tmpfile())
-    {
-        if (!m_handle) {
-            return;
-        }
-        // Must precede any other operation on the file
-        m_buffer.resize(std::max(buffer_size, std::size_t{1}));
-        std::setvbuf(m_handle, m_buffer.data(),
-                     buffer_size == 0 ? _IONBF : _IOFBF, buffer_size);
-        std::fwrite(contents.data(), 1, contents.size(), m_handle);
-        std::rewind(m_handle);
-    }
-
-    ~temporary_file()
-    {
-        if (m_handle) {
-            std::fclose(m_handle);
-        }
-    }
-
-    temporary_file(const temporary_file&) = delete;
-    temporary_file& operator=(const temporary_file&) = delete;
-
-    std::FILE* handle() const
-    {
-        return m_handle;
-    }
-
-    std::string read_rest() const
-    {
-        std::string result;
-        for (int ch = std::fgetc(m_handle); ch != EOF;
-             ch = std::fgetc(m_handle)) {
-            result.push_back(static_cast<char>(ch));
-        }
-        return result;
-    }
-
-private:
-    std::vector<char> m_buffer;
-    std::FILE* m_handle{nullptr};
-};
-
 class FileRealTest : public testing::TestWithParam<std::size_t> {
 protected:
-    temporary_file make_file(const std::string& contents) const
+    scn::test::buffered_temporary_file make_file(
+        const std::string& contents) const
     {
-        return temporary_file{contents, GetParam()};
+        return scn::test::buffered_temporary_file{contents, GetParam()};
     }
 };
 
@@ -788,7 +742,7 @@ TEST(FileTest, NullCFile)
 
 TEST(FileTest, MovedFrom)
 {
-    temporary_file temporary{"", 0};
+    scn::test::buffered_temporary_file temporary{"", 0};
     ASSERT_NE(temporary.handle(), nullptr);
     scn::scan_file file{temporary.handle()};
     scn::scan_file moved{std::move(file)};
@@ -803,7 +757,7 @@ TEST(FileTest, MovedFrom)
 
 TEST(FileTest, SelfMoveAssignment)
 {
-    temporary_file temporary{"123", 0};
+    scn::test::buffered_temporary_file temporary{"123", 0};
     ASSERT_NE(temporary.handle(), nullptr);
 
     scn::scan_file file{temporary.handle()};
@@ -825,7 +779,7 @@ TEST(FileTest, SelfMoveAssignment)
 
 TEST(FileTest, InitialValues)
 {
-    temporary_file temporary{"", 0};
+    scn::test::buffered_temporary_file temporary{"", 0};
     ASSERT_NE(temporary.handle(), nullptr);
     scn::scan_file file{temporary.handle()};
     scn::detail::scan_file_access::get_unsynced(file) = "123 456\n";
@@ -1531,15 +1485,13 @@ TEST(BufferSyncSeekFallbackTest, Outcomes)
     EXPECT_EQ(run(no_seek_back), 6);
 }
 
-#if SCN_POSIX && !SCN_WINDOWS
+#if SCN_POSIX
 TEST(StdioFileInterfaceTest, SeekInRegularFile)
 {
-    std::FILE* handle = std::tmpfile();
-    ASSERT_TRUE(handle);
-    std::fputs("abcdef", handle);
-    std::rewind(handle);
+    const auto temporary_file = scn::test::make_temporary_file("abcdef");
+    ASSERT_TRUE(temporary_file);
     {
-        scn::impl::stdio_file_interface file{handle};
+        scn::impl::stdio_file_interface file{temporary_file.get()};
         file.lock();
         EXPECT_EQ(file.read_one().value_or('\0'), 'a');
         EXPECT_EQ(file.read_one().value_or('\0'), 'b');
@@ -1555,7 +1507,6 @@ TEST(StdioFileInterfaceTest, SeekInRegularFile)
         EXPECT_EQ(file.read_one().value_or('\0'), 'd');
         file.unlock();
     }
-    std::fclose(handle);
 }
 
 // Seeking in /dev/null succeeds without doing anything
@@ -1574,18 +1525,14 @@ TEST(StdioFileInterfaceTest, CharacterDeviceIsNotSeekable)
 
 TEST(StdioFileInterfaceTest, PipeIsNotSeekable)
 {
-    std::array<int, 2> fds{};
-    ASSERT_EQ(pipe(fds.data()), 0);
-    std::FILE* handle = fdopen(fds[0], "r");
+    scn::test::pipe_with_contents pipe{""};
+    ASSERT_TRUE(pipe.valid());
+    const scn::test::unique_file handle{::fdopen(pipe.release_read_fd(), "r")};
     ASSERT_TRUE(handle);
-    {
-        scn::impl::stdio_file_interface file{handle};
-        file.lock();
-        EXPECT_FALSE(file.tell());
-        file.unlock();
-    }
-    std::fclose(handle);
-    close(fds[1]);
+    scn::impl::stdio_file_interface file{handle.get()};
+    file.lock();
+    EXPECT_FALSE(file.tell());
+    file.unlock();
 }
 #endif
 
@@ -1854,40 +1801,34 @@ TEST(FileTest, SyncWithNullHandleAndNothingUnsynced)
     EXPECT_TRUE(file.sync());
 }
 
-#if SCN_POSIX && !SCN_WINDOWS
+#if SCN_POSIX
 // A pipe is not seekable, so the characters that `ungetc` can't take back
 // stay unsynced. How many that is depends on the C library.
 TEST(FileTest, SyncWithNonSeekableFile)
 {
-    int fds[2];
-    ASSERT_EQ(::pipe(fds), 0);
     const std::string input(10000, 'a');
     const std::string unsynced(5000, 'b');
-    ASSERT_EQ(::write(fds[1], input.data(), input.size()),
-              static_cast<::ssize_t>(input.size()));
-    ::close(fds[1]);
-    std::FILE* handle = ::fdopen(fds[0], "r");
-    ASSERT_NE(handle, nullptr);
+    scn::test::pipe_with_contents pipe{input};
+    ASSERT_TRUE(pipe.valid());
+    const scn::test::unique_file read_end{
+        ::fdopen(pipe.release_read_fd(), "r")};
+    ASSERT_NE(read_end, nullptr);
 
-    scn::scan_file file{handle};
+    scn::scan_file file{read_end.get()};
     scn::detail::scan_file_access::get_unsynced(file) = unsynced;
     const auto all_given_back = file.sync();
     EXPECT_EQ(all_given_back, file.unsynced().empty());
     EXPECT_EQ(all_given_back, file.file().has_value());
 
-    std::string rest;
-    for (int ch = std::fgetc(handle); ch != EOF; ch = std::fgetc(handle)) {
-        rest.push_back(static_cast<char>(ch));
-    }
+    const std::string rest = scn::test::read_rest(read_end.get());
     // What stays in `unsynced()` precedes what was given back
     EXPECT_EQ(std::string{file.unsynced()} + rest, unsynced + input);
-    std::fclose(handle);
 }
 #endif
 
 TEST(FileTest, ResultSource)
 {
-    temporary_file temporary{"12 34", 0};
+    scn::test::buffered_temporary_file temporary{"12 34", 0};
     ASSERT_NE(temporary.handle(), nullptr);
 
     scn::scan_file file{temporary.handle()};
@@ -1977,7 +1918,7 @@ TEST_P(FileRealTest, RawFileFailedScan)
     // Which characters can be put back depends on the C library and the buffer
     // size. On POSIX, the rest is restored by seeking back in the file.
     if (result.error().code() == scn::scan_error::invalid_source_state) {
-#if SCN_POSIX && !SCN_WINDOWS
+#if SCN_POSIX
         FAIL() << "seeking back in a regular file restores the characters";
 #else
         GTEST_SKIP() << "ungetc can't put back all of the characters";

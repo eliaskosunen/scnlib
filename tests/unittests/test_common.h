@@ -29,7 +29,7 @@
 #include <type_traits>
 #include <utility>
 
-namespace scn_test_detail {
+namespace scn::test::detail {
 template <typename T>
 inline constexpr bool is_char_type =
     std::is_same_v<T, char> || std::is_same_v<T, wchar_t> ||
@@ -83,7 +83,7 @@ inline bool is_verbose_test_output()
 #endif
     return !value.empty() && value != "0";
 }
-}  // namespace scn_test_detail
+}  // namespace scn::test::detail
 
 namespace scn {
 SCN_BEGIN_NAMESPACE
@@ -91,11 +91,11 @@ SCN_BEGIN_NAMESPACE
 namespace detail {
 template <
     typename It,
-    std::enable_if_t<scn_test_detail::is_scan_buffer_iterator<It>>* = nullptr>
+    std::enable_if_t<scn::test::detail::is_scan_buffer_iterator<It>>* = nullptr>
 std::ostream& operator<<(std::ostream& os, const It& it)
 {
     os << "scan_buffer::iterator{position: " << it.position() << ", buffered: ";
-    scn_test_detail::print_string(it.contiguous_segment(), &os);
+    scn::test::detail::print_string(it.contiguous_segment(), &os);
     return os << '}';
 }
 }  // namespace detail
@@ -105,7 +105,7 @@ template <typename I, typename S>
 void PrintTo(const subrange<I, S>& r, std::ostream* os)
 {
     using char_type = iter_value_t<I>;
-    if constexpr (!scn_test_detail::is_char_type<char_type>) {
+    if constexpr (!scn::test::detail::is_char_type<char_type>) {
         *os << "subrange{";
         bool first = true;
         for (auto it = r.begin(); it != r.end(); ++it) {
@@ -116,12 +116,12 @@ void PrintTo(const subrange<I, S>& r, std::ostream* os)
     }
     else if constexpr (contiguous_range<subrange<I, S>> &&
                        sized_range<subrange<I, S>>) {
-        scn_test_detail::print_string(
+        scn::test::detail::print_string(
             std::basic_string_view<char_type>(ranges::data(r), ranges::size(r)),
             os);
     }
-    else if constexpr (scn_test_detail::is_scan_buffer_iterator<I>) {
-        scn_test_detail::print_string(r.begin().contiguous_segment(), os);
+    else if constexpr (scn::test::detail::is_scan_buffer_iterator<I>) {
+        scn::test::detail::print_string(r.begin().contiguous_segment(), os);
         if (r.begin().stores_parent()) {
             *os << "...";
         }
@@ -131,8 +131,8 @@ void PrintTo(const subrange<I, S>& r, std::ostream* os)
         for (auto it = r.begin(); it != r.end(); ++it) {
             str.push_back(*it);
         }
-        scn_test_detail::print_string(std::basic_string_view<char_type>(str),
-                                      os);
+        scn::test::detail::print_string(std::basic_string_view<char_type>(str),
+                                        os);
     }
 }
 }  // namespace ranges::detail::subrange_
@@ -141,11 +141,11 @@ template <typename CharT>
 void PrintTo(const basic_regex_match<CharT>& m, std::ostream* os)
 {
     *os << "regex_match{";
-    scn_test_detail::print_string(m.get(), os);
+    scn::test::detail::print_string(m.get(), os);
 #if SCN_REGEX_SUPPORTS_NAMED_CAPTURES
     if (auto name = m.name(); name) {
         *os << ", name: ";
-        scn_test_detail::print_string(*name, os);
+        scn::test::detail::print_string(*name, os);
     }
 #endif
     *os << '}';
@@ -185,7 +185,7 @@ template <typename Source, typename... Args>
 void PrintTo(const scan_result<Source, Args...>& r, std::ostream* os)
 {
     *os << "scan_result{values: " << ::testing::PrintToString(r.values());
-    if constexpr (scn_test_detail::has_range_member<
+    if constexpr (scn::test::detail::has_range_member<
                       scan_result<Source, Args...>>) {
         *os << ", remaining: " << ::testing::PrintToString(r.range());
     }
