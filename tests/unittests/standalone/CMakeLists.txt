@@ -67,3 +67,5 @@ else()
         "python3 not found, scn_stdin_test and scn_examples_test not added to CTest"
     )
 endif()
+
+scn_set_test_timeouts()

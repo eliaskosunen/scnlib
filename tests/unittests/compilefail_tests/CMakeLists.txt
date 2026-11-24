@@ -128,3 +128,5 @@ if(build_tree_tests)
         PROPERTIES RESOURCE_LOCK scn_build_tree
     )
 endif()
+
+scn_set_test_timeouts()

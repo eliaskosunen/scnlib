@@ -150,5 +150,7 @@ endif()
 make_scn_test(scn_stdin_file_test main.cpp sources/stdin_file_test.cpp)
 add_test(NAME scn_stdin_file_test COMMAND scn_stdin_file_test)
 
+scn_set_test_timeouts()
+
 add_subdirectory(standalone)
 add_subdirectory(compilefail_tests)
