@@ -15,7 +15,7 @@
 // This file is a part of scnlib:
 //     https://github.com/eliaskosunen/scnlib
 
-#include "../test_common.h"
+#include "../chrono_test_common.h"
 
 #include <scn/scan.h>
 
@@ -24,6 +24,7 @@
 #include <scn/chrono.h>
 
 #include <clocale>
+#include <vector>
 
 namespace {
 
@@ -74,128 +75,158 @@ const auto fi_locale =
     make_one_of_locale({"fi_FI.UTF-8", "fi_FI.utf8", "fi-FI.UTF-8",
                         "fi-FI.utf8", "fi_FI", "fi-FI"});
 
-TEST(LocalizedChronoTest, Date)
+testing::AssertionResult check_field(const char* name, int actual, int expected)
+{
+    if (actual != expected) {
+        return testing::AssertionFailure()
+               << name << " is " << actual << ", expected " << expected;
+    }
+    return testing::AssertionSuccess();
+}
+
+// Scans the input with the format, and runs `check` on the std::tm
+template <typename Check>
+testing::AssertionResult check_tm_scans(const std::locale& locale,
+                                        std::string_view input,
+                                        std::string_view format,
+                                        Check check)
 {
     auto result =
-        scn::scan<std::tm>(std::locale::classic(), "10/17/2020", "{:L%x}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().tm_year, 2020 - 1900);
-    EXPECT_EQ(result->value().tm_mon, 10 - 1);
-    EXPECT_EQ(result->value().tm_mday, 17);
+        scn::scan<std::tm>(locale, input, scn::runtime_format(format));
+    if (!result) {
+        return testing::AssertionFailure()
+               << "Scanning \"" << input << "\" with format \"" << format
+               << "\" failed with error code " << result.error().code();
+    }
+    if (auto field_result = check(result->value()); !field_result) {
+        return field_result << "\n  Scanning \"" << input << "\" with format \""
+                            << format << "\"";
+    }
+    return testing::AssertionSuccess();
+}
 
-    result =
-        scn::scan<std::tm>(std::locale::classic(), "10/17/2020", "{:L%Ex}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().tm_year, 2020 - 1900);
-    EXPECT_EQ(result->value().tm_mon, 10 - 1);
-    EXPECT_EQ(result->value().tm_mday, 17);
+testing::AssertionResult check_tm_date(const std::locale& locale,
+                                       std::string_view input,
+                                       std::string_view format,
+                                       int year,
+                                       int month,
+                                       int day)
+{
+    return check_tm_scans(locale, input, format, [&](const std::tm& tm) {
+        if (auto result = check_field("tm_year", tm.tm_year, year - 1900);
+            !result) {
+            return result;
+        }
+        if (auto result = check_field("tm_mon", tm.tm_mon, month - 1);
+            !result) {
+            return result;
+        }
+        return check_field("tm_mday", tm.tm_mday, day);
+    });
+}
+
+testing::AssertionResult check_tm_time(const std::locale& locale,
+                                       std::string_view input,
+                                       std::string_view format,
+                                       int hour,
+                                       int minute,
+                                       int second)
+{
+    return check_tm_scans(locale, input, format, [&](const std::tm& tm) {
+        if (auto result = check_field("tm_hour", tm.tm_hour, hour); !result) {
+            return result;
+        }
+        if (auto result = check_field("tm_min", tm.tm_min, minute); !result) {
+            return result;
+        }
+        return check_field("tm_sec", tm.tm_sec, second);
+    });
+}
+
+testing::AssertionResult check_tm_field(const std::locale& locale,
+                                        std::string_view input,
+                                        std::string_view format,
+                                        const char* name,
+                                        int std::tm::* field,
+                                        int expected)
+{
+    return check_tm_scans(locale, input, format, [&](const std::tm& tm) {
+        return check_field(name, tm.*field, expected);
+    });
+}
+
+testing::AssertionResult check_tm_fails(const std::locale& locale,
+                                        std::string_view input,
+                                        std::string_view format)
+{
+    if (scn::scan<std::tm>(locale, input, scn::runtime_format(format))) {
+        return testing::AssertionFailure()
+               << "Scanning \"" << input << "\" with format \"" << format
+               << "\" succeeded, expected failure";
+    }
+    return testing::AssertionSuccess();
+}
+
+TEST(LocalizedChronoTest, Date)
+{
+    const auto& locale = std::locale::classic();
+    EXPECT_TRUE(check_tm_date(locale, "10/17/2020", "{:L%x}", 2020, 10, 17));
+    EXPECT_TRUE(check_tm_date(locale, "10/17/2020", "{:L%Ex}", 2020, 10, 17));
 }
 
 #if !SCN_STDLIB_LIBCPP
-TEST(LocalizedChronoTest, DateLocalized)
+TEST(LocalizedChronoTest, DateFinnish)
 {
-    auto result = scn::scan<std::tm>(fi_locale, "17.10.2020", "{:L%x}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().tm_year, 2020 - 1900);
-    EXPECT_EQ(result->value().tm_mon, 10 - 1);
-    EXPECT_EQ(result->value().tm_mday, 17);
-
-    result = scn::scan<std::tm>(fi_locale, "17.10.2020", "{:L%Ex}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().tm_year, 2020 - 1900);
-    EXPECT_EQ(result->value().tm_mon, 10 - 1);
-    EXPECT_EQ(result->value().tm_mday, 17);
+    EXPECT_TRUE(check_tm_date(fi_locale, "17.10.2020", "{:L%x}", 2020, 10, 17));
+    EXPECT_TRUE(
+        check_tm_date(fi_locale, "17.10.2020", "{:L%Ex}", 2020, 10, 17));
 }
 #endif
 
 TEST(LocalizedChronoTest, Time)
 {
-    auto result =
-        scn::scan<std::tm>(std::locale::classic(), "04:41:13", "{:L%X}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().tm_hour, 4);
-    EXPECT_EQ(result->value().tm_min, 41);
-    EXPECT_EQ(result->value().tm_sec, 13);
-
-    result = scn::scan<std::tm>(std::locale::classic(), "04:41:13", "{:L%EX}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().tm_hour, 4);
-    EXPECT_EQ(result->value().tm_min, 41);
-    EXPECT_EQ(result->value().tm_sec, 13);
-}
-
-TEST(LocalizedChronoTest, TimeLocalized)
-{
-    constexpr auto source = SCN_STDLIB_LIBCPP ? "04:41:13"sv : "04.41.13"sv;
-
-    auto result = scn::scan<std::tm>(fi_locale, source, "{:L%X}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().tm_hour, 4);
-    EXPECT_EQ(result->value().tm_min, 41);
-    EXPECT_EQ(result->value().tm_sec, 13);
-
-    result = scn::scan<std::tm>(fi_locale, source, "{:L%EX}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().tm_hour, 4);
-    EXPECT_EQ(result->value().tm_min, 41);
-    EXPECT_EQ(result->value().tm_sec, 13);
+    // The Finnish time format uses colons in libc++ and dots elsewhere
+    constexpr auto finnish_input =
+        SCN_STDLIB_LIBCPP ? "04:41:13"sv : "04.41.13"sv;
+    const auto& classic = std::locale::classic();
+    EXPECT_TRUE(check_tm_time(classic, "04:41:13", "{:L%X}", 4, 41, 13));
+    EXPECT_TRUE(check_tm_time(classic, "04:41:13", "{:L%EX}", 4, 41, 13));
+    EXPECT_TRUE(check_tm_time(fi_locale, finnish_input, "{:L%X}", 4, 41, 13));
+    EXPECT_TRUE(check_tm_time(fi_locale, finnish_input, "{:L%EX}", 4, 41, 13));
 }
 
 // libstdc++ supports %r starting from v12
 #if SCN_STDLIB_LIBCPP || SCN_STDLIB_GLIBCXX >= 12
 TEST(LocalizedChronoTest, Time12Hour)
 {
-    auto result =
-        scn::scan<std::tm>(std::locale::classic(), "04:41:13 PM", "{:L%r}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().tm_hour, 16);
-    EXPECT_EQ(result->value().tm_min, 41);
-    EXPECT_EQ(result->value().tm_sec, 13);
-
-    result = scn::scan<std::tm>(std::locale::classic(), "04:41:13 PM",
-                                scn::runtime_format("{:L%Er}"));
-    EXPECT_THAT(result, Failed());
+    const auto& locale = std::locale::classic();
+    EXPECT_TRUE(check_tm_time(locale, "04:41:13 PM", "{:L%r}", 16, 41, 13));
+    EXPECT_TRUE(check_tm_fails(locale, "04:41:13 PM", "{:L%Er}"));
 }
-#endif
 
-// %r doesn't have a definition in fi_FI.UTF-8 in Linux
+// On Linux, fi_FI.UTF-8 has no definition for %r, so the Finnish locale is
+// only tested on Apple.
 #if SCN_APPLE
-TEST(LocalizedChronoTest, Time12HourLocalized)
+TEST(LocalizedChronoTest, Time12HourFinnish)
 {
-    auto result = scn::scan<std::tm>(fi_locale, "04:41:13 pm", "{:L%r}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().tm_hour, 16);
-    EXPECT_EQ(result->value().tm_min, 41);
-    EXPECT_EQ(result->value().tm_sec, 13);
-
-    result = scn::scan<std::tm>(fi_locale, "04:41:13 pm",
-                                scn::runtime_format("{:L%Er}"));
-    EXPECT_THAT(result, Failed());
+    EXPECT_TRUE(check_tm_time(fi_locale, "04:41:13 pm", "{:L%r}", 16, 41, 13));
+    EXPECT_TRUE(check_tm_fails(fi_locale, "04:41:13 pm", "{:L%Er}"));
 }
-#endif
+#endif  // SCN_APPLE
+#endif  // SCN_STDLIB_LIBCPP || SCN_STDLIB_GLIBCXX >= 12
 
 // libstdc++ returns 0 for the hour 12
 TEST(LocalizedChronoTest, Hour12Modified)
 {
-    auto result = scn::scan<std::tm>(std::locale::classic(), "12 AM",
-                                     scn::runtime_format("{:L%OI %p}"));
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().tm_hour, 0);
-
-    result = scn::scan<std::tm>(std::locale::classic(), "12 PM",
-                                scn::runtime_format("{:L%OI %p}"));
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().tm_hour, 12);
-
-    result = scn::scan<std::tm>(std::locale::classic(), "12",
-                                scn::runtime_format("{:L%OI}"));
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().tm_hour, 12);
-
-    result = scn::scan<std::tm>(std::locale::classic(), "07",
-                                scn::runtime_format("{:L%OI}"));
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().tm_hour, 7);
+    const auto& locale = std::locale::classic();
+    EXPECT_TRUE(check_tm_field(locale, "12 AM", "{:L%OI %p}", "tm_hour",
+                               &std::tm::tm_hour, 0));
+    EXPECT_TRUE(check_tm_field(locale, "12 PM", "{:L%OI %p}", "tm_hour",
+                               &std::tm::tm_hour, 12));
+    EXPECT_TRUE(check_tm_field(locale, "12", "{:L%OI}", "tm_hour",
+                               &std::tm::tm_hour, 12));
+    EXPECT_TRUE(check_tm_field(locale, "07", "{:L%OI}", "tm_hour",
+                               &std::tm::tm_hour, 7));
 }
 
 TEST(LocalizedChronoTest, AfterOtherFields)
@@ -210,8 +241,6 @@ TEST(LocalizedChronoTest, AfterOtherFields)
 
 TEST(LocalizedChronoTest, FractionalSeconds)
 {
-    using sys_milliseconds = std::chrono::time_point<std::chrono::system_clock,
-                                                     std::chrono::milliseconds>;
     auto result =
         scn::scan<sys_milliseconds>(std::locale::classic(), "05.5", "{:L%OS}");
     ASSERT_THAT(result, Succeeded());
@@ -222,156 +251,80 @@ TEST(LocalizedChronoTest, FractionalSeconds)
 
 TEST(LocalizedChronoTest, MonthName)
 {
-    auto result =
-        scn::scan<std::tm>(std::locale::classic(), "February", "{:L%b}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().tm_mon, 1);
-
-    result = scn::scan<std::tm>(std::locale::classic(), "February",
-                                scn::runtime_format("{:L%Ob}"));
-    EXPECT_THAT(result, Failed());
+    const auto& locale = std::locale::classic();
+    EXPECT_TRUE(check_tm_field(locale, "February", "{:L%b}", "tm_mon",
+                               &std::tm::tm_mon, 1));
+    EXPECT_TRUE(check_tm_fails(locale, "February", "{:L%Ob}"));
 }
 
 #if !SCN_STDLIB_LIBCPP
-TEST(LocalizedChronoTest, MonthNameLocalized)
+TEST(LocalizedChronoTest, MonthNameFinnish)
 {
-    auto result = scn::scan<std::tm>(fi_locale, "helmikuu", "{:L%b}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().tm_mon, 1);
-
-    result = scn::scan<std::tm>(fi_locale, "helmikuu",
-                                scn::runtime_format("{:L%Ob}"));
-    EXPECT_THAT(result, Failed());
-}
-#endif
-
-TEST(LocalizedChronoTest, MonthDec)
-{
-    auto result = scn::scan<std::tm>(std::locale::classic(), "2", "{:L%m}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().tm_mon, 1);
-
-    result = scn::scan<std::tm>(fi_locale, "2", "{:L%m}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().tm_mon, 1);
-}
-
-// libstdc++ pre-v12 requires two digits for %Om
-#if SCN_STDLIB_LIBCPP || SCN_STDLIB_GLIBCXX >= 12
-TEST(LocalizedChronoTest, MonthDecModified)
-{
-    auto result = scn::scan<std::tm>(std::locale::classic(), "2", "{:L%Om}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().tm_mon, 1);
-
-    result = scn::scan<std::tm>(fi_locale, "2", "{:L%Om}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().tm_mon, 1);
+    EXPECT_TRUE(check_tm_field(fi_locale, "helmikuu", "{:L%b}", "tm_mon",
+                               &std::tm::tm_mon, 1));
+    EXPECT_TRUE(check_tm_fails(fi_locale, "helmikuu", "{:L%Ob}"));
 }
 #endif
 
 TEST(LocalizedChronoTest, WeekdayName)
 {
-    auto result =
-        scn::scan<std::tm>(std::locale::classic(), "Monday", "{:L%a}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().tm_wday, 1);
-
-    result = scn::scan<std::tm>(std::locale::classic(), "Monday",
-                                scn::runtime_format("{:L%Oa}"));
-    EXPECT_THAT(result, Failed());
+    const auto& locale = std::locale::classic();
+    EXPECT_TRUE(check_tm_field(locale, "Monday", "{:L%a}", "tm_wday",
+                               &std::tm::tm_wday, 1));
+    EXPECT_TRUE(check_tm_fails(locale, "Monday", "{:L%Oa}"));
 }
 
 #if !SCN_STDLIB_LIBCPP
-TEST(LocalizedChronoTest, WeekdayNameLocalized)
+TEST(LocalizedChronoTest, WeekdayNameFinnish)
 {
-    auto result = scn::scan<std::tm>(fi_locale, "maanantai", "{:L%a}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().tm_wday, 1);
-
-    result = scn::scan<std::tm>(fi_locale, "maanantai",
-                                scn::runtime_format("{:L%Oa}"));
-    EXPECT_THAT(result, Failed());
+    EXPECT_TRUE(check_tm_field(fi_locale, "maanantai", "{:L%a}", "tm_wday",
+                               &std::tm::tm_wday, 1));
+    EXPECT_TRUE(check_tm_fails(fi_locale, "maanantai", "{:L%Oa}"));
 }
 #endif
 
-TEST(LocalizedChronoTest, WeekdayDec)
+TEST(LocalizedChronoTest, DecimalFields)
 {
-    auto result = scn::scan<std::tm>(std::locale::classic(), "1", "{:L%w}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().tm_wday, 1);
-
-    result = scn::scan<std::tm>(fi_locale, "1", "{:L%w}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().tm_wday, 1);
+    const auto& locale = std::locale::classic();
+    EXPECT_TRUE(
+        check_tm_field(locale, "2", "{:L%m}", "tm_mon", &std::tm::tm_mon, 1));
+    EXPECT_TRUE(
+        check_tm_field(locale, "1", "{:L%w}", "tm_wday", &std::tm::tm_wday, 1));
+    EXPECT_TRUE(
+        check_tm_field(locale, "1", "{:L%d}", "tm_mday", &std::tm::tm_mday, 1));
 }
 
-// libstdc++ pre-v12 requires two digits for %Ow
+// libstdc++ before version 12 requires two digits for %Om, %Ow, and %Od, so
+// a single digit fails there.
 #if SCN_STDLIB_LIBCPP || SCN_STDLIB_GLIBCXX >= 12
-TEST(LocalizedChronoTest, WeekdayDecModified)
+TEST(LocalizedChronoTest, DecimalFieldsModified)
 {
-    auto result = scn::scan<std::tm>(std::locale::classic(), "1", "{:L%Ow}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().tm_wday, 1);
-
-    result = scn::scan<std::tm>(fi_locale, "1", "{:L%Ow}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().tm_wday, 1);
+    const auto& locale = std::locale::classic();
+    EXPECT_TRUE(
+        check_tm_field(locale, "2", "{:L%Om}", "tm_mon", &std::tm::tm_mon, 1));
+    EXPECT_TRUE(check_tm_field(locale, "1", "{:L%Ow}", "tm_wday",
+                               &std::tm::tm_wday, 1));
+    EXPECT_TRUE(check_tm_field(locale, "1", "{:L%Od}", "tm_mday",
+                               &std::tm::tm_mday, 1));
 }
-#endif
-
-TEST(LocalizedChronoTest, MonthDayDec)
-{
-    auto result = scn::scan<std::tm>(std::locale::classic(), "1", "{:L%d}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().tm_mday, 1);
-
-    result = scn::scan<std::tm>(fi_locale, "1", "{:L%d}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().tm_mday, 1);
-}
-
-// libstdc++ pre-v12 requires two digits for %Od
-#if SCN_STDLIB_LIBCPP || SCN_STDLIB_GLIBCXX >= 12
-TEST(LocalizedChronoTest, MonthDayDecModified)
-{
-    auto result = scn::scan<std::tm>(std::locale::classic(), "1", "{:L%Od}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().tm_mday, 1);
-
-    result = scn::scan<std::tm>(fi_locale, "1", "{:L%Od}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().tm_mday, 1);
-}
-#endif
+#endif  // SCN_STDLIB_LIBCPP || SCN_STDLIB_GLIBCXX >= 12
 
 #if !SCN_STDLIB_GLIBCXX
 // "%c" doesn't work in libstdc++
 TEST(LocalizedChronoTest, Datetime)
 {
-    auto result = scn::scan<std::tm>(std::locale::classic(),
-                                     "Sun Oct 17 04:41:13 2020", "{:L%c}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().tm_year, 2020 - 1900);
-    EXPECT_EQ(result->value().tm_mon, 10 - 1);
-    EXPECT_EQ(result->value().tm_mday, 17);
-    EXPECT_EQ(result->value().tm_wday, 0);
-    EXPECT_EQ(result->value().tm_hour, 4);
-    EXPECT_EQ(result->value().tm_min, 41);
-    EXPECT_EQ(result->value().tm_sec, 13);
-
-    result = scn::scan<std::tm>(std::locale::classic(),
-                                "Sun Oct 17 04:41:13 2020", "{:L%Ec}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().tm_year, 2020 - 1900);
-    EXPECT_EQ(result->value().tm_mon, 10 - 1);
-    EXPECT_EQ(result->value().tm_mday, 17);
-    EXPECT_EQ(result->value().tm_wday, 0);
-    EXPECT_EQ(result->value().tm_hour, 4);
-    EXPECT_EQ(result->value().tm_min, 41);
-    EXPECT_EQ(result->value().tm_sec, 13);
+    const auto& locale = std::locale::classic();
+    constexpr auto input = "Sun Oct 17 04:41:13 2020";
+    EXPECT_TRUE(check_tm_date(locale, input, "{:L%c}", 2020, 10, 17));
+    EXPECT_TRUE(check_tm_date(locale, input, "{:L%Ec}", 2020, 10, 17));
+    EXPECT_TRUE(check_tm_field(locale, input, "{:L%c}", "tm_wday",
+                               &std::tm::tm_wday, 0));
+    EXPECT_TRUE(check_tm_field(locale, input, "{:L%Ec}", "tm_wday",
+                               &std::tm::tm_wday, 0));
+    EXPECT_TRUE(check_tm_time(locale, input, "{:L%c}", 4, 41, 13));
+    EXPECT_TRUE(check_tm_time(locale, input, "{:L%Ec}", 4, 41, 13));
 }
-#endif
+#endif  // !SCN_STDLIB_GLIBCXX
 
 }  // namespace
 
