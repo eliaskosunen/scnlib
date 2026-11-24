@@ -57,6 +57,7 @@ make_scn_test(
     scan_test.cpp
     sources/istream_source_test.cpp
     sources/source_test.cpp
+    sources/streambuf_test.cpp
     standalone_fwd_include_test.cpp
     standalone_scan_include_test.cpp
     string_charset_test.cpp
