@@ -68,9 +68,7 @@ void expect_same_as_indexed_field(std::basic_string_view<CharT> source,
         EXPECT_EQ(fast->begin(), general->begin()) << spec;
     }
 }
-}  // namespace
 
-namespace {
 // Without width and precision, the reader skips the width handling.
 // A precision larger than the input goes through it, but must give the same
 // results.
@@ -100,7 +98,22 @@ void expect_same_as_with_large_precision(
             << format << " " << source;
     }
 }
-}  // namespace
+
+template <typename T>
+testing::AssertionResult check_invalid_format(
+    std::string_view source,
+    std::initializer_list<std::string_view> formats)
+{
+    for (auto fmt : formats) {
+        if (auto result =
+                check_that(scn::scan<T>(source, scn::runtime_format(fmt)),
+                           FailedWith(scn::scan_error::invalid_format_string));
+            !result) {
+            return result << "\n  Format: " << fmt;
+        }
+    }
+    return testing::AssertionSuccess();
+}
 
 TEST(FormatStringTest, ConstructFromLiteral)
 {
@@ -172,25 +185,19 @@ TEST(FormatStringTest, ManualThenAutomaticIndexingRuntime)
     EXPECT_THAT(result, FailedWith(scn::scan_error::invalid_format_string));
 }
 
-TEST(FormatStringTest, UnexpectedEndOfSpecs_WithOnlyOpenBrace)
+testing::AssertionResult check_format_fails(const char* fmt)
 {
-    auto result = scn::scan<std::string>("42", scn::runtime_format("{"));
-    EXPECT_THAT(result, Failed());
+    return check_that(scn::scan<std::string>("42", scn::runtime_format(fmt)),
+                      Failed())
+           << "\n  Format: " << testing::PrintToString(fmt);
 }
-TEST(FormatStringTest, UnexpectedEndOfSpecs_WithOpenBraceAndLineBreak)
+
+TEST(FormatStringTest, UnexpectedEndOfSpecs)
 {
-    auto result = scn::scan<std::string>("42", scn::runtime_format("{\n"));
-    EXPECT_THAT(result, Failed());
-}
-TEST(FormatStringTest, UnexpectedEndOfSpecs_WithOpenBraceAndColon)
-{
-    auto result = scn::scan<std::string>("42", scn::runtime_format("{:"));
-    EXPECT_THAT(result, Failed());
-}
-TEST(FormatStringTest, UnexpectedEndOfSpecs_WithOpenBraceAndColonAndLineBreak)
-{
-    auto result = scn::scan<std::string>("42", scn::runtime_format("{:\n"));
-    EXPECT_THAT(result, Failed());
+    EXPECT_TRUE(check_format_fails("{"));
+    EXPECT_TRUE(check_format_fails("{\n"));
+    EXPECT_TRUE(check_format_fails("{:"));
+    EXPECT_TRUE(check_format_fails("{:\n"));
 }
 
 TEST(FormatStringTest, NonTerminatedCharacterSet)
@@ -220,16 +227,12 @@ TEST(FormatStringTest, InvalidRangeSet)
 
 TEST(FormatStringTest, FillAndAlignmentAreInvalid)
 {
-    for (const char* fmt :
-         {"{:<}", "{:>5}", "{:^5}", "{:*^5}", "{:x<3}", "{:_>4c}", "{:<5s}",
-          "{:\xc3\xa4>4}", "{:\xc3\x28>4}", "{:{^}", "{:\xe4\xb8"}) {
-        EXPECT_THAT(scn::scan<std::string>("abcd", scn::runtime_format(fmt)),
-                    FailedWith(scn::scan_error::invalid_format_string))
-            << fmt;
-        EXPECT_THAT(scn::scan<int>("42", scn::runtime_format(fmt)),
-                    FailedWith(scn::scan_error::invalid_format_string))
-            << fmt;
-    }
+    const std::initializer_list<std::string_view> formats{
+        "{:<}",          "{:>5}",   "{:^5}",     "{:*^5}",
+        "{:x<3}",        "{:_>4c}", "{:<5s}",    "{:\xc3\xa4>4}",
+        "{:\xc3\x28>4}", "{:{^}",   "{:\xe4\xb8"};
+    EXPECT_TRUE(check_invalid_format<std::string>("abcd", formats));
+    EXPECT_TRUE(check_invalid_format<int>("42", formats));
 }
 
 TEST(FormatStringTest, ZeroPrecisionErrorMessage)
@@ -251,15 +254,9 @@ TEST(FormatStringTest, CharacterSetClassErrorMessage)
 
 TEST(FormatStringTest, ZeroPrecision)
 {
-    constexpr std::array<const char*, 4> formats{"{:.0}", "{:.0c}", "{:.0f}",
-                                                 "{:5.0}"};
-    for (auto fmt : formats) {
-        EXPECT_THAT(scn::scan<std::string>("abcd", scn::runtime_format(fmt)),
-                    FailedWith(scn::scan_error::invalid_format_string))
-            << fmt;
-    }
-    EXPECT_THAT(scn::scan<double>("1.5", scn::runtime_format("{:.0f}")),
-                FailedWith(scn::scan_error::invalid_format_string));
+    EXPECT_TRUE(check_invalid_format<std::string>(
+        "abcd", {"{:.0}", "{:.0c}", "{:.0f}", "{:5.0}"}));
+    EXPECT_TRUE(check_invalid_format<double>("1.5", {"{:.0f}"}));
 }
 
 TEST(FormatStringTest, PrecisionOne)
@@ -272,18 +269,11 @@ TEST(FormatStringTest, PrecisionOne)
 
 TEST(FormatStringTest, CharacterSetClassesAndEscapesRejected)
 {
-    constexpr std::array<const char*, 7> formats{
+    const std::initializer_list<std::string_view> formats{
         "{:[:alpha:]}", "{:[[:alpha:]]}", "{:[a[:digit:]]}", "{:[^[:digit:]]}",
         "{:[\\d]}",     "{:[\\w]}",       "{:[a-\\d]}"};
-    for (auto fmt : formats) {
-        EXPECT_THAT(scn::scan<std::string>("abc1", scn::runtime_format(fmt)),
-                    FailedWith(scn::scan_error::invalid_format_string))
-            << fmt;
-        EXPECT_THAT(
-            scn::scan<std::string_view>("abc1", scn::runtime_format(fmt)),
-            FailedWith(scn::scan_error::invalid_format_string))
-            << fmt;
-    }
+    EXPECT_TRUE(check_invalid_format<std::string>("abc1", formats));
+    EXPECT_TRUE(check_invalid_format<std::string_view>("abc1", formats));
 }
 
 TEST(FormatStringTest, CharacterSetLiteralColon)
@@ -447,32 +437,33 @@ TEST(FormatStringTest, SingleFieldWithSpecsTwoFields)
                 FailedWith(scn::scan_error::invalid_format_string));
 }
 
-TEST(FormatStringTest, SpaceSkipsAnyWhitespace)
+testing::AssertionResult check_whitespace_skipped(const char* fmt)
 {
-    auto result = scn::scan<char, char>("a \n\tb", "{} {}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_THAT(result->range(), IsEmptyRange());
+    auto result = scn::scan<char, char>("a \n\tb", scn::runtime_format(fmt));
+    if (!result) {
+        return testing::AssertionFailure()
+               << "Scan failed with format " << testing::PrintToString(fmt)
+               << ": " << testing::PrintToString(result.error());
+    }
+    if (auto range_result = check_that(result->range(), IsEmptyRange());
+        !range_result) {
+        return range_result << "\n  Format: " << testing::PrintToString(fmt);
+    }
     auto [a, b] = result->values();
-    EXPECT_EQ(a, 'a');
-    EXPECT_EQ(b, 'b');
+    if (a != 'a' || b != 'b') {
+        return testing::AssertionFailure()
+               << "Scanned " << testing::PrintToString(a) << " and "
+               << testing::PrintToString(b) << " with format "
+               << testing::PrintToString(fmt);
+    }
+    return testing::AssertionSuccess();
 }
-TEST(FormatStringTest, AnyWhitespaceSkipsAnyWhitespace)
+
+TEST(FormatStringTest, WhitespaceInFormatSkipsAnyWhitespace)
 {
-    auto result = scn::scan<char, char>("a \n\tb", "{}\n{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_THAT(result->range(), IsEmptyRange());
-    auto [a, b] = result->values();
-    EXPECT_EQ(a, 'a');
-    EXPECT_EQ(b, 'b');
-}
-TEST(FormatStringTest, AnyComboOfWhitespaceSkipsAnyWhitespace)
-{
-    auto result = scn::scan<char, char>("a \n\tb", "{}\n {}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_THAT(result->range(), IsEmptyRange());
-    auto [a, b] = result->values();
-    EXPECT_EQ(a, 'a');
-    EXPECT_EQ(b, 'b');
+    EXPECT_TRUE(check_whitespace_skipped("{} {}"));
+    EXPECT_TRUE(check_whitespace_skipped("{}\n{}"));
+    EXPECT_TRUE(check_whitespace_skipped("{}\n {}"));
 }
 
 TEST(FormatStringTest, LiteralsAndWhitespace)
@@ -483,37 +474,20 @@ TEST(FormatStringTest, LiteralsAndWhitespace)
     EXPECT_EQ(result->value(), "b");
 }
 
-TEST(FormatStringTest, LongFormatString1)
+TEST(FormatStringTest, LongFormatString)
 {
-    auto result = scn::scan<std::string>(
-        "abcdefghijklmnopqrstuvwxyz 1 234567890",
-        scn::runtime_format("abcdefghijklmnopqrstuvwxyz {} 23456789"));
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), "1");
-}
-TEST(FormatStringTest, LongFormatString2)
-{
-    auto result = scn::scan<std::string>(
-        "123456789 0 abcdefghijklmnopqrstuvwxyz",
-        scn::runtime_format("123456789 {} abcdefghijklmnopqrstuvwxyz"));
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), "0");
-}
-TEST(FormatStringTest, LongFormatString3)
-{
-    auto result = scn::scan<char>(
-        "abcdefghijklmnopqrstuvwxyz {}1{} 234567890",
-        scn::runtime_format("abcdefghijklmnopqrstuvwxyz {{}}{}{{}} 23456789"));
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), '1');
-}
-TEST(FormatStringTest, LongFormatString4)
-{
-    auto result = scn::scan<char>(
-        "123456789 {}0{} abcdefghijklmnopqrstuvwxyz",
-        scn::runtime_format("123456789 {{}}{}{{}} abcdefghijklmnopqrstuvwxyz"));
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), '0');
+    expect_value<std::string>("abcdefghijklmnopqrstuvwxyz 1 234567890",
+                              "abcdefghijklmnopqrstuvwxyz {} 23456789", "1",
+                              "0");
+    expect_value<std::string>("123456789 0 abcdefghijklmnopqrstuvwxyz",
+                              "123456789 {} abcdefghijklmnopqrstuvwxyz", "0",
+                              "");
+    expect_value<char>("abcdefghijklmnopqrstuvwxyz {}1{} 234567890",
+                       "abcdefghijklmnopqrstuvwxyz {{}}{}{{}} 23456789", '1',
+                       "0");
+    expect_value<char>("123456789 {}0{} abcdefghijklmnopqrstuvwxyz",
+                       "123456789 {{}}{}{{}} abcdefghijklmnopqrstuvwxyz", '0',
+                       "");
 }
 
 TEST(FormatStringTest, MatchLiteralInvalidEncoding)
@@ -551,28 +525,20 @@ TEST(FormatStringTest, FuzzingError3)
 
 TEST(FormatStringTest, ZeroWidthIsError)
 {
-    for (auto fmt : {"{:0}", "{:0d}", "{:0.5}", "{:00}"}) {
-        EXPECT_THAT(scn::scan<int>("42", scn::runtime_format(fmt)),
-                    FailedWith(scn::scan_error::invalid_format_string))
-            << fmt;
-    }
+    EXPECT_TRUE(
+        check_invalid_format<int>("42", {"{:0}", "{:0d}", "{:0.5}", "{:00}"}));
 }
 
 TEST(FormatStringTest, LeadingZeroInWidthOrPrecisionIsError)
 {
-    for (auto fmt :
-         {"{:05}", "{:005}", "{:.05}", "{:5.05}", "{:05.5}", "{:.00}"}) {
-        EXPECT_THAT(scn::scan<int>("42000", scn::runtime_format(fmt)),
-                    FailedWith(scn::scan_error::invalid_format_string))
-            << fmt;
-    }
+    EXPECT_TRUE(check_invalid_format<int>(
+        "42000",
+        {"{:05}", "{:005}", "{:.05}", "{:5.05}", "{:05.5}", "{:.00}"}));
 }
 
 TEST(FormatStringTest, PrecisionWithoutDigitsIsError)
 {
-    for (auto fmt : {"{:.}", "{:5.}", "{:.d}", "{:.L}", "{:5.L}"}) {
-        EXPECT_THAT(scn::scan<int>("42", scn::runtime_format(fmt)),
-                    FailedWith(scn::scan_error::invalid_format_string))
-            << fmt;
-    }
+    EXPECT_TRUE(check_invalid_format<int>(
+        "42", {"{:.}", "{:5.}", "{:.d}", "{:.L}", "{:5.L}"}));
 }
+}  // namespace
