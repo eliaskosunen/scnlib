@@ -22,18 +22,17 @@ copy_target() {
 
   cp "$(pwd)/tests/fuzz/scn_fuzz_$target" "$OUT"
 
-  cp "$fuzz_src_dir/dictionaries/$data_to_use.txt" "$OUT/scn_fuzz_$target.dict"
+  # A data name of - means that the fuzzer has no dictionary or seed corpus.
+  if [ "$data_to_use" != "-" ]; then
+    cp "$fuzz_src_dir/dictionaries/$data_to_use.txt" "$OUT/scn_fuzz_$target.dict"
 
-  zip "$OUT/scn_fuzz_${target}_seed_corpus.zip" "$fuzz_src_dir"/seed-corpora/"$data_to_use"/*
+    zip "$OUT/scn_fuzz_${target}_seed_corpus.zip" "$fuzz_src_dir"/seed-corpora/"$data_to_use"/*
+  fi
 }
-copy_target char char
-copy_target chrono chrono
-copy_target file string
-copy_target float float
-copy_target format format
-copy_target int int
-copy_target string string
-copy_target string_impl string
 
-# float_roundtrip has no dictionary or seed corpus
-cp "$(pwd)/tests/fuzz/scn_fuzz_float_roundtrip" "$OUT"
+while read -r target data_to_use; do
+  case "$target" in
+  "" | "#"*) continue ;;
+  esac
+  copy_target "$target" "$data_to_use"
+done <"$fuzz_src_dir/fuzzers.txt"

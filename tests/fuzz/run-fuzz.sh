@@ -1,16 +1,15 @@
 #!/usr/bin/env bash
 
 fuzzer=$1
-if [ "$fuzzer" = "string_impl" ]; then
-  data="string"
-elif [ "$fuzzer" = "file" ]; then
-  data="string"
-else
-  data=$fuzzer
-fi
 
 repo_dir=$(git rev-parse --show-toplevel)
 data_dir=$repo_dir/tests/fuzz
+
+data=$(awk -v name="$fuzzer" '$1 == name { print $2 }' "$data_dir/fuzzers.txt")
+if [ -z "$data" ]; then
+  echo "Unknown fuzzer: $fuzzer" >&2
+  exit 1
+fi
 script_dir=$(dirname "$(readlink -f $0)")
 
 fuzzer_bin=$script_dir/scn_fuzz_$fuzzer
