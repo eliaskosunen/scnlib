@@ -227,6 +227,16 @@ MATCHER_P(FailedWith,
     return !arg.has_value() && arg.error().code() == code;
 }
 
+MATCHER_P2(FailedWithMessage, code, message, "")
+{
+    if (arg.has_value()) {
+        return false;
+    }
+    *result_listener << "whose message is \"" << arg.error().msg() << '"';
+    return arg.error().code() == code &&
+           std::string_view{arg.error().msg()} == std::string_view{message};
+}
+
 MATCHER(IsEmptyRange, negation ? "isn't empty" : "is empty")
 {
     return scn::ranges::begin(arg) == scn::ranges::end(arg);

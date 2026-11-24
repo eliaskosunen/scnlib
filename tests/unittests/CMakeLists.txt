@@ -35,7 +35,10 @@ make_scn_test(
     args_test.cpp
     buffer_test.cpp
     char_test.cpp
+    chrono_calendar_test.cpp
+    chrono_datetime_components_test.cpp
     chrono_test.cpp
+    chrono_time_point_test.cpp
     context_test.cpp
     custom_type_test.cpp
     error_test.cpp
