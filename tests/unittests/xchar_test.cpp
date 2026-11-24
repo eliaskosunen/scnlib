@@ -56,13 +56,6 @@ TEST(XCharTest, ScanWideLiteralStopsAtEmbeddedNull)
     EXPECT_EQ(result->value(), L"hi");
 }
 
-TEST(XCharTest, ScanWideString)
-{
-    auto result = scn::scan<std::wstring>(L"hello world", L"{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), L"hello");
-}
-
 TEST(XCharTest, ScanWideWithDefault)
 {
     auto result = scn::scan<int>(L"789", L"{}", {123});

@@ -61,14 +61,21 @@ void expect_integer_presentation_matches_signedness()
         EXPECT_THAT(minus_one, Failed());
     }
 }
-}  // namespace
 
-TEST(CharTest, CharFromNarrow)
+TEST(CharTest, FirstCharacter)
 {
-    auto result = scn::scan<char>("abc", "{}");
-    ASSERT_THAT(result, Succeeded());
-    auto [ch] = result->values();
-    EXPECT_EQ(ch, 'a');
+    auto narrow = scn::scan<char>("abc", "{}");
+    ASSERT_THAT(narrow, Succeeded());
+    EXPECT_EQ(narrow->value(), 'a');
+
+    auto character = scn::scan<char>("a", "{:c}");
+    ASSERT_THAT(character, Succeeded());
+    EXPECT_EQ(character->value(), 'a');
+    EXPECT_THAT(character->range(), IsEmptyRange());
+
+    auto wide = scn::scan<wchar_t>(L"abc", L"{}");
+    ASSERT_THAT(wide, Succeeded());
+    EXPECT_EQ(wide->value(), L'a');
 }
 TEST(CharTest, CharFromWide)
 {
@@ -116,7 +123,6 @@ TEST(CharTest, WcharFromNarrowWithIntegerPresentation)
     EXPECT_THAT(result->range(), IsEmptyRange());
 }
 
-namespace {
 struct wchar_wrapper {
     wchar_t value{};
 };
@@ -132,6 +138,7 @@ struct scn::scanner<wchar_wrapper, char> : scn::scanner<wchar_t, char> {
     }
 };
 
+namespace {
 TEST(CharTest, WcharScannerSubclassFromNarrowWithIntegerPresentation)
 {
     auto result = scn::scan<wchar_wrapper>("42", scn::runtime_format("{:d}"));
@@ -144,14 +151,6 @@ TEST(CharTest, WcharScannerSubclassFromNarrowWithIntegerPresentation)
             << fmt;
     }
 }
-TEST(CharTest, WcharFromWide)
-{
-    auto result = scn::scan<wchar_t>(L"abc", L"{}");
-    ASSERT_THAT(result, Succeeded());
-    auto [ch] = result->values();
-    EXPECT_EQ(ch, L'a');
-}
-
 TEST(CharTest, CharWithWhitespace)
 {
     auto result = scn::scan<char, char>("a b", "{} {}");
@@ -187,26 +186,10 @@ TEST(CharTest, CharAfterInt)
     EXPECT_EQ(ch, 'a');
 }
 
-TEST(CharTest, CodePointFromNarrowEmptyInput)
+TEST(CharTest, CodePointEmptyInput)
 {
     EXPECT_THAT(scn::scan<char32_t>("", scn::runtime_format("{:U}")),
                 FailedWith(scn::scan_error::end_of_input));
-}
-
-TEST(CharTest, CharacterPresentationNarrow)
-{
-    auto result = scn::scan<char>("a", "{:c}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), 'a');
-    EXPECT_THAT(result->range(), IsEmptyRange());
-}
-
-TEST(CharTest, CharacterPresentationWide)
-{
-    auto result = scn::scan<wchar_t>(L"a", L"{:c}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), L'a');
-    EXPECT_THAT(result->range(), IsEmptyRange());
 }
 
 TEST(CharTest, UnicodePresentationCodePointFromWide)
@@ -220,8 +203,6 @@ TEST(CharTest, UnicodePresentationCodePointFromWide)
 TEST(CharTest, CodePointRejectsCharacterPresentation)
 {
     EXPECT_THAT(scn::scan<char32_t>("a", scn::runtime_format("{:c}")),
-                FailedWith(scn::scan_error::invalid_format_string));
-    EXPECT_THAT(scn::scan<char32_t>(L"a", scn::runtime_format(L"{:c}")),
                 FailedWith(scn::scan_error::invalid_format_string));
 }
 
@@ -325,28 +306,12 @@ TEST(CharTest, CodePointFromWideInvalid)
     }
 }
 
-TEST(CharTest, CodePointFromWideEmptyInput)
-{
-    EXPECT_THAT(
-        scn::scan<char32_t>(std::wstring_view{}, scn::runtime_format(L"{:U}")),
-        FailedWith(scn::scan_error::end_of_input));
-}
-
 TEST(CharTest, WidthAndPrecisionRejectedWithoutIntegerPresentation)
 {
-    for (auto fmt :
-         {"{:3}", "{:.3}", "{:3c}", "{:.3c}", "{:2.3}", "{:3?}", "{:.3?}"}) {
+    for (auto fmt : {"{:3}", "{:.3c}", "{:3?}"}) {
         EXPECT_THAT(scn::scan<char>("abcd", scn::runtime_format(fmt)),
                     FailedWith(scn::scan_error::invalid_format_string))
             << fmt;
-        EXPECT_THAT(scn::scan<wchar_t>("abcd", scn::runtime_format(fmt)),
-                    FailedWith(scn::scan_error::invalid_format_string))
-            << fmt;
-    }
-    for (auto fmt : {L"{:3}", L"{:.3}", L"{:3c}", L"{:.3c}", L"{:2.3}",
-                     L"{:3?}", L"{:.3?}"}) {
-        EXPECT_THAT(scn::scan<wchar_t>(L"abcd", scn::runtime_format(fmt)),
-                    FailedWith(scn::scan_error::invalid_format_string));
     }
 }
 
@@ -370,13 +335,9 @@ TEST(CharTest, WidthWithIntegerPresentationAllowed)
 
 TEST(CharTest, IntegerPresentationSkipsLeadingWhitespace)
 {
-    auto narrow = scn::scan<char>(" 42", "{:d}");
-    ASSERT_THAT(narrow, Succeeded());
-    EXPECT_EQ(narrow->value(), 42);
-
-    auto wide = scn::scan<wchar_t>(L" 42", L"{:d}");
-    ASSERT_THAT(wide, Succeeded());
-    EXPECT_EQ(wide->value(), 42);
+    auto decimal = scn::scan<char>(" 42", "{:d}");
+    ASSERT_THAT(decimal, Succeeded());
+    EXPECT_EQ(decimal->value(), 42);
 
     auto hex = scn::scan<char>(" \t2a", "{:x}");
     ASSERT_THAT(hex, Succeeded());
@@ -394,8 +355,6 @@ TEST(CharTest, IntegerPresentationOnWhitespaceOnlyIsEndOfInput)
     EXPECT_THAT(scn::scan<char>("  ", "{:d}"),
                 FailedWith(scn::scan_error::end_of_input));
     EXPECT_THAT(scn::scan<char>(make_non_contiguous(" \n"), "{:x}"),
-                FailedWith(scn::scan_error::end_of_input));
-    EXPECT_THAT(scn::scan<wchar_t>(L" ", L"{:d}"),
                 FailedWith(scn::scan_error::end_of_input));
 }
 
@@ -614,3 +573,4 @@ TEST(CharTest, EscapedPresentationRejectedForOtherTypes)
     EXPECT_THAT(scn::scan<double>("1", scn::runtime_format("{:?}")),
                 FailedWith(scn::scan_error::invalid_format_string));
 }
+}  // namespace

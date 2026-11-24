@@ -15,74 +15,90 @@
 // This file is a part of scnlib:
 //     https://github.com/eliaskosunen/scnlib
 
+#include "string_test_common.h"
+
 #include <scn/scan.h>
 #include <scn/xchar.h>
 
-#include "test_common.h"
-
 #include <deque>
 
-TEST(StringTest, CharacterSetPresentationNarrowStringFromNarrowSource)
-{
-    auto result = scn::scan<std::string>("abc def", "{:[a-z]}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_STREQ(result->begin(), " def");
-    EXPECT_EQ(result->value(), "abc");
-}
-TEST(StringTest, CharacterSetPresentationWideStringFromWideSource)
-{
-    auto result = scn::scan<std::wstring>(L"abc def", L"{:[a-z]}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_STREQ(result->begin(), L" def");
-    EXPECT_EQ(result->value(), L"abc");
-}
+namespace {
 
-TEST(StringTest, CharacterSetPresentationNarrowStringFromWideSource)
+using namespace scn::test;
+
+TYPED_TEST(StringSourceTest, CharacterSetPresentation)
 {
-    auto result = scn::scan<std::string>(L"abc def", L"{:[a-z]}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_STREQ(result->begin(), L" def");
-    EXPECT_EQ(result->value(), "abc");
-}
-TEST(StringTest, CharacterSetPresentationWideStringFromNarrowSource)
-{
-    auto result = scn::scan<std::wstring>("abc def", "{:[a-z]}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_STREQ(result->begin(), " def");
-    EXPECT_EQ(result->value(), L"abc");
+    EXPECT_TRUE(this->check_scan("abc def", "{:[a-z]}", "abc", " def"));
 }
 
 // ü (U+00FC) is not in [a-ä] (U+0061..U+00E4)
-TEST(StringTest, CharacterSetRangeAcrossAsciiBoundaryNarrow)
+TYPED_TEST(StringSourceTest, CharacterSetRangeAcrossAsciiBoundary)
 {
-    auto result =
-        scn::scan<std::string>("bcd\xc3\xa4\xc3\xbcz", "{:[a-\xc3\xa4]}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), "bcd\xc3\xa4");
-    EXPECT_STREQ(result->begin(), "\xc3\xbcz");
+    EXPECT_TRUE(this->check_scan(
+        text{"bcd\xc3\xa4\xc3\xbcz", L"bcd\u00e4\u00fcz"},
+        text{"{:[a-\xc3\xa4]}", L"{:[a-\u00e4]}"},
+        text{"bcd\xc3\xa4", L"bcd\u00e4"}, text{"\xc3\xbcz", L"\u00fcz"}));
+    EXPECT_TRUE(this->check_scan(text{"XY\xc3\xa4z", L"XY\u00e4z"},
+                                 text{"{:[^a-\xc3\xa4]}", L"{:[^a-\u00e4]}"},
+                                 "XY", text{"\xc3\xa4z", L"\u00e4z"}));
 }
 
-TEST(StringTest, CharacterSetRangeAcrossAsciiBoundaryWide)
+TYPED_TEST(StringSourceTest, CharacterSetLeadingBracket)
 {
-    auto result =
-        scn::scan<std::wstring>(L"bcd\u00e4\u00fcz", L"{:[a-\u00e4]}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), L"bcd\u00e4");
-    EXPECT_STREQ(result->begin(), L"\u00fcz");
+    EXPECT_TRUE(this->check_scan("a]bc]d", "{:[]abc]}", "a]bc]", "d"));
+    EXPECT_TRUE(this->check_scan("]]a", "{:[]]}", "]]", "a"));
+    EXPECT_TRUE(this->check_scan("xyz]abc", "{:[^]abc]}", "xyz", "]abc"));
+    EXPECT_TRUE(this->check_scan("ab]c", "{:[^]]}", "ab", "]c"));
+    // ']' (0x5d) .. 'a' (0x61) includes ^ _ `
+    EXPECT_TRUE(this->check_scan("]^_`a-b", "{:[]-a]}", "]^_`a", "-b"));
+    EXPECT_TRUE(this->check_scan("-b_c", "{:[^]-a]}", "-b", "_c"));
+    EXPECT_TRUE(this->check_scan("]-^", "{:[]-]}", "]-", "^"));
+    EXPECT_TRUE(this->check_scan(text{"\xc3\xa4]\xc3\xb6", L"\u00e4]\u00f6"},
+                                 text{"{:[]\xc3\xa4]}", L"{:[]\u00e4]}"},
+                                 text{"\xc3\xa4]", L"\u00e4]"},
+                                 text{"\xc3\xb6", L"\u00f6"}));
 }
 
-TEST(StringTest, CharacterSetRangeAcrossAsciiBoundaryInverted)
+TEST(StringTest, CharacterSetBracketErrors)
 {
-    // Split in two, because `\xa4b` would be read as one escape sequence
-    auto result = scn::scan<std::string>(
-        "XY\xc3\xa4"
-        "b",
-        "{:[^a-\xc3\xa4]}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), "XY");
-    EXPECT_STREQ(result->begin(),
-                 "\xc3\xa4"
-                 "b");
+    for (auto fmt : {"{:[]}", "{:[^]}", "{:[a]]}"}) {
+        EXPECT_THAT(scn::scan<std::string>("]a", scn::runtime_format(fmt)),
+                    FailedWith(scn::scan_error::invalid_format_string))
+            << fmt;
+    }
+}
+
+TYPED_TEST(StringSourceTest, CharacterSetOnEmptyInput)
+{
+    using char_type = typename TestFixture::source_char;
+    for (const text& fmt : {text{"{:[a-z]}"}, text{"{:[^\xc3\xa4-\xc3\xb6]}",
+                                                   L"{:[^\u00e4-\u00f6]}"}}) {
+        EXPECT_TRUE(this->check_error("", fmt, scn::scan_error::end_of_input));
+
+        auto deque_source = std::deque<char_type>{};
+        EXPECT_THAT(scn::scan<typename TestFixture::string_type>(
+                        deque_source, scn::runtime_format(fmt.as<char_type>())),
+                    FailedWith(scn::scan_error::end_of_input))
+            << fmt.narrow;
+    }
+}
+
+TYPED_TEST(StringSourceTest, CharacterSetNonMatchingInputIsNotEndOfInput)
+{
+    EXPECT_TRUE(this->check_error("\n", "{:[^\n]}",
+                                  scn::scan_error::invalid_scanned_value));
+}
+
+TYPED_TEST(StringSourceTest, CharacterSetMatchingNothing)
+{
+    constexpr auto code = scn::scan_error::invalid_scanned_value;
+    EXPECT_TRUE(this->check_error("123", "{:[a-z]}", code));
+    EXPECT_TRUE(this->check_error("abc", "{:[^a-z]}", code));
+    EXPECT_TRUE(this->check_error(
+        "abc", text{"{:[\xc3\xa4-\xc3\xb6]}", L"{:[\u00e4-\u00f6]}"}, code));
+    EXPECT_TRUE(this->check_error(
+        text{"\xc3\xa4", L"\u00e4"},
+        text{"{:[^\xc3\xa4-\xc3\xb6]}", L"{:[^\u00e4-\u00f6]}"}, code));
 }
 
 // An invalid code point is in no set: a non-inverted set stops before it,
@@ -158,149 +174,9 @@ TEST(StringTest, CharacterSetStopsAtLoneSurrogateWide)
     }
 }
 
-TEST(StringTest, CharacterSetLeadingBracket)
-{
-    auto result = scn::scan<std::string>("a]bc]d", "{:[]abc]}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), "a]bc]");
-    EXPECT_STREQ(result->begin(), "d");
-}
-TEST(StringTest, CharacterSetLeadingBracketRuntime)
-{
-    auto result =
-        scn::scan<std::string>("a]bc]d", scn::runtime_format("{:[]abc]}"));
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), "a]bc]");
-    EXPECT_STREQ(result->begin(), "d");
-}
-TEST(StringTest, CharacterSetLeadingBracketOnly)
-{
-    auto result = scn::scan<std::string>("]]a", "{:[]]}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), "]]");
-    EXPECT_STREQ(result->begin(), "a");
-}
-TEST(StringTest, CharacterSetLeadingBracketInverted)
-{
-    auto result = scn::scan<std::string>("xyz]abc", "{:[^]abc]}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), "xyz");
-    EXPECT_STREQ(result->begin(), "]abc");
-}
-TEST(StringTest, CharacterSetLeadingBracketInvertedRuntime)
-{
-    auto result =
-        scn::scan<std::string>("xyz]abc", scn::runtime_format("{:[^]abc]}"));
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), "xyz");
-    EXPECT_STREQ(result->begin(), "]abc");
-}
-TEST(StringTest, CharacterSetLeadingBracketInvertedOnly)
-{
-    auto result = scn::scan<std::string>("ab]c", "{:[^]]}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), "ab");
-    EXPECT_STREQ(result->begin(), "]c");
-}
-TEST(StringTest, CharacterSetLeadingBracketStartsRange)
-{
-    // ']' (0x5d) .. 'a' (0x61) includes ^ _ `
-    auto result = scn::scan<std::string>("]^_`a-b", "{:[]-a]}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), "]^_`a");
-    EXPECT_STREQ(result->begin(), "-b");
-}
-TEST(StringTest, CharacterSetLeadingBracketStartsRangeRuntime)
-{
-    auto result =
-        scn::scan<std::string>("]^_`a-b", scn::runtime_format("{:[]-a]}"));
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), "]^_`a");
-    EXPECT_STREQ(result->begin(), "-b");
-}
-TEST(StringTest, CharacterSetLeadingBracketStartsRangeInverted)
-{
-    auto result = scn::scan<std::string>("-b_c", "{:[^]-a]}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), "-b");
-    EXPECT_STREQ(result->begin(), "_c");
-}
-TEST(StringTest, CharacterSetLeadingBracketTrailingDash)
-{
-    auto result = scn::scan<std::string>("]-^", "{:[]-]}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), "]-");
-    EXPECT_STREQ(result->begin(), "^");
-}
-TEST(StringTest, CharacterSetLeadingBracketNonAsciiMember)
-{
-    auto result = scn::scan<std::string>("\xc3\xa4]\xc3\xb6", "{:[]\xc3\xa4]}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), "\xc3\xa4]");
-    EXPECT_STREQ(result->begin(), "\xc3\xb6");
-}
-TEST(StringTest, CharacterSetLeadingBracketNonAsciiMemberWide)
-{
-    auto result = scn::scan<std::wstring>(L"\u00e4]\u00f6", L"{:[]\u00e4]}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), L"\u00e4]");
-    EXPECT_STREQ(result->begin(), L"\u00f6");
-}
-TEST(StringTest, CharacterSetLeadingBracketNotClosed)
-{
-    for (auto fmt : {"{:[]}", "{:[^]}"}) {
-        auto result = scn::scan<std::string>("]a", scn::runtime_format(fmt));
-        EXPECT_THAT(result, Failed()) << fmt;
-    }
-}
-TEST(StringTest, CharacterSetStrayBracketAfterSet)
-{
-    auto result = scn::scan<std::string>("a]", scn::runtime_format("{:[a]]}"));
-    EXPECT_THAT(result, Failed());
-}
-
-TEST(StringTest, CharacterSetOnEmptyInput)
-{
-    constexpr std::array<const char*, 4> formats{"{:[a-z]}", "{:[^a-z]}",
-                                                 "{:[\xc3\xa4-\xc3\xb6]}",
-                                                 "{:[^\xc3\xa4-\xc3\xb6]}"};
-    for (auto fmt : formats) {
-        auto result = scn::scan<std::string>("", scn::runtime_format(fmt));
-        EXPECT_THAT(result, FailedWith(scn::scan_error::end_of_input)) << fmt;
-
-        auto deque_source = std::deque<char>{};
-        auto from_deque =
-            scn::scan<std::string>(deque_source, scn::runtime_format(fmt));
-        EXPECT_THAT(from_deque, FailedWith(scn::scan_error::end_of_input))
-            << fmt;
-    }
-}
-
-TEST(StringTest, CharacterSetNonMatchingInputIsNotEndOfInput)
-{
-    auto result = scn::scan<std::string>("\n", "{:[^\n]}");
-    EXPECT_THAT(result, FailedWith(scn::scan_error::invalid_scanned_value));
-}
-
-TEST(StringTest, CharacterSetMatchingNothing)
-{
-    auto result = scn::scan<std::string>("123", "{:[a-z]}");
-    EXPECT_THAT(result, FailedWith(scn::scan_error::invalid_scanned_value));
-
-    auto inverted = scn::scan<std::string>("abc", "{:[^a-z]}");
-    EXPECT_THAT(inverted, FailedWith(scn::scan_error::invalid_scanned_value));
-
-    auto nonascii = scn::scan<std::string>("abc", "{:[\xc3\xa4-\xc3\xb6]}");
-    EXPECT_THAT(nonascii, FailedWith(scn::scan_error::invalid_scanned_value));
-
-    auto nonascii_inverted =
-        scn::scan<std::string>("\xc3\xa4", "{:[^\xc3\xa4-\xc3\xb6]}");
-    EXPECT_THAT(nonascii_inverted,
-                FailedWith(scn::scan_error::invalid_scanned_value));
-}
-
 TEST(StringTest, CharacterSetMatchingNothingStringView)
 {
     auto result = scn::scan<std::string_view>("123", "{:[a-z]}");
     EXPECT_THAT(result, FailedWith(scn::scan_error::invalid_scanned_value));
 }
+}  // namespace

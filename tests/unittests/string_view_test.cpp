@@ -35,28 +35,6 @@ TEST(StringViewTest, DefaultWideStringViewFromWideSource)
     EXPECT_EQ(result->value(), L"abc");
 }
 
-TEST(StringViewTest, StringPresentationNarrowStringViewFromNarrowSource)
-{
-    auto result = scn::scan<std::string_view>("abc def", "{:s}");
-    EXPECT_THAT(result, Succeeded());
-    EXPECT_STREQ(result->begin(), " def");
-    EXPECT_EQ(result->value(), "abc");
-}
-TEST(StringViewTest, StringPresentationWideStringViewFromWideSource)
-{
-    auto result = scn::scan<std::wstring_view>(L"abc def", L"{:s}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_STREQ(result->begin(), L" def");
-    EXPECT_EQ(result->value(), L"abc");
-}
-
-TEST(StringViewTest, CharacterPresentationRequiresWidthOrPrecision)
-{
-    auto result =
-        scn::scan<std::string_view>("abc def", scn::runtime_format("{:c}"));
-    ASSERT_THAT(result, FailedWith(scn::scan_error::invalid_format_string));
-}
-
 TEST(StringViewTest, CharacterPresentationNarrowStringViewFromNarrowSource)
 {
     auto result = scn::scan<std::string_view>("abc def", "{:.4c}");
@@ -70,13 +48,6 @@ TEST(StringViewTest, CharacterPresentationWideStringViewFromWideSource)
     ASSERT_THAT(result, Succeeded());
     EXPECT_STREQ(result->begin(), L"def");
     EXPECT_EQ(result->value(), L"abc ");
-}
-
-TEST(StringViewTest, UnicodePresentationRequiresWidthOrPrecision)
-{
-    auto result =
-        scn::scan<std::string_view>("abc def", scn::runtime_format("{:U}"));
-    ASSERT_THAT(result, FailedWith(scn::scan_error::invalid_format_string));
 }
 
 TEST(StringViewTest, UnicodePresentationNarrowStringViewFromNarrowSource)

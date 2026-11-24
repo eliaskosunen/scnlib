@@ -53,7 +53,7 @@ protected:
     void feed(const std::string& data)
     {
         remove_input();
-        m_input.emplace(testing::TempDir() + "scn_stdin_file_test_input.txt",
+        m_input.emplace(make_temporary_path("scn_stdin_file_test_input.txt"),
                         data);
         std::FILE* reopened =
             std::freopen(m_input->path().c_str(), "rb", stdin);

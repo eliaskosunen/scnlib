@@ -31,6 +31,12 @@
 #include <type_traits>
 #include <utility>
 
+#if SCN_WINDOWS
+#include <process.h>
+#else
+#include <unistd.h>
+#endif
+
 namespace scn::test::detail {
 template <typename T>
 inline constexpr bool is_char_type =
@@ -236,21 +242,45 @@ inline std::deque<wchar_t> make_non_contiguous(std::wstring_view input)
     return std::deque<wchar_t>(input.begin(), input.end());
 }
 
-// Copies each `char` to a `wchar_t`, which is not a transcoding for non-ASCII
-inline std::wstring widen(std::string_view input)
+// Returns a path for a file named `name` in the temporary directory of the test
+// run. Meant for creating a `temporary_file_path`.
+inline std::string make_temporary_path(std::string_view name)
 {
-    return std::wstring(input.begin(), input.end());
+    // Prefixed with the process ID,
+    // so that two test runs at the same time don't share the file
+#if SCN_WINDOWS
+    const int process_id = ::_getpid();
+#else
+    const auto process_id = ::getpid();
+#endif
+    return ::testing::TempDir() + std::to_string(process_id) + "_" +
+           std::string{name};
 }
 
 template <typename Range>
-std::string collect(const Range& range)
+auto collect(Range&& range)
 {
-    std::string result;
+    using char_type = std::decay_t<decltype(*scn::ranges::begin(range))>;
+    std::basic_string<char_type> result;
     for (auto it = scn::ranges::begin(range); it != scn::ranges::end(range);
          ++it) {
         result.push_back(*it);
     }
     return result;
+}
+
+// Like EXPECT_THAT, for helpers that return an assertion result
+template <typename T, typename Matcher>
+testing::AssertionResult check_that(const T& value, const Matcher& matcher)
+{
+    testing::StringMatchResultListener listener;
+    if (testing::ExplainMatchResult(matcher, value, &listener)) {
+        return testing::AssertionSuccess();
+    }
+    return testing::AssertionFailure()
+           << "Expected: " << testing::DescribeMatcher<const T&>(matcher)
+           << "\n  Actual: " << testing::PrintToString(value) << ' '
+           << listener.str();
 }
 
 // Checks that a contiguous and a non-contiguous source give the same result

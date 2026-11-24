@@ -19,6 +19,8 @@
 
 #include <clocale>
 
+using namespace scn::test;
+
 template <bool Localized, typename CharT, typename FloatT>
 struct convert_strtod_interface
     : float_conversion_interface_base<
@@ -108,18 +110,15 @@ void test_strtod_with_comma_decimal_point()
         };
 
         using scn::detail::presentation_type;
-        const auto widen = [](std::string_view str) {
-            return std::basic_string<CharT>(str.begin(), str.end());
-        };
-
-        expect_value(convert(widen("3.25"), presentation_type::none),
+        expect_value(convert(widen<CharT>("3.25"), presentation_type::none),
                      FloatT{3.25});
-        expect_value(convert(widen("-3.25e1"), presentation_type::none),
+        expect_value(convert(widen<CharT>("-3.25e1"), presentation_type::none),
                      FloatT{-32.5});
-        expect_value(convert(widen("0x1.8p1"), presentation_type::none),
+        expect_value(convert(widen<CharT>("0x1.8p1"), presentation_type::none),
                      FloatT{3.0});
-        expect_value(convert(widen("1.8p1"), presentation_type::float_hex),
-                     FloatT{3.0});
+        expect_value(
+            convert(widen<CharT>("1.8p1"), presentation_type::float_hex),
+            FloatT{3.0});
     }
     else {
         GTEST_SKIP() << "The strtod fallback isn't used for this type";

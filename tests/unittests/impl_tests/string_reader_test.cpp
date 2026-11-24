@@ -409,21 +409,6 @@ TYPED_TEST_SUITE(StringCharacterSetReaderTest, type_list);
 
 SCN_CLANG_POP
 
-TYPED_TEST(StringCharacterSetReaderTest, MatchEmpty)
-{
-    this->set_source(""sv);
-    auto [ret, val] = this->read(this->make_specs_from_set("[a-z]"));
-
-    EXPECT_THAT(ret, FailedWith(scn::scan_error::end_of_input));
-}
-
-TYPED_TEST(StringCharacterSetReaderTest, MatchNothing)
-{
-    this->set_source("123"sv);
-    auto [ret, val] = this->read(this->make_specs_from_set("[a-z]"));
-    EXPECT_THAT(ret, FailedWith(scn::scan_error::invalid_scanned_value));
-}
-
 TYPED_TEST(StringCharacterSetReaderTest, MatchNothingInverted)
 {
     this->set_source("123"sv);

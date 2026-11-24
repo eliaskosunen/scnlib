@@ -57,8 +57,7 @@ protected:
         }
         else {
             const std::string narrow{SCN_FWD(s)};
-            widened_source =
-                widen(std::string_view{narrow.data(), narrow.size()});
+            widened_source = scn::test::widen<wchar_t>(narrow);
         }
     }
 

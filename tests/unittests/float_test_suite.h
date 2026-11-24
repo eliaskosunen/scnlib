@@ -508,7 +508,7 @@ protected:
             return interface.test(source, parsed);
         }
         else {
-            const std::wstring wide_source = widen(source);
+            const std::wstring wide_source = scn::test::widen<wchar_t>(source);
             return interface.test(std::wstring_view(wide_source), parsed);
         }
     }

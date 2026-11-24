@@ -30,6 +30,8 @@
 #include <optional>
 #include <string_view>
 
+using namespace scn::test;
+
 TEST(FloatTest, FloatWithSuffix)
 {
     auto result = scn::scan<double>("scn::scan for string_view: 0.0075ms",
@@ -302,7 +304,7 @@ TEST(FloatTest, ErrorMessagesAreTheSameForEveryBackend)
 {
     const auto check = [](std::string_view input,
                           scn::scan_error::code_t expected_code) {
-        const auto wide_input = std::wstring(input.begin(), input.end());
+        const auto wide_input = widen<wchar_t>(input);
         const auto reference = scn::scan<double>(input, "{}");
         ASSERT_THAT(reference, FailedWith(expected_code)) << input;
         const std::string_view expected_msg = reference.error().msg();

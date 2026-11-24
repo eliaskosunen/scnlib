@@ -344,22 +344,6 @@ TEST(WidthPrecisionTest, StringViewCharacters)
                 FailedWith(scn::scan_error::end_of_input));
 }
 
-TEST(WidthPrecisionTest, WideStringCharacters)
-{
-    auto result = scn::scan<std::wstring>(L"ab cd", L"{:3c}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), L"ab ");
-    EXPECT_STREQ(result->begin(), L"cd");
-
-    auto one = scn::scan<std::wstring>(L"ab", L"{:1c}");
-    ASSERT_THAT(one, Succeeded());
-    EXPECT_EQ(one->value(), L"a");
-
-    auto view = scn::scan<std::wstring_view>(L"ab cd", L"{:.4c}");
-    ASSERT_THAT(view, Succeeded());
-    EXPECT_EQ(view->value(), L"ab c");
-}
-
 // `U` on strings counts code points
 TEST(WidthPrecisionTest, StringUnicode)
 {

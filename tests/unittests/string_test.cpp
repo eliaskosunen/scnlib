@@ -15,94 +15,71 @@
 // This file is a part of scnlib:
 //     https://github.com/eliaskosunen/scnlib
 
+#include "string_test_common.h"
+
 #include <scn/istream.h>
 #include <scn/scan.h>
 #include <scn/xchar.h>
-
-#include "test_common.h"
 
 #include <array>
 #include <iterator>
 #include <sstream>
 
-TEST(StringTest, DefaultNarrowStringFromNarrowSource)
+namespace {
+
+using namespace scn::test;
+
+TYPED_TEST(StringSourceTest, DefaultAndStringPresentation)
 {
-    auto result = scn::scan<std::string>("abc def", "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_STREQ(result->begin(), " def");
-    EXPECT_EQ(result->value(), "abc");
-}
-TEST(StringTest, DefaultWideStringFromWideSource)
-{
-    auto result = scn::scan<std::wstring>(L"abc def", L"{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_STREQ(result->begin(), L" def");
-    EXPECT_EQ(result->value(), L"abc");
+    EXPECT_TRUE(this->check_scan("abc def", "{}", "abc", " def"));
+    EXPECT_TRUE(this->check_scan("abc def", "{:s}", "abc", " def"));
+    EXPECT_TRUE(this->check_scan("hello world", "{:5}", "hello", " world"));
+    EXPECT_TRUE(this->check_scan("   leading", "{}", "leading"));
+    EXPECT_TRUE(this->check_error("", "{}", scn::scan_error::end_of_input));
 }
 
-TEST(StringTest, DefaultNarrowStringFromWideSource)
+TEST(StringTest, CharacterAndUnicodePresentationRequireWidthOrPrecision)
 {
-    auto result = scn::scan<std::string>(L"abc def", L"{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_STREQ(result->begin(), L" def");
-    EXPECT_EQ(result->value(), "abc");
-}
-TEST(StringTest, DefaultWideStringFromNarrowSource)
-{
-    auto result = scn::scan<std::wstring>("abc def", "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_STREQ(result->begin(), " def");
-    EXPECT_EQ(result->value(), L"abc");
+    EXPECT_THAT(scn::scan<std::string>("abc def", scn::runtime_format("{:c}")),
+                FailedWith(scn::scan_error::invalid_format_string));
+    EXPECT_THAT(scn::scan<std::string>("abc def", scn::runtime_format("{:U}")),
+                FailedWith(scn::scan_error::invalid_format_string));
 }
 
-TEST(StringTest, StringPresentationNarrowStringFromNarrowSource)
+// The `c` presentation doesn't transcode, so it is accepted only when the
+// string has the same character type as the source.
+TYPED_TEST(StringSourceTest, CharacterPresentation)
 {
-    auto result = scn::scan<std::string>("abc def", "{:s}");
-    EXPECT_THAT(result, Succeeded());
-    EXPECT_STREQ(result->begin(), " def");
-    EXPECT_EQ(result->value(), "abc");
-}
-TEST(StringTest, StringPresentationWideStringFromWideSource)
-{
-    auto result = scn::scan<std::wstring>(L"abc def", L"{:s}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_STREQ(result->begin(), L" def");
-    EXPECT_EQ(result->value(), L"abc");
-}
-
-TEST(StringTest, StringPresentationNarrowStringFromWideSource)
-{
-    auto result = scn::scan<std::string>(L"abc def", L"{:s}");
-    EXPECT_THAT(result, Succeeded());
-    EXPECT_STREQ(result->begin(), L" def");
-    EXPECT_EQ(result->value(), "abc");
-}
-TEST(StringTest, StringPresentationWideStringFromNarrowSource)
-{
-    auto result = scn::scan<std::wstring>("abc def", "{:s}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_STREQ(result->begin(), " def");
-    EXPECT_EQ(result->value(), L"abc");
+    if constexpr (TestFixture::same_char) {
+        EXPECT_TRUE(this->check_scan("abc def", "{:.4c}", "abc ", "def"));
+        EXPECT_TRUE(this->check_scan("abc def", "{:5c}", "abc d", "ef"));
+        EXPECT_TRUE(this->check_scan("abc def", "{:2.5c}", "abc d", "ef"));
+    }
+    else {
+        for (const char* fmt : {"{:1c}", "{:.4c}"}) {
+            EXPECT_TRUE(this->check_error(
+                "abc def", fmt, scn::scan_error::invalid_format_string));
+            EXPECT_TRUE(this->check_error(
+                "", fmt, scn::scan_error::invalid_format_string));
+        }
+    }
 }
 
-TEST(StringTest, CharacterPresentationRequiresWidthOrPrecision)
+TYPED_TEST(StringSourceTest, UnicodePresentation)
 {
-    auto result =
-        scn::scan<std::string>("abc def", scn::runtime_format("{:c}"));
-    ASSERT_THAT(result, FailedWith(scn::scan_error::invalid_format_string));
+    EXPECT_TRUE(this->check_scan("abc def", "{:.4U}", "abc ", "def"));
+    EXPECT_TRUE(this->check_scan("abc def", "{:5U}", "abc d", "ef"));
+    EXPECT_TRUE(this->check_scan("abc def", "{:2.5U}", "abc d", "ef"));
+    EXPECT_TRUE(this->check_scan(" a b", "{:3U}", " a ", "b"));
 }
 
-TEST(StringTest, CharacterPresentationWithWidth)
+// Unlike `c`, the `U` presentation transcodes between the character types of
+// the source and the string.
+TYPED_TEST(StringSourceTest, UnicodePresentationTranscodes)
 {
-    auto result = scn::scan<std::string>("abc def", "{:5c}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_STREQ(result->begin(), "ef");
-    EXPECT_EQ(result->value(), "abc d");
-
-    auto with_precision = scn::scan<std::string>("abc def", "{:2.5c}");
-    ASSERT_THAT(with_precision, Succeeded());
-    EXPECT_STREQ(with_precision->begin(), "ef");
-    EXPECT_EQ(with_precision->value(), "abc d");
+    EXPECT_TRUE(this->check_scan(
+        text{"a\xc3\xa4\xe4\xb8\x96x", L"a\u00e4\u4e16x"}, "{:3U}",
+        text{"a\xc3\xa4\xe4\xb8\x96", L"a\u00e4\u4e16"}, "x"));
 }
 
 // U+00E4 is two bytes, and `c` counts them separately
@@ -145,65 +122,6 @@ TEST(StringTest, CharacterPresentationWithWidthFromIstream)
 }
 #endif
 
-TEST(StringTest, CharacterPresentationNarrowStringFromNarrowSource)
-{
-    auto result = scn::scan<std::string>("abc def", "{:.4c}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_STREQ(result->begin(), "def");
-    EXPECT_EQ(result->value(), "abc ");
-}
-TEST(StringTest, CharacterPresentationWideStringFromWideSource)
-{
-    auto result = scn::scan<std::wstring>(L"abc def", L"{:.4c}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_STREQ(result->begin(), L"def");
-    EXPECT_EQ(result->value(), L"abc ");
-}
-
-// `c` doesn't transcode
-TEST(StringTest, CharacterPresentationNarrowStringFromWideSource)
-{
-    for (auto fmt : {L"{:1c}", L"{:.4c}"}) {
-        EXPECT_THAT(
-            scn::scan<std::string>(L"abc def", scn::runtime_format(fmt)),
-            FailedWith(scn::scan_error::invalid_format_string));
-        EXPECT_THAT(scn::scan<std::string>(L"", scn::runtime_format(fmt)),
-                    FailedWith(scn::scan_error::invalid_format_string));
-    }
-}
-TEST(StringTest, CharacterPresentationWideStringFromNarrowSource)
-{
-    for (auto fmt : {"{:1c}", "{:.4c}"}) {
-        EXPECT_THAT(
-            scn::scan<std::wstring>("abc def", scn::runtime_format(fmt)),
-            FailedWith(scn::scan_error::invalid_format_string));
-        EXPECT_THAT(scn::scan<std::wstring>("", scn::runtime_format(fmt)),
-                    FailedWith(scn::scan_error::invalid_format_string));
-    }
-}
-
-TEST(StringTest, UnicodePresentationRequiresWidthOrPrecision)
-{
-    EXPECT_THAT(scn::scan<std::string>("abc def", scn::runtime_format("{:U}")),
-                FailedWith(scn::scan_error::invalid_format_string));
-    EXPECT_THAT(
-        scn::scan<std::wstring>(L"abc def", scn::runtime_format(L"{:U}")),
-        FailedWith(scn::scan_error::invalid_format_string));
-}
-
-TEST(StringTest, UnicodePresentationWithWidth)
-{
-    auto result = scn::scan<std::string>("abc def", "{:5U}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_STREQ(result->begin(), "ef");
-    EXPECT_EQ(result->value(), "abc d");
-
-    auto with_precision = scn::scan<std::string>("abc def", "{:2.5U}");
-    ASSERT_THAT(with_precision, Succeeded());
-    EXPECT_STREQ(with_precision->begin(), "ef");
-    EXPECT_EQ(with_precision->value(), "abc d");
-}
-
 // U+00E4 is two bytes, and `U` counts it as one
 TEST(StringTest, UnicodePresentationWithWidthFromNonContiguousSource)
 {
@@ -243,47 +161,6 @@ TEST(StringTest, UnicodePresentationWithWidthFromIstream)
                 FailedWith(scn::scan_error::length_too_short));
 }
 #endif
-
-TEST(StringTest, UnicodePresentationDoesNotSkipLeadingWhitespace)
-{
-    auto result = scn::scan<std::string>(" a b", "{:3U}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), " a ");
-}
-
-TEST(StringTest, UnicodePresentationNarrowStringFromNarrowSource)
-{
-    auto result = scn::scan<std::string>("abc def", "{:.4U}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_STREQ(result->begin(), "def");
-    EXPECT_EQ(result->value(), "abc ");
-}
-TEST(StringTest, UnicodePresentationWideStringFromWideSource)
-{
-    auto result = scn::scan<std::wstring>(L"abc def", L"{:.4U}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_STREQ(result->begin(), L"def");
-    EXPECT_EQ(result->value(), L"abc ");
-}
-
-// Unlike `c`, `U` transcodes
-TEST(StringTest, UnicodePresentationNarrowStringFromWideSource)
-{
-    auto result = scn::scan<std::string>(L"a\u00e4\u4e16x", L"{:3U}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), "a\xc3\xa4\xe4\xb8\x96");
-    EXPECT_STREQ(result->begin(), L"x");
-}
-TEST(StringTest, UnicodePresentationWideStringFromNarrowSource)
-{
-    auto result = scn::scan<std::wstring>(
-        "a\xc3\xa4\xe4\xb8\x96"
-        "x",
-        "{:3U}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), L"a\u00e4\u4e16");
-    EXPECT_STREQ(result->begin(), "x");
-}
 
 // Behaves like a character set of every valid code point
 TEST(StringTest, UnicodePresentationStopsAtInvalidCodePoint)
@@ -441,30 +318,10 @@ TEST(StringTest, WonkyInput3)
     ASSERT_THAT(result, FailedWith(scn::scan_error::invalid_scanned_value));
 }
 
-TEST(StringTest, EmptyString)
-{
-    auto result = scn::scan<std::string>("", "{}");
-    ASSERT_THAT(result, FailedWith(scn::scan_error::end_of_input));
-}
-
-TEST(StringTest, StringWithWidth)
-{
-    auto result = scn::scan<std::string>("hello world", "{:5}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), "hello");
-    EXPECT_STREQ(result->begin(), " world");
-}
-
-TEST(StringTest, StringWithWhitespace)
-{
-    auto result = scn::scan<std::string>("   leading", "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), "leading");
-}
-
 TEST(StringTest, UnicodeString)
 {
     auto result = scn::scan<std::string>("你好世界 next", "{}");
     ASSERT_THAT(result, Succeeded());
     EXPECT_EQ(result->value(), "你好世界");
 }
+}  // namespace
