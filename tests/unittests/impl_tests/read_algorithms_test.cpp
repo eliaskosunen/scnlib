@@ -23,8 +23,6 @@
 
 using namespace std::string_view_literals;
 
-// read_all
-
 static auto make_non_contiguous_buffer_range(std::string_view in)
 {
     static std::deque<char> mem;
@@ -42,88 +40,85 @@ static auto make_non_contiguous_buffer_range(std::string_view in)
         scn::ranges::default_sentinel};
 }
 
-TEST(ReadAllTest, Contiguous)
+// Every algorithm is run on a contiguous and a non-contiguous source
+struct contiguous {
+    static constexpr const char* name = "Contiguous";
+
+    static std::string_view make(std::string_view in)
+    {
+        return in;
+    }
+};
+
+struct non_contiguous {
+    static constexpr const char* name = "NonContiguous";
+
+    static auto make(std::string_view in)
+    {
+        return make_non_contiguous_buffer_range(in);
+    }
+};
+
+struct source_kind_name {
+    template <typename Source>
+    static std::string GetName(int)
+    {
+        return Source::name;
+    }
+};
+
+using SourceKindTypes = ::testing::Types<contiguous, non_contiguous>;
+
+// Test names start with the name of the algorithm, without `read_`
+template <typename Source>
+class ReadAlgorithmsTest : public ::testing::Test {};
+
+TYPED_TEST_SUITE(ReadAlgorithmsTest, SourceKindTypes, source_kind_name);
+
+// read_all
+
+TYPED_TEST(ReadAlgorithmsTest, All)
 {
-    auto src = "foo"sv;
-    auto it = scn::impl::read_all(src);
-    EXPECT_EQ(it, src.end());
-}
-TEST(ReadAllTest, NonContiguous)
-{
-    auto src = make_non_contiguous_buffer_range("foo");
+    auto src = TypeParam::make("foo");
     auto it = scn::impl::read_all(src);
     EXPECT_EQ(it, src.end());
 }
 
 // read_exactly_n_code_units
 
-TEST(ReadExactlyNCodeUnitsTest, ReadAllContiguous)
+TYPED_TEST(ReadAlgorithmsTest, ExactlyNCodeUnitsReadAll)
 {
-    auto src = "foo"sv;
+    auto src = TypeParam::make("foo");
     auto it = scn::impl::read_exactly_n_code_units(src, 3);
     ASSERT_THAT(it, Succeeded());
     EXPECT_EQ(*it, src.end());
 }
-TEST(ReadExactlyNCodeUnitsTest, ReadAllNonContiguous)
+TYPED_TEST(ReadAlgorithmsTest, ExactlyNCodeUnitsReadLess)
 {
-    auto src = make_non_contiguous_buffer_range("foo");
-    auto it = scn::impl::read_exactly_n_code_units(src, 3);
-    ASSERT_THAT(it, Succeeded());
-    EXPECT_EQ(*it, src.end());
-}
-TEST(ReadExactlyNCodeUnitsTest, ReadLessContiguous)
-{
-    auto src = "foo"sv;
-    auto it = scn::impl::read_exactly_n_code_units(src, 2);
-    ASSERT_THAT(it, Succeeded());
-    EXPECT_EQ(*it, src.begin() + 2);
-}
-TEST(ReadExactlyNCodeUnitsTest, ReadLessNonContiguous)
-{
-    auto src = make_non_contiguous_buffer_range("foo");
+    auto src = TypeParam::make("foo");
     auto it = scn::impl::read_exactly_n_code_units(src, 2);
     ASSERT_THAT(it, Succeeded());
     EXPECT_EQ(*it, scn::ranges::next(src.begin(), 2));
 }
-TEST(ReadExactlyNCodeUnitsTest, ReadMoreContiguous)
+TYPED_TEST(ReadAlgorithmsTest, ExactlyNCodeUnitsReadMore)
 {
-    auto src = "foo"sv;
-    auto it = scn::impl::read_exactly_n_code_units(src, 4);
-    ASSERT_THAT(it, Failed());
-}
-TEST(ReadExactlyNCodeUnitsTest, ReadMoreNonContiguous)
-{
-    auto src = make_non_contiguous_buffer_range("foo");
+    auto src = TypeParam::make("foo");
     auto it = scn::impl::read_exactly_n_code_units(src, 4);
     ASSERT_THAT(it, Failed());
 }
 
 // read_code_point(_into)
 
-TEST(ReadCodePointIntoTest, SingleCodeUnitCodePointFromContiguous)
+TYPED_TEST(ReadAlgorithmsTest, CodePointIntoSingleCodeUnitCodePoint)
 {
-    auto src = "ab"sv;
-    auto [it, cp] = scn::impl::read_code_point_into(src);
-    EXPECT_EQ(it, src.begin() + 1);
-    EXPECT_EQ(cp, "a"sv);
-}
-TEST(ReadCodePointIntoTest, SingleCodeUnitCodePointFromNonContiguous)
-{
-    auto src = make_non_contiguous_buffer_range("ab");
+    auto src = TypeParam::make("ab");
     auto [it, cp] = scn::impl::read_code_point_into(src);
     EXPECT_EQ(it, scn::ranges::next(src.begin()));
     EXPECT_EQ(cp, "a"sv);
 }
-TEST(ReadCodePointIntoTest, MultipleCodeUnitCodePointFromContiguous)
+TYPED_TEST(ReadAlgorithmsTest, CodePointIntoMultipleCodeUnitCodePoint)
 {
-    auto src = "äö"sv;
-    auto [it, cp] = scn::impl::read_code_point_into(src);
-    EXPECT_EQ(it, src.begin() + 2);
-    EXPECT_EQ(cp, "ä"sv);
-}
-TEST(ReadCodePointIntoTest, MultipleCodeUnitCodePointFromNonContiguous)
-{
-    auto src = make_non_contiguous_buffer_range("äö");
+    auto src = TypeParam::make("äö");
     auto [it, cp] = scn::impl::read_code_point_into(src);
     EXPECT_EQ(it, scn::ranges::next(src.begin(), 2));
     EXPECT_EQ(cp, "ä"sv);
@@ -131,43 +126,23 @@ TEST(ReadCodePointIntoTest, MultipleCodeUnitCodePointFromNonContiguous)
 
 // read_exactly_n_code_points
 
-TEST(ReadExactlyNCodePointsTest, ReadAllContiguous)
+TYPED_TEST(ReadAlgorithmsTest, ExactlyNCodePointsReadAll)
 {
-    auto src = "aäö"sv;
+    auto src = TypeParam::make("aäö");
     auto it = scn::impl::read_exactly_n_code_points(src, 3);
     ASSERT_THAT(it, Succeeded());
     EXPECT_EQ(*it, src.end());
 }
-TEST(ReadExactlyNCodePointsTest, ReadAllNonContiguous)
+TYPED_TEST(ReadAlgorithmsTest, ExactlyNCodePointsReadLess)
 {
-    auto src = make_non_contiguous_buffer_range("aäö");
-    auto it = scn::impl::read_exactly_n_code_points(src, 3);
-    ASSERT_THAT(it, Succeeded());
-    EXPECT_EQ(*it, src.end());
-}
-TEST(ReadExactlyNCodePointsTest, ReadLessContiguous)
-{
-    auto src = "aäö"sv;
-    auto it = scn::impl::read_exactly_n_code_points(src, 2);
-    ASSERT_THAT(it, Succeeded());
-    EXPECT_EQ(*it, src.begin() + 3);
-}
-TEST(ReadExactlyNCodePointsTest, ReadLessNonContiguous)
-{
-    auto src = make_non_contiguous_buffer_range("aäö");
+    auto src = TypeParam::make("aäö");
     auto it = scn::impl::read_exactly_n_code_points(src, 2);
     ASSERT_THAT(it, Succeeded());
     EXPECT_EQ(*it, scn::ranges::next(src.begin(), 3));
 }
-TEST(ReadExactlyNCodePointsTest, ReadMoreContiguous)
+TYPED_TEST(ReadAlgorithmsTest, ExactlyNCodePointsReadMore)
 {
-    auto src = "aäö"sv;
-    auto it = scn::impl::read_exactly_n_code_points(src, 4);
-    ASSERT_THAT(it, Failed());
-}
-TEST(ReadExactlyNCodePointsTest, ReadMoreNonContiguous)
-{
-    auto src = make_non_contiguous_buffer_range("aäö");
+    auto src = TypeParam::make("aäö");
     auto it = scn::impl::read_exactly_n_code_points(src, 4);
     ASSERT_THAT(it, Failed());
 }
@@ -179,41 +154,22 @@ constexpr bool is_literal_space(char ch)
     return ch == ' ';
 }
 
-TEST(ReadUntilCodeUnit, ReadSomeContiguous)
+TYPED_TEST(ReadAlgorithmsTest, UntilCodeUnitReadSome)
 {
-    auto src = "a b"sv;
+    auto src = TypeParam::make("a b");
     auto it = scn::impl::read_until_code_unit(src, is_literal_space);
     EXPECT_EQ(*it, ' ');
 }
-TEST(ReadUntilCodeUnit, ReadSomeNonContiguous)
+TYPED_TEST(ReadAlgorithmsTest, UntilCodeUnitReadNone)
 {
-    auto src = make_non_contiguous_buffer_range("a b");
-    auto it = scn::impl::read_until_code_unit(src, is_literal_space);
-    EXPECT_EQ(*it, ' ');
-}
-TEST(ReadUntilCodeUnit, ReadNoneContiguous)
-{
-    auto src = " ab"sv;
+    auto src = TypeParam::make(" ab");
     auto it = scn::impl::read_until_code_unit(src, is_literal_space);
     EXPECT_EQ(it, src.begin());
     EXPECT_EQ(*it, ' ');
 }
-TEST(ReadUntilCodeUnit, ReadNoneNonContiguous)
+TYPED_TEST(ReadAlgorithmsTest, UntilCodeUnitReadAll)
 {
-    auto src = make_non_contiguous_buffer_range(" ab");
-    auto it = scn::impl::read_until_code_unit(src, is_literal_space);
-    EXPECT_EQ(it, src.begin());
-    EXPECT_EQ(*it, ' ');
-}
-TEST(ReadUntilCodeUnit, ReadAllContiguous)
-{
-    auto src = "abc"sv;
-    auto it = scn::impl::read_until_code_unit(src, is_literal_space);
-    EXPECT_EQ(it, src.end());
-}
-TEST(ReadUntilCodeUnit, ReadAllNonContiguous)
-{
-    auto src = make_non_contiguous_buffer_range("abc");
+    auto src = TypeParam::make("abc");
     auto it = scn::impl::read_until_code_unit(src, is_literal_space);
     EXPECT_EQ(it, src.end());
 }
@@ -225,89 +181,70 @@ constexpr bool is_not_literal_space(char ch)
     return ch != ' ';
 }
 
-TEST(ReadWhileCodeUnit, ReadSomeContiguous)
+TYPED_TEST(ReadAlgorithmsTest, WhileCodeUnitReadSome)
 {
-    auto src = "a b"sv;
+    auto src = TypeParam::make("a b");
     auto it = scn::impl::read_while_code_unit(src, is_not_literal_space);
     EXPECT_EQ(*it, ' ');
 }
-TEST(ReadWhileCodeUnit, ReadSomeNonContiguous)
+TYPED_TEST(ReadAlgorithmsTest, WhileCodeUnitReadNone)
 {
-    auto src = make_non_contiguous_buffer_range("a b");
-    auto it = scn::impl::read_while_code_unit(src, is_not_literal_space);
-    EXPECT_EQ(*it, ' ');
-}
-TEST(ReadWhileCodeUnit, ReadNoneContiguous)
-{
-    auto src = " ab"sv;
+    auto src = TypeParam::make(" ab");
     auto it = scn::impl::read_while_code_unit(src, is_not_literal_space);
     EXPECT_EQ(it, src.begin());
     EXPECT_EQ(*it, ' ');
 }
-TEST(ReadWhileCodeUnit, ReadNoneNonContiguous)
+TYPED_TEST(ReadAlgorithmsTest, WhileCodeUnitReadAll)
 {
-    auto src = make_non_contiguous_buffer_range(" ab");
-    auto it = scn::impl::read_while_code_unit(src, is_not_literal_space);
-    EXPECT_EQ(it, src.begin());
-    EXPECT_EQ(*it, ' ');
-}
-TEST(ReadWhileCodeUnit, ReadAllContiguous)
-{
-    auto src = "abc"sv;
-    auto it = scn::impl::read_while_code_unit(src, is_not_literal_space);
-    EXPECT_EQ(it, src.end());
-}
-TEST(ReadWhileCodeUnit, ReadAllNonContiguous)
-{
-    auto src = make_non_contiguous_buffer_range("abc");
+    auto src = TypeParam::make("abc");
     auto it = scn::impl::read_while_code_unit(src, is_not_literal_space);
     EXPECT_EQ(it, src.end());
 }
 
 // read_until1_code_unit
 
-TEST(ReadUntil1CodeUnit, ReadAll)
+TYPED_TEST(ReadAlgorithmsTest, Until1CodeUnitReadAll)
 {
-    auto src = "abc"sv;
+    auto src = TypeParam::make("abc");
     auto it = scn::impl::read_until1_code_unit(src, is_literal_space);
     ASSERT_THAT(it, Succeeded());
     EXPECT_EQ(*it, src.end());
 }
-TEST(ReadUntil1CodeUnit, ReadOne)
+TYPED_TEST(ReadAlgorithmsTest, Until1CodeUnitReadOne)
 {
-    auto src = "a b"sv;
+    auto src = TypeParam::make("a b");
     auto it = scn::impl::read_until1_code_unit(src, is_literal_space);
     ASSERT_THAT(it, Succeeded());
-    EXPECT_EQ(*it, src.begin() + 1);
+    EXPECT_EQ(*it, scn::ranges::next(src.begin()));
     EXPECT_EQ(**it, ' ');
 }
-TEST(ReadUntil1CodeUnit, ReadNone)
+TYPED_TEST(ReadAlgorithmsTest, Until1CodeUnitReadNone)
 {
-    auto src = " ab"sv;
+    auto src = TypeParam::make(" ab");
     auto it = scn::impl::read_until1_code_unit(src, is_literal_space);
     ASSERT_THAT(it, Failed());
 }
 
 // read_while1_code_unit
 
-TEST(ReadWhile1CodeUnit, ReadAll)
+TYPED_TEST(ReadAlgorithmsTest, While1CodeUnitReadAll)
 {
-    auto src = "abc"sv;
+    auto src = TypeParam::make("abc");
     auto it = scn::impl::read_while1_code_unit(src, is_not_literal_space);
     ASSERT_THAT(it, Succeeded());
     EXPECT_EQ(*it, src.end());
 }
-TEST(ReadWhile1CodeUnit, ReadOne)
+TYPED_TEST(ReadAlgorithmsTest, While1CodeUnitReadOne)
 {
-    auto src = "a b"sv;
+    auto src = TypeParam::make("a b");
     auto it = scn::impl::read_while1_code_unit(src, is_not_literal_space);
     ASSERT_THAT(it, Succeeded());
-    EXPECT_EQ(*it, src.begin() + 1);
+    EXPECT_EQ(*it, scn::ranges::next(src.begin()));
     EXPECT_EQ(**it, ' ');
 }
-TEST(ReadWhile1CodeUnit, ReadNone)
+TYPED_TEST(ReadAlgorithmsTest, While1CodeUnitReadNone)
 {
-    auto src = " ab"sv;
+    auto src = TypeParam::make(" ab");
     auto it = scn::impl::read_while1_code_unit(src, is_not_literal_space);
     ASSERT_THAT(it, Failed());
 }
@@ -319,128 +256,72 @@ constexpr bool is_smiling_emoji(char32_t cp)
     return cp == 0x1f60a;  // 😊
 }
 
-TEST(ReadUntilCodePoint, ReadSomeContiguous)
+TYPED_TEST(ReadAlgorithmsTest, UntilCodePointReadSome)
 {
-    auto src = "a😊b"sv;
+    auto src = TypeParam::make("a😊b");
     auto it = scn::impl::read_until_code_point(src, is_smiling_emoji);
-    EXPECT_EQ(it, src.begin() + 1);
+    EXPECT_EQ(it, scn::ranges::next(src.begin()));
 }
-TEST(ReadUntilCodePoint, ReadSomeNonContiguous)
+TYPED_TEST(ReadAlgorithmsTest, UntilCodePointReadNone)
 {
-    auto src = make_non_contiguous_buffer_range("a😊b");
-    auto it = scn::impl::read_until_code_point(src, is_smiling_emoji);
-    EXPECT_EQ(it, scn::ranges::next(src.begin(), 1));
-}
-TEST(ReadUntilCodePoint, ReadNoneContiguous)
-{
-    auto src = "😊ab"sv;
+    auto src = TypeParam::make("😊ab");
     auto it = scn::impl::read_until_code_point(src, is_smiling_emoji);
     EXPECT_EQ(it, src.begin());
 }
-TEST(ReadUntilCodePoint, ReadNoneNonContiguous)
+TYPED_TEST(ReadAlgorithmsTest, UntilCodePointReadAll)
 {
-    auto src = make_non_contiguous_buffer_range("😊ab");
-    auto it = scn::impl::read_until_code_point(src, is_smiling_emoji);
-    EXPECT_EQ(it, src.begin());
-}
-TEST(ReadUntilCodePoint, ReadAllContiguous)
-{
-    auto src = "abc"sv;
-    auto it = scn::impl::read_until_code_point(src, is_smiling_emoji);
-    EXPECT_EQ(it, src.end());
-}
-TEST(ReadUntilCodePoint, ReadAllNonContiguous)
-{
-    auto src = make_non_contiguous_buffer_range("abc");
+    auto src = TypeParam::make("abc");
     auto it = scn::impl::read_until_code_point(src, is_smiling_emoji);
     EXPECT_EQ(it, src.end());
 }
 
 // read_matching_code_unit
 
-TEST(ReadMatchingCodeUnit, MatchContiguous)
+TYPED_TEST(ReadAlgorithmsTest, MatchingCodeUnitMatch)
 {
-    auto src = "abc"sv;
+    auto src = TypeParam::make("abc");
     auto it = scn::impl::read_matching_code_unit(src, 'a');
     ASSERT_THAT(it, Succeeded());
-    EXPECT_EQ(*it, src.begin() + 1);
+    EXPECT_EQ(*it, scn::ranges::next(src.begin()));
     EXPECT_EQ(**it, 'b');
 }
-TEST(ReadMatchingCodeUnit, MatchNonContiguous)
+TYPED_TEST(ReadAlgorithmsTest, MatchingCodeUnitNoMatch)
 {
-    auto src = make_non_contiguous_buffer_range("abc");
-    auto it = scn::impl::read_matching_code_unit(src, 'a');
-    ASSERT_THAT(it, Succeeded());
-    EXPECT_EQ(*it, scn::ranges::next(src.begin(), 1));
-    EXPECT_EQ(**it, 'b');
-}
-TEST(ReadMatchingCodeUnit, NoMatchContiguous)
-{
-    auto src = "abc"sv;
-    auto it = scn::impl::read_matching_code_unit(src, 'b');
-    ASSERT_THAT(it, Failed());
-}
-TEST(ReadMatchingCodeUnit, NoMatchNonContiguous)
-{
-    auto src = make_non_contiguous_buffer_range("abc");
+    auto src = TypeParam::make("abc");
     auto it = scn::impl::read_matching_code_unit(src, 'b');
     ASSERT_THAT(it, Failed());
 }
 
-TEST(ReadWhileClassicSpace, SingleMatchContiguous)
+// read_while_classic_space
+
+TYPED_TEST(ReadAlgorithmsTest, WhileClassicSpaceSingleMatch)
 {
-    auto src = " abc"sv;
+    auto src = TypeParam::make(" abc");
     auto it = scn::impl::read_while_classic_space(src);
-    EXPECT_EQ(it, src.begin() + 1);
+    EXPECT_EQ(it, scn::ranges::next(src.begin()));
     EXPECT_EQ(*it, 'a');
 }
-TEST(ReadWhileClassicSpace, SingleMatchNonContiguous)
+TYPED_TEST(ReadAlgorithmsTest, WhileClassicSpaceNoMatch)
 {
-    auto src = make_non_contiguous_buffer_range(" abc");
-    auto it = scn::impl::read_while_classic_space(src);
-    EXPECT_EQ(it, scn::ranges::next(src.begin(), 1));
-    EXPECT_EQ(*it, 'a');
-}
-TEST(ReadWhileClassicSpace, NoMatchContiguous)
-{
-    auto src = "abc"sv;
+    auto src = TypeParam::make("abc");
     auto it = scn::impl::read_while_classic_space(src);
     EXPECT_EQ(it, src.begin());
     EXPECT_EQ(*it, 'a');
 }
-TEST(ReadWhileClassicSpace, NoMatchNonContiguous)
+TYPED_TEST(ReadAlgorithmsTest, WhileClassicSpaceMatchAll)
 {
-    auto src = make_non_contiguous_buffer_range("abc");
-    auto it = scn::impl::read_while_classic_space(src);
-    EXPECT_EQ(it, src.begin());
-    EXPECT_EQ(*it, 'a');
-}
-TEST(ReadWhileClassicSpace, MatchAllContiguous)
-{
-    auto src = "   "sv;
+    auto src = TypeParam::make("   ");
     auto it = scn::impl::read_while_classic_space(src);
     EXPECT_EQ(it, src.end());
 }
-TEST(ReadWhileClassicSpace, MatchAllNonContiguous)
+TYPED_TEST(ReadAlgorithmsTest, WhileClassicSpaceEmpty)
 {
-    auto src = make_non_contiguous_buffer_range("   ");
-    auto it = scn::impl::read_while_classic_space(src);
-    EXPECT_EQ(it, src.end());
-}
-TEST(ReadWhileClassicSpace, EmptyContiguous)
-{
-    auto src = ""sv;
+    auto src = TypeParam::make("");
     auto it = scn::impl::read_while_classic_space(src);
     EXPECT_EQ(it, src.begin());
     EXPECT_EQ(it, src.end());
 }
-TEST(ReadWhileClassicSpace, EmptyNonContiguous)
-{
-    auto src = make_non_contiguous_buffer_range("");
-    auto it = scn::impl::read_while_classic_space(src);
-    EXPECT_EQ(it, src.begin());
-    EXPECT_EQ(it, src.end());
-}
+
 TEST(ReadWhileClassicSpace, RepeatedNonContiguous)
 {
     auto src = make_non_contiguous_buffer_range("0\n0");
