@@ -56,6 +56,9 @@ make_scn_test(
     result_test.cpp
     scan_int_test.cpp
     scan_test.cpp
+    sources/interactive_pipe_test.cpp
+    sources/interactive_source_suite.h
+    sources/interactive_source_test.cpp
     sources/istream_source_test.cpp
     sources/source_test.cpp
     sources/streambuf_test.cpp

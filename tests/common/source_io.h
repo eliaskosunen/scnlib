@@ -201,11 +201,18 @@ private:
 };
 
 #if SCN_POSIX || SCN_WINDOWS
+enum class pipe_write_end { close, keep_open };
+
 // A pipe with the contents already written and the write end closed.
 // The read end can be opened with `path()`, or taken with `release_read_fd()`.
+// With `pipe_write_end::keep_open`, the write end stays open until the
+// destructor, so that a read past the contents blocks, or fails with `EAGAIN`
+// if the read end is non-blocking.
 class pipe_with_contents {
 public:
-    explicit pipe_with_contents(std::string_view contents)
+    explicit pipe_with_contents(
+        std::string_view contents,
+        pipe_write_end write_end = pipe_write_end::close)
     {
         int pipe_fds[2];
 #if SCN_WINDOWS
@@ -220,18 +227,24 @@ public:
         }
 #endif  // SCN_WINDOWS
         m_read_fd = pipe_fds[0];
+        m_write_fd = pipe_fds[1];
         // Nothing reads from the pipe yet, so the write would block if the
         // contents didn't fit in the pipe's buffer (16 KiB on macOS).
-        if (write_fd(pipe_fds[1], contents) !=
+        if (write_fd(m_write_fd, contents) !=
             static_cast<std::ptrdiff_t>(contents.size())) {
             close_fd(m_read_fd);
+            close_fd(m_write_fd);
+            return;
         }
-        close_fd(pipe_fds[1]);
+        if (write_end == pipe_write_end::close) {
+            close_fd(m_write_fd);
+        }
     }
 
     ~pipe_with_contents()
     {
         close_fd(m_read_fd);
+        close_fd(m_write_fd);
     }
 
     pipe_with_contents(const pipe_with_contents&) = delete;
@@ -251,6 +264,11 @@ public:
     bool valid() const
     {
         return m_read_fd != -1;
+    }
+
+    int read_fd() const
+    {
+        return m_read_fd;
     }
 
     // The caller closes the descriptor
@@ -283,6 +301,7 @@ private:
     }
 
     int m_read_fd{-1};
+    int m_write_fd{-1};
 };
 
 // Takes ownership of `fd`.
