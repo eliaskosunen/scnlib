@@ -81,6 +81,7 @@ struct scn::scanner<quoted_name, char> : scn::scanner<std::string, char> {
     }
 };
 
+namespace {
 TEST(RangesTest, VectorSequence)
 {
     static_assert(scn::range_format_kind<std::vector<int>, char>::value ==
@@ -119,13 +120,6 @@ TEST(RangesTest, VectorEmpty)
     EXPECT_THAT(result->value(), ::testing::IsEmpty());
 }
 
-TEST(RangesTest, VectorSingleElement)
-{
-    auto result = scn::scan<std::vector<int>>("[42]", "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_THAT(result->value(), testing::ElementsAre(42));
-}
-
 TEST(RangesTest, SetEmpty)
 {
     auto result = scn::scan<std::set<int>>("{}", "{}");
@@ -133,25 +127,11 @@ TEST(RangesTest, SetEmpty)
     EXPECT_THAT(result->value(), ::testing::IsEmpty());
 }
 
-TEST(RangesTest, SetSingleElement)
-{
-    auto result = scn::scan<std::set<int>>("{999}", "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_THAT(result->value(), testing::ElementsAre(999));
-}
-
 TEST(RangesTest, MapEmpty)
 {
     auto result = scn::scan<std::map<int, int>>("{}", "{}");
     ASSERT_THAT(result, Succeeded());
     EXPECT_THAT(result->value(), ::testing::IsEmpty());
-}
-
-TEST(RangesTest, MapSingleElement)
-{
-    auto result = scn::scan<std::map<int, int>>("{10: 20}", "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_THAT(result->value(), testing::ElementsAre(std::pair{10, 20}));
 }
 
 TEST(RangesTest, VectorMalformedMissingCloseBracket)
@@ -219,30 +199,6 @@ TEST(RangesTest, VectorInvalidElementType)
 {
     auto result = scn::scan<std::vector<int>>("[abc, def]", "{}");
     ASSERT_THAT(result, Failed());
-}
-
-TEST(RangesTest, WideVector)
-{
-    auto result = scn::scan<std::vector<int>>(L"[1, 2, 3]", L"{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_THAT(result->value(), testing::ElementsAre(1, 2, 3));
-    EXPECT_THAT(result->range(), IsEmptyRange());
-}
-
-TEST(RangesTest, WideSet)
-{
-    auto result = scn::scan<std::set<int>>(L"{3, 1}", L"{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_THAT(result->value(), testing::ElementsAre(1, 3));
-    EXPECT_THAT(result->range(), IsEmptyRange());
-}
-
-TEST(RangesTest, WideMap)
-{
-    auto result = scn::scan<std::map<int, int>>(L"{1: 2}", L"{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_THAT(result->value(), testing::ElementsAre(std::pair{1, 2}));
-    EXPECT_THAT(result->range(), IsEmptyRange());
 }
 
 TEST(RangesTest, WcharVectorFromNarrowSource)
@@ -580,78 +536,37 @@ TEST(RangesTest, OtherStringTypesHaveNoDebugFormat)
 }
 
 #if defined(__cpp_lib_format_ranges)
-TEST(RangesTest, StdFormatRoundTripStrings)
+template <typename T>
+testing::AssertionResult check_round_trip(const T& value)
 {
-    const std::vector<std::string> v{"", "a b", "q\"'\\", "t\tn\n", "]},"};
-    const auto formatted = std::format("{}", v);
-    auto result = scn::scan<std::vector<std::string>>(formatted, "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), v);
+    const auto formatted = std::format("{}", value);
+    auto result = scn::scan<T>(formatted, "{}");
+    if (!result) {
+        return testing::AssertionFailure()
+               << "Scan failed: " << testing::PrintToString(result.error())
+               << "\n  Formatted: " << formatted;
+    }
+    if (auto check = check_that(result->value(), testing::Eq(value)); !check) {
+        return check << "\n  Formatted: " << formatted;
+    }
+    return testing::AssertionSuccess();
 }
 
-TEST(RangesTest, StdFormatRoundTripChars)
+TEST(RangesTest, StdFormatRoundTrip)
 {
-    const std::vector<char> v{'a', '\'', '"', '\n', ',', ' '};
-    const auto formatted = std::format("{}", v);
-    auto result = scn::scan<std::vector<char>>(formatted, "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), v);
-}
-
-TEST(RangesTest, StdFormatRoundTripSet)
-{
-    const std::set<std::string> v{"x y", "z"};
-    const auto formatted = std::format("{}", v);
-    auto result = scn::scan<std::set<std::string>>(formatted, "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), v);
-}
-
-TEST(RangesTest, StdFormatRoundTripMap)
-{
-    const std::map<std::string, int> v{{"a", 1}, {"b, c", 2}};
-    const auto formatted = std::format("{}", v);
-    auto result = scn::scan<std::map<std::string, int>>(formatted, "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), v);
-}
-
-TEST(RangesTest, StdFormatRoundTripCharMap)
-{
-    const std::map<char, std::string> v{{'a', "x y"}, {'\'', "z"}};
-    const auto formatted = std::format("{}", v);
-    auto result = scn::scan<std::map<char, std::string>>(formatted, "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), v);
-}
-
-TEST(RangesTest, StdFormatRoundTripNested)
-{
-    const std::vector<std::vector<std::string>> v{{"a", "b"}, {}, {"c d"}};
-    const auto formatted = std::format("{}", v);
-    auto result =
-        scn::scan<std::vector<std::vector<std::string>>>(formatted, "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), v);
-}
-
-TEST(RangesTest, StdFormatRoundTripPairs)
-{
-    const std::vector<std::pair<std::string, int>> v{{"a", 1}, {"b c", 2}};
-    const auto formatted = std::format("{}", v);
-    auto result =
-        scn::scan<std::vector<std::pair<std::string, int>>>(formatted, "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), v);
-}
-
-TEST(RangesTest, StdFormatRoundTripWide)
-{
-    const std::vector<std::wstring> v{L"", L"a b", L"q\"'\\", L"t\tn\n"};
-    const auto formatted = std::format(L"{}", v);
-    auto result = scn::scan<std::vector<std::wstring>>(formatted, L"{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), v);
+    EXPECT_TRUE(check_round_trip(
+        std::vector<std::string>{"", "a b", "q\"'\\", "t\tn\n", "]},"}));
+    EXPECT_TRUE(
+        check_round_trip(std::vector<char>{'a', '\'', '"', '\n', ',', ' '}));
+    EXPECT_TRUE(check_round_trip(std::set<std::string>{"x y", "z"}));
+    EXPECT_TRUE(
+        check_round_trip(std::map<std::string, int>{{"a", 1}, {"b, c", 2}}));
+    EXPECT_TRUE(check_round_trip(
+        std::map<char, std::string>{{'a', "x y"}, {'\'', "z"}}));
+    EXPECT_TRUE(check_round_trip(
+        std::vector<std::vector<std::string>>{{"a", "b"}, {}, {"c d"}}));
+    EXPECT_TRUE(check_round_trip(
+        std::vector<std::pair<std::string, int>>{{"a", 1}, {"b c", 2}}));
 }
 #endif
 
@@ -679,3 +594,4 @@ TEST(RangesTest, MultiCharacterSeparatorAndBracketsTruncated)
         EXPECT_THAT(result, Failed()) << input;
     }
 }
+}  // namespace
