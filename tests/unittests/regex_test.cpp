@@ -22,26 +22,14 @@
 #include <scn/xchar.h>
 
 #include <array>
-#include <deque>
+
+namespace {
+
+using namespace scn::test;
 
 using namespace std::string_view_literals;
 
 #if !SCN_DISABLE_REGEX
-
-template <typename CharT>
-auto regex_matches_are(
-    std::initializer_list<std::basic_string_view<CharT>> elems)
-{
-    using matcher_t = decltype(testing::Optional(testing::Property(
-        &scn::basic_regex_match<CharT>::get, std::basic_string_view<CharT>{})));
-    std::vector<matcher_t> matchers;
-    matchers.reserve(elems.size());
-    for (const auto& elem : elems) {
-        matchers.emplace_back(testing::Optional(
-            testing::Property(&scn::basic_regex_match<CharT>::get, elem)));
-    }
-    return testing::ElementsAreArray(matchers.begin(), matchers.end());
-}
 
 static_assert(
     std::is_same_v<
@@ -64,48 +52,145 @@ static_assert(
 static_assert(scn::ranges::random_access_range<scn::regex_matches>);
 #endif
 
-TEST(RegexTest, InvalidRegexString)
+template <typename Result, typename SourceChar>
+struct result_and_source {
+    using result_type = Result;
+    using source_char = SourceChar;
+};
+
+template <typename T>
+inline constexpr bool is_regex_matches = false;
+template <typename CharT>
+inline constexpr bool is_regex_matches<scn::basic_regex_matches<CharT>> = true;
+
+// Runs each test for scanning into a string, a string view, or regex matches,
+// from a narrow or wide source. Formats, inputs and expectations are written as
+// ASCII strings, and widened to the character type under test.
+template <typename Types>
+class RegexTypedTest : public ::testing::Test {
+public:
+    using result_type = typename Types::result_type;
+    using source_char = typename Types::source_char;
+    using result_char_type =
+        std::conditional_t<is_regex_matches<result_type>,
+                           source_char,
+                           typename result_type::value_type>;
+
+    // `groups[0]` is the whole match. A string or string view result holds only
+    // the whole match, so only `groups[0]` is compared with it.
+    // Regex matches are compared with all of `groups`.
+    static testing::AssertionResult check_scan(
+        std::string_view input,
+        std::string_view format,
+        const std::vector<std::string_view>& groups,
+        std::string_view rest = "")
+    {
+        const auto source = widen<source_char>(input);
+        auto r = scn::scan<result_type>(
+            source, scn::runtime_format(widen<source_char>(format)));
+        if (!r) {
+            return testing::AssertionFailure()
+                   << "Scan failed: " << testing::PrintToString(r.error())
+                   << "\n  Format: " << format;
+        }
+        if (auto result = check_that(collect(r->range()),
+                                     testing::Eq(widen<source_char>(rest)));
+            !result) {
+            return result << "\n  Format: " << format;
+        }
+        if constexpr (is_regex_matches<result_type>) {
+            const auto& matches = r->value();
+            if (auto result =
+                    check_that(matches.size(), testing::Eq(groups.size()));
+                !result) {
+                return result << "\n  Format: " << format;
+            }
+            for (std::size_t i = 0; i < groups.size(); ++i) {
+                if (!matches[i]) {
+                    return testing::AssertionFailure()
+                           << "Group " << i
+                           << " didn't match\n  Format: " << format;
+                }
+                if (auto result = check_that(
+                        matches[i]->get(),
+                        testing::Eq(widen<result_char_type>(groups[i])));
+                    !result) {
+                    return result << "\n  Group: " << i
+                                  << ", format: " << format;
+                }
+            }
+        }
+        else {
+            if (auto result =
+                    check_that(r->value(),
+                               testing::Eq(widen<result_char_type>(groups[0])));
+                !result) {
+                return result << "\n  Format: " << format;
+            }
+        }
+        return testing::AssertionSuccess();
+    }
+};
+
+#if SCN_REGEX_SUPPORTS_WIDE_STRINGS
+using RegexTypes =
+    ::testing::Types<result_and_source<std::string, char>,
+                     result_and_source<std::string_view, char>,
+                     result_and_source<scn::regex_matches, char>,
+                     result_and_source<std::wstring, char>,
+                     result_and_source<std::wstring, wchar_t>,
+                     result_and_source<std::wstring_view, wchar_t>,
+                     result_and_source<scn::wregex_matches, wchar_t>,
+                     result_and_source<std::string, wchar_t>>;
+#else   // SCN_REGEX_SUPPORTS_WIDE_STRINGS
+using RegexTypes = ::testing::Types<result_and_source<std::string, char>,
+                                    result_and_source<std::string_view, char>,
+                                    result_and_source<scn::regex_matches, char>,
+                                    result_and_source<std::wstring, char>>;
+#endif  // SCN_REGEX_SUPPORTS_WIDE_STRINGS
+
+TYPED_TEST_SUITE(RegexTypedTest, RegexTypes);
+
+TEST(RegexTest, InvalidRegex)
 {
-    auto r = scn::scan<std::string>("foobar123", "{:/[a/}");
-    ASSERT_THAT(r, FailedWith(scn::scan_error::invalid_format_string));
+    EXPECT_THAT(
+        scn::scan<std::string>("foobar123", scn::runtime_format("{:/[a/}")),
+        FailedWith(scn::scan_error::invalid_format_string));
+    EXPECT_THAT(scn::scan<scn::regex_matches>("foobar123",
+                                              scn::runtime_format("{:/[a/}")),
+                FailedWith(scn::scan_error::invalid_format_string));
 }
 
-TEST(RegexTest, InvalidRegexStringView)
+TYPED_TEST(RegexTypedTest, Basic)
 {
-    auto r = scn::scan<std::string_view>("foobar123", "{:/[a/}");
-    ASSERT_THAT(r, FailedWith(scn::scan_error::invalid_format_string));
+    EXPECT_TRUE(TestFixture::check_scan("foobar123", "{:/[a-zA-Z]+/}",
+                                        {"foobar"}, "123"));
+    EXPECT_TRUE(TestFixture::check_scan("foobar123", "{:/([a-zA-Z]+)/}",
+                                        {"foobar", "foobar"}, "123"));
+    EXPECT_TRUE(TestFixture::check_scan("foobar123", "{:/([a-zA-Z]+)([0-9]+)/}",
+                                        {"foobar123", "foobar", "123"}));
 }
 
-TEST(RegexTest, InvalidRegexMatches)
+TYPED_TEST(RegexTypedTest, NoCaseFlag)
 {
-    auto r = scn::scan<scn::regex_matches>("foobar123", "{:/[a/}");
-    ASSERT_THAT(r, FailedWith(scn::scan_error::invalid_format_string));
+    EXPECT_TRUE(TestFixture::check_scan("FooBar123", "{:/[a-z]+/i}", {"FooBar"},
+                                        "123"));
+    EXPECT_TRUE(TestFixture::check_scan("FooBar123", "{:/([a-z]+)/i}",
+                                        {"FooBar", "FooBar"}, "123"));
+    EXPECT_TRUE(TestFixture::check_scan("FooBar123", "{:/([a-z]+)([0-9]+)/in}",
+                                        {"FooBar123"}));
 }
 
-TEST(RegexTest, String)
+TYPED_TEST(RegexTypedTest, Precision)
 {
-    auto r = scn::scan<std::string>("foobar123", "{:/([a-zA-Z]+)/}");
-    ASSERT_THAT(r, Succeeded());
-    EXPECT_THAT(r->range(), ::testing::Not(IsEmptyRange()));
-    EXPECT_EQ(r->value(), "foobar");
-}
-
-TEST(RegexTest, StringView)
-{
-    auto r = scn::scan<std::string_view>("foobar123", "{:/([a-zA-Z]+)/}");
-    ASSERT_THAT(r, Succeeded());
-    EXPECT_THAT(r->range(), ::testing::Not(IsEmptyRange()));
-    EXPECT_EQ(r->value(), "foobar");
-}
-
-TEST(RegexTest, Matches)
-{
-    auto r =
-        scn::scan<scn::regex_matches>("foobar123", "{:/([a-zA-Z]+)([0-9]+)/}");
-    ASSERT_THAT(r, Succeeded());
-    EXPECT_THAT(r->range(), IsEmptyRange());
-    EXPECT_THAT(r->value(),
-                regex_matches_are<char>({"foobar123", "foobar", "123"}));
+    EXPECT_TRUE(
+        TestFixture::check_scan("abcdef", "{:.3/[a-z]+/}", {"abc"}, "def"));
+    EXPECT_TRUE(TestFixture::check_scan("abcdef", "{:.3/([a-z]+)/}",
+                                        {"abc", "abc"}, "def"));
+    // The precision limits the input the regex sees, so `$` matches after the
+    // third character, even though more text follows.
+    EXPECT_TRUE(
+        TestFixture::check_scan("abcdef", "{:.3/[a-z]+$/}", {"abc"}, "def"));
 }
 
 TEST(RegexTest, MatchesIteratorArithmetic)
@@ -137,7 +222,6 @@ TEST(RegexTest, MatchesIteratorArithmetic)
     EXPECT_EQ((last - 1)[0]->get(), "123");
 }
 
-namespace {
 scn::regex_matches scan_matches(std::string_view source,
                                 std::string_view format)
 {
@@ -145,7 +229,6 @@ scn::regex_matches scan_matches(std::string_view source,
     EXPECT_TRUE(r.has_value());
     return r ? r->value() : scn::regex_matches{};
 }
-}  // namespace
 
 TEST(RegexTest, MatchesFrontBackStr)
 {
@@ -293,52 +376,6 @@ TEST(RegexTest, NamedMatches)
 }
 #endif
 
-#if SCN_REGEX_SUPPORTS_WIDE_STRINGS
-TEST(RegexTest, WideStringView)
-{
-    auto r = scn::scan<std::wstring_view>(L"foobar123", L"{:/[a-zA-Z]+/}");
-    ASSERT_THAT(r, Succeeded());
-    EXPECT_THAT(r->range(), ::testing::Not(IsEmptyRange()));
-    EXPECT_EQ(r->value(), L"foobar");
-}
-
-TEST(RegexTest, WideString)
-{
-    auto r = scn::scan<std::wstring>(L"foobar123", L"{:/[a-zA-Z]+/}");
-    ASSERT_THAT(r, Succeeded());
-    EXPECT_THAT(r->range(), ::testing::Not(IsEmptyRange()));
-    EXPECT_EQ(r->value(), L"foobar");
-}
-
-TEST(RegexTest, WideMatches)
-{
-    auto r = scn::scan<scn::wregex_matches>(L"foobar123",
-                                            L"{:/([a-zA-Z]+)([0-9]+)/}");
-    ASSERT_THAT(r, Succeeded());
-    EXPECT_THAT(r->range(), IsEmptyRange());
-    EXPECT_THAT(r->value(),
-                regex_matches_are<wchar_t>({L"foobar123", L"foobar", L"123"}));
-}
-#endif
-
-TEST(RegexTest, TranscodeStringNarrowToWide)
-{
-    auto r = scn::scan<std::wstring>("foobar123", "{:/[a-zA-Z]+/}");
-    ASSERT_THAT(r, Succeeded());
-    EXPECT_THAT(r->range(), ::testing::Not(IsEmptyRange()));
-    EXPECT_EQ(r->value(), L"foobar");
-}
-
-#if SCN_REGEX_SUPPORTS_WIDE_STRINGS
-TEST(RegexTest, TranscodeStringWideToNarrow)
-{
-    auto r = scn::scan<std::string>(L"foobar123", L"{:/[a-zA-Z]+/}");
-    ASSERT_THAT(r, Succeeded());
-    EXPECT_THAT(r->range(), ::testing::Not(IsEmptyRange()));
-    EXPECT_EQ(r->value(), "foobar");
-}
-#endif
-
 TEST(RegexTest, AlphaCharacterClassWithNonAscii)
 {
 #if SCN_REGEX_BOOST_USE_ICU
@@ -390,39 +427,6 @@ TEST(RegexTest, EmojiWithSoUnicodeCharacterClass)
 #endif
 }
 #endif
-
-TEST(RegexTest, NoCaseFlagStringView)
-{
-    auto r = scn::scan<std::string_view>("FooBar123", "{:/[a-z]+/i}");
-    ASSERT_THAT(r, Succeeded());
-    EXPECT_THAT(r->range(), ::testing::Not(IsEmptyRange()));
-    EXPECT_EQ(r->value(), "FooBar");
-}
-
-TEST(RegexTest, NoCaseFlagMatches)
-{
-    auto r = scn::scan<scn::regex_matches>("FooBar123", "{:/([a-z]+)/i}");
-    ASSERT_THAT(r, Succeeded());
-    EXPECT_THAT(r->range(), ::testing::Not(IsEmptyRange()));
-    EXPECT_THAT(r->value(), regex_matches_are<char>({"FooBar", "FooBar"}));
-}
-
-TEST(RegexTest, NoCaseAndNoCaptureFlagStringView)
-{
-    auto r = scn::scan<std::string_view>("FooBar123", "{:/[a-z]+/in}");
-    ASSERT_THAT(r, Succeeded());
-    EXPECT_THAT(r->range(), ::testing::Not(IsEmptyRange()));
-    EXPECT_EQ(r->value(), "FooBar");
-}
-
-TEST(RegexTest, NoCaseAndNoCaptureFlagMatches)
-{
-    auto r =
-        scn::scan<scn::regex_matches>("FooBar123", "{:/([a-z]+)([0-9]+)/in}");
-    ASSERT_THAT(r, Succeeded());
-    EXPECT_THAT(r->range(), IsEmptyRange());
-    EXPECT_THAT(r->value(), regex_matches_are<char>({"FooBar123"}));
-}
 
 TEST(RegexTest, EscapedSlashInPattern)
 {
@@ -505,31 +509,6 @@ TEST(RegexTest, SinglelineFlag)
 #endif
 }
 
-TEST(RegexTest, Precision)
-{
-    auto r = scn::scan<std::string>("abcdef", "{:.3/[a-z]+/}");
-    ASSERT_THAT(r, Succeeded());
-    EXPECT_EQ(r->value(), "abc");
-    EXPECT_STREQ(r->begin(), "def");
-}
-
-TEST(RegexTest, PrecisionWithMatches)
-{
-    auto r = scn::scan<scn::regex_matches>("abcdef", "{:.3/([a-z]+)/}");
-    ASSERT_THAT(r, Succeeded());
-    EXPECT_THAT(r->value(), regex_matches_are<char>({"abc", "abc"}));
-    EXPECT_STREQ(r->begin(), "def");
-}
-
-// The end of the field is the end of the input for the regex
-TEST(RegexTest, PrecisionWithEndAnchor)
-{
-    auto r = scn::scan<std::string>("abcdef", "{:.3/[a-z]+$/}");
-    ASSERT_THAT(r, Succeeded());
-    EXPECT_EQ(r->value(), "abc");
-    EXPECT_STREQ(r->begin(), "def");
-}
-
 TEST(RegexTest, WidthLongerThanMatch)
 {
     auto r = scn::scan<std::string>("abc123", "{:4/[a-z]+/}");
@@ -542,7 +521,8 @@ TEST(RegexTest, WidthCountsCodePoints)
     auto r = scn::scan<scn::regex_matches>("\xc3\xa4\xc3\xb6\xc3\xbc",
                                            "{:2/[^a]+/}");
     ASSERT_THAT(r, Succeeded());
-    EXPECT_THAT(r->value(), regex_matches_are<char>({"\xc3\xa4\xc3\xb6"}));
+    ASSERT_EQ(r->value().size(), 1);
+    EXPECT_EQ(r->value()[0]->get(), "\xc3\xa4\xc3\xb6");
     EXPECT_STREQ(r->begin(), "\xc3\xbc");
 }
 
@@ -555,7 +535,8 @@ TEST(RegexTest, NonContiguousSourceWidthCountsCodePoints)
     auto source = make_non_contiguous(input);
     auto r = scn::scan<scn::regex_matches>(source, "{:2/[^a]+/}");
     ASSERT_THAT(r, Succeeded());
-    EXPECT_THAT(r->value(), regex_matches_are<char>({"\xc3\xa4\xc3\xb6"}));
+    ASSERT_EQ(r->value().size(), 1);
+    EXPECT_EQ(r->value()[0]->get(), "\xc3\xa4\xc3\xb6");
     EXPECT_EQ(std::distance(source.begin(), r->begin()), 4);
 }
 
@@ -564,31 +545,13 @@ TEST(RegexTest, NonContiguousSource)
     auto source = make_non_contiguous("Foo42");
     auto r = scn::scan<std::string>(source, "{:/[a-zA-Z]+/}");
     ASSERT_THAT(r, Succeeded());
-    EXPECT_THAT(r->range(), ::testing::Not(IsEmptyRange()));
     EXPECT_EQ(r->value(), "Foo");
-}
+    EXPECT_EQ(std::distance(source.begin(), r->begin()), 3);
 
-TEST(RegexTest, NonContiguousSourceWithPrecision)
-{
-    auto source = make_non_contiguous("Foobar");
-    auto r = scn::scan<std::string>(source, "{:.3/[a-zA-Z]+/}");
-    ASSERT_THAT(r, Succeeded());
-    EXPECT_EQ(r->value(), "Foo");
-    ASSERT_NE(r->begin(), source.end());
-    EXPECT_EQ(*r->begin(), 'b');
-
-    auto matches = scn::scan<scn::regex_matches>(source, "{:.3/[a-zA-Z]+/}");
-    ASSERT_THAT(matches, Succeeded());
-    EXPECT_THAT(matches->value(), regex_matches_are<char>({"Foo"}));
-}
-
-TEST(RegexTest, NonContiguousSourceWithMatches)
-{
-    auto source = make_non_contiguous("Foo42");
-    auto r = scn::scan<scn::regex_matches>(source, "{:/[a-zA-Z]+/}");
-    ASSERT_THAT(r, Succeeded());
-    EXPECT_THAT(r->range(), ::testing::Not(IsEmptyRange()));
-    EXPECT_THAT(r->value(), regex_matches_are<char>({"Foo"}));
+    auto precision = scn::scan<std::string>(source, "{:.2/[a-zA-Z]+/}");
+    ASSERT_THAT(precision, Succeeded());
+    EXPECT_EQ(precision->value(), "Fo");
+    EXPECT_EQ(std::distance(source.begin(), precision->begin()), 2);
 }
 
 #endif
@@ -604,3 +567,4 @@ TEST(RegexTest, RegexMatchesWithRuntimeFormatWithoutRegexFails)
 }
 
 #endif  // !SCN_DISABLE_REGEX
+}  // namespace
