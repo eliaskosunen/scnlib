@@ -17,13 +17,12 @@
 
 #pragma once
 
-#include "common/fuzz_common.h"
+#include "fuzz_common.h"
 
-#include <algorithm>
 #include <deque>
-#include <fstream>
-#include <optional>
+#include <initializer_list>
 #include <sstream>
+#include <vector>
 
 namespace scn::fuzz {
 
@@ -41,23 +40,27 @@ constexpr auto get_default_format_string()
     }
 }
 
-template <typename CharT, typename Source>
-void populate_random_access(std::deque<CharT>& deque, Source&& source)
+// A scan that returns an empty string doesn't advance the source
+template <typename T, typename CharT, typename Result>
+bool is_empty_string(const Result& result)
 {
-    deque.clear();
-    std::copy(ranges::begin(source), ranges::end(source),
-              std::back_inserter(deque));
+    if constexpr (std::is_same_v<detail::remove_cvref_t<T>,
+                                 std::basic_string<CharT>> ||
+                  std::is_same_v<detail::remove_cvref_t<T>,
+                                 std::basic_string_view<CharT>>) {
+        return result->value().empty();
+    }
+    else {
+        return false;
+    }
 }
 
-template <typename CharT>
-using format_strings_type = std::vector<std::basic_string_view<CharT>>;
-
-template <typename CharT,
-          typename T,
+template <typename T,
           typename Source,
+          typename CharT,
           std::enable_if_t<scn::ranges::forward_range<Source>>* = nullptr>
-void do_basic_run_for_type(Source&& source,
-                           std::basic_string_view<CharT> format_string)
+void run_formats_for_type(Source&& source,
+                          std::basic_string_view<CharT> format_string)
 {
     auto do_basic_run = [&](auto&& scan) {
         auto it = scn::ranges::begin(source);
@@ -71,13 +74,8 @@ void do_basic_run_for_type(Source&& source,
             if (!result) {
                 break;
             }
-            if constexpr (std::is_same_v<detail::remove_cvref_t<T>,
-                                         std::basic_string<CharT>> ||
-                          std::is_same_v<detail::remove_cvref_t<T>,
-                                         std::basic_string_view<CharT>>) {
-                if (result->value().empty()) {
-                    break;
-                }
+            if (is_empty_string<T, CharT>(result)) {
+                break;
             }
 
             it = result->begin();
@@ -106,13 +104,13 @@ void do_basic_run_for_type(Source&& source,
     }
 }
 
-template <typename CharT,
-          typename T,
+template <typename T,
           typename Source,
+          typename CharT,
           std::enable_if_t<scn::ranges::input_range<Source> &&
                            !scn::ranges::forward_range<Source>>* = nullptr>
-void do_basic_run_for_type(Source&& source,
-                           std::basic_string_view<CharT> format_string)
+void run_formats_for_type(Source&& source,
+                          std::basic_string_view<CharT> format_string)
 {
     CharT null_ch{};
     auto first_result = scn::scan<>(source, scn::runtime_format(&null_ch));
@@ -123,78 +121,123 @@ void do_basic_run_for_type(Source&& source,
         if (!result) {
             break;
         }
-        if constexpr (std::is_same_v<detail::remove_cvref_t<T>,
-                                     std::basic_string<CharT>> ||
-                      std::is_same_v<detail::remove_cvref_t<T>,
-                                     std::basic_string_view<CharT>>) {
-            if (result->value().empty()) {
-                break;
-            }
+        if (is_empty_string<T, CharT>(result)) {
+            break;
         }
         range = std::move(result->range());
     }
 }
 
-template <typename CharT,
-          typename T,
+template <typename T,
           typename Source,
+          typename CharT,
           std::enable_if_t<!scn::ranges::range<Source>>* = nullptr>
-void do_basic_run_for_type(Source&& source,
-                           std::basic_string_view<CharT> format_string)
+void run_formats_for_type(Source&& source,
+                          std::basic_string_view<CharT> format_string)
 {
     while (true) {
         auto result = scn::scan<T>(source, scn::runtime_format(format_string));
         if (!result) {
             break;
         }
-        if constexpr (std::is_same_v<detail::remove_cvref_t<T>,
-                                     std::basic_string<CharT>> ||
-                      std::is_same_v<detail::remove_cvref_t<T>,
-                                     std::basic_string_view<CharT>>) {
-            if (result->value().empty()) {
-                break;
-            }
+        if (is_empty_string<T, CharT>(result)) {
+            break;
         }
     }
 }
 
-template <typename CharT, typename Source>
-void do_basic_run_for_source(Source&&, std::basic_string_view<CharT>);
+// A list of format strings, given as narrow ASCII literals, and their wide
+// copies
+class format_list {
+public:
+    format_list(std::initializer_list<std::string_view> formats)
+    {
+        for (auto format : formats) {
+            m_narrow.emplace_back(format);
+            m_wide.push_back(scn::test::widen<wchar_t>(format));
+        }
+    }
 
-template <typename CharT>
-void do_basic_run(const std::basic_string<CharT>& data,
-                  const format_strings_type<CharT>& format_strings)
+    template <typename CharT>
+    const std::vector<std::basic_string<CharT>>& get() const
+    {
+        if constexpr (std::is_same_v<CharT, char>) {
+            return m_narrow;
+        }
+        else {
+            return m_wide;
+        }
+    }
+
+private:
+    std::vector<std::string> m_narrow;
+    std::vector<std::wstring> m_wide;
+};
+
+// Calls `callback(source, format)` for every format and source,
+// with the formats in the outer loop.
+template <typename CharT, typename Callback>
+void run_formats(const std::basic_string<CharT>& data,
+                 const std::vector<std::basic_string<CharT>>& formats,
+                 Callback&& callback)
 {
+    std::deque<CharT> deque(data.begin(), data.end());
+
     // Files are only scanned as `char`
-    scn::test::unique_file file{};
+    scn::test::unique_file file;
     if constexpr (std::is_same_v<CharT, char>) {
         file = scn::test::make_temporary_file(data);
         SCN_ENSURE(file != nullptr);
     }
 
-    std::deque<CharT> deque{};
-    populate_random_access(deque, data);
+    for (const auto& format_string : formats) {
+        const std::basic_string_view<CharT> format{format_string};
 
-    for (auto format_string : format_strings) {
-        do_basic_run_for_source<CharT>(data, format_string);
+        callback(data, format);
 
-        do_basic_run_for_source<CharT>(deque, format_string);
+        callback(deque, format);
 
         {
             auto input = scn::ranges::views::to_input(data);
-            do_basic_run_for_source<CharT>(input, format_string);
+            callback(input, format);
         }
 
         {
-            auto strm = std::basic_istringstream<CharT>{data};
-            do_basic_run_for_source<CharT>(strm, format_string);
+            auto stream = std::basic_istringstream<CharT>{data};
+            callback(stream, format);
         }
 
         if constexpr (std::is_same_v<CharT, char>) {
+            // Earlier callbacks have read the file, so start from the beginning
             std::rewind(file.get());
             scn::scan_file scanned_file{file.get()};
-            do_basic_run_for_source<char>(scanned_file, format_string);
+            callback(scanned_file, format);
         }
     }
 }
+
+// Calls `callback(view)` with an lvalue of each view of the input
+template <typename Views, typename Callback>
+void for_each_input_view(Views& inputs, Callback&& callback)
+{
+    callback(inputs.narrow);
+    callback(inputs.wide_copied);
+    callback(inputs.wide_reinterpreted);
+    if (!inputs.wide_transcoded.empty()) {
+        callback(inputs.wide_transcoded);
+    }
+}
+
+// Runs the formats of the list on every view of the input
+template <typename Callback>
+void run_formats(const input_views& inputs,
+                 const format_list& formats,
+                 Callback&& callback)
+{
+    for_each_input_view(inputs, [&](const auto& view) {
+        using char_type = typename std::decay_t<decltype(view)>::value_type;
+        run_formats(view, formats.get<char_type>(), callback);
+    });
+}
+
 }  // namespace scn::fuzz

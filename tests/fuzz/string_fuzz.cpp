@@ -15,50 +15,38 @@
 // This file is a part of scnlib:
 //     https://github.com/eliaskosunen/scnlib
 
-#include "fuzz.h"
+#include "common/run_formats.h"
 
 namespace scn::fuzz {
-template <typename CharT, typename Source>
-void do_basic_run_for_source(Source&& source,
-                             std::basic_string_view<CharT> format_string)
-{
-    do_basic_run_for_type<CharT, std::basic_string<CharT>>(source,
-                                                           format_string);
-
-    if constexpr (scn::ranges::contiguous_range<Source>) {
-        do_basic_run_for_type<CharT, std::basic_string_view<CharT>>(
-            source, format_string);
-    }
-}
-
 namespace {
 void run(const std::uint8_t* data, std::size_t size)
 {
     const auto inputs = make_input_views(data, size);
 
-    auto f = format_strings_type<char>{"{}",     "{:s}",       "{:.64c}",
-                                       "{:64c}", "{:.64U}",    "{:64U}",
-                                       "{:?}",   "{:[A-Za-z]}"};
+    static const format_list formats{
+        "{}",
+        "{:s}",
+        "{:.64c}",
+        "{:64c}",
+        "{:.64U}",
+        "{:64U}",
+        "{:?}",
+        "{:[A-Za-z]}",
 #if !SCN_DISABLE_REGEX
-    f.push_back("{:/[A-Za-z]+/}");
-    f.push_back("{:/[[:alnum:]]+/}");
-    f.push_back("{:/(.*?)/}");
+        "{:/[A-Za-z]+/}",
+        "{:/[[:alnum:]]+/}",
+        "{:/(.*?)/}",
 #endif
-    do_basic_run(inputs.narrow, f);
+    };
+    run_formats(inputs, formats, [](auto& source, auto format) {
+        using char_type = typename decltype(format)::value_type;
+        run_formats_for_type<std::basic_string<char_type>>(source, format);
 
-    auto wf = format_strings_type<wchar_t>{L"{}",     L"{:s}",       L"{:.64c}",
-                                           L"{:64c}", L"{:.64U}",    L"{:64U}",
-                                           L"{:?}",   L"{:[A-Za-z]}"};
-#if !SCN_DISABLE_REGEX
-    wf.push_back(L"{:/[A-Za-z]+/}");
-    wf.push_back(L"{:/[[:alnum:]]+/}");
-    wf.push_back(L"{:/(.*?)/}");
-#endif
-    do_basic_run(inputs.wide_copied, wf);
-    do_basic_run(inputs.wide_reinterpreted, wf);
-    if (!inputs.wide_transcoded.empty()) {
-        do_basic_run(inputs.wide_transcoded, wf);
-    }
+        if constexpr (scn::ranges::contiguous_range<decltype(source)>) {
+            run_formats_for_type<std::basic_string_view<char_type>>(source,
+                                                                    format);
+        }
+    });
 }
 }  // namespace
 }  // namespace scn::fuzz

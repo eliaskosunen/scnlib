@@ -15,7 +15,7 @@
 // This file is a part of scnlib:
 //     https://github.com/eliaskosunen/scnlib
 
-#include "fuzz.h"
+#include "common/run_formats.h"
 
 #include <scn/chrono.h>
 
@@ -25,25 +25,17 @@ using namespace scn::test;
 namespace {
 template <typename Duration>
 using sys_time = std::chrono::time_point<std::chrono::system_clock, Duration>;
-}  // namespace
 
-template <typename CharT, typename Source>
-void do_basic_run_for_source(Source&& source,
-                             std::basic_string_view<CharT> format_string)
-{
-    do_basic_run_for_type<CharT, std::tm>(source, format_string);
-    do_basic_run_for_type<CharT, tm_with_tz>(source, format_string);
-    do_basic_run_for_type<CharT, datetime_components>(source, format_string);
-    do_basic_run_for_type<CharT, sys_time<std::chrono::seconds>>(source,
-                                                                 format_string);
-    do_basic_run_for_type<CharT, sys_time<std::chrono::milliseconds>>(
-        source, format_string);
-    do_basic_run_for_type<CharT, sys_time<std::chrono::nanoseconds>>(
-        source, format_string);
-    do_basic_run_for_type<CharT, year_month_day>(source, format_string);
-}
+constexpr auto scan_chrono_types = [](auto& source, auto format) {
+    run_formats_for_type<std::tm>(source, format);
+    run_formats_for_type<tm_with_tz>(source, format);
+    run_formats_for_type<datetime_components>(source, format);
+    run_formats_for_type<sys_time<std::chrono::seconds>>(source, format);
+    run_formats_for_type<sys_time<std::chrono::milliseconds>>(source, format);
+    run_formats_for_type<sys_time<std::chrono::nanoseconds>>(source, format);
+    run_formats_for_type<year_month_day>(source, format);
+};
 
-namespace {
 // If the input starts with this byte, the rest of it is
 // `format string NUL data`. Otherwise, the input is scanned with a fixed set of
 // format strings.
@@ -56,9 +48,10 @@ void run_with_custom_format(std::string_view format, std::string_view data)
     const auto raw_format = widen<CharT>(format);
     const auto field_format =
         widen<CharT>("{:") + raw_format + widen<CharT>("}");
-    const auto formats = format_strings_type<CharT>{raw_format, field_format};
+    const std::vector<std::basic_string<CharT>> formats{raw_format,
+                                                        field_format};
 
-    do_basic_run(widen<CharT>(data), formats);
+    run_formats(widen<CharT>(data), formats, scan_chrono_types);
 }
 
 void run_with_custom_format(const std::uint8_t* data, std::size_t size)
@@ -83,35 +76,18 @@ void run(const std::uint8_t* data, std::size_t size)
 
     const auto inputs = make_input_views(data, size);
 
-    const auto f = format_strings_type<char>{"{:%T}",
-                                             "{:%R}",
-                                             "{:%D}",
-                                             "{:%F}",
-                                             "{:%Y-%m-%dT%H:%M:%S%z}",
-                                             "{:%F %T}",
-                                             "{:%Y-%m-%d %H:%M:%.S}",
-                                             "{:%a, %d %b %Y %H:%M:%S}",
-                                             "{:L%c}",
-                                             "{:%a}",
-                                             "{:%b}"};
-    do_basic_run(inputs.narrow, f);
-
-    const auto wf = format_strings_type<wchar_t>{L"{:%T}",
-                                                 L"{:%R}",
-                                                 L"{:%D}",
-                                                 L"{:%F}",
-                                                 L"{:%Y-%m-%dT%H:%M:%S%z}",
-                                                 L"{:%F %T}",
-                                                 L"{:%Y-%m-%d %H:%M:%.S}",
-                                                 L"{:%a, %d %b %Y %H:%M:%S}",
-                                                 L"{:L%c}",
-                                                 L"{:%a}",
-                                                 L"{:%b}"};
-    do_basic_run(inputs.wide_copied, wf);
-    do_basic_run(inputs.wide_reinterpreted, wf);
-    if (!inputs.wide_transcoded.empty()) {
-        do_basic_run(inputs.wide_transcoded, wf);
-    }
+    static const format_list formats{"{:%T}",
+                                     "{:%R}",
+                                     "{:%D}",
+                                     "{:%F}",
+                                     "{:%Y-%m-%dT%H:%M:%S%z}",
+                                     "{:%F %T}",
+                                     "{:%Y-%m-%d %H:%M:%.S}",
+                                     "{:%a, %d %b %Y %H:%M:%S}",
+                                     "{:L%c}",
+                                     "{:%a}",
+                                     "{:%b}"};
+    run_formats(inputs, formats, scan_chrono_types);
 }
 }  // namespace
 }  // namespace scn::fuzz

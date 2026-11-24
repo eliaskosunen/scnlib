@@ -15,50 +15,37 @@
 // This file is a part of scnlib:
 //     https://github.com/eliaskosunen/scnlib
 
-#include "fuzz.h"
+#include "common/run_formats.h"
 
 namespace scn::fuzz {
-template <typename CharT, typename Source>
-void do_basic_run_for_source(Source&& source,
-                             std::basic_string_view<CharT> format_string)
-{
-    do_basic_run_for_type<CharT, float>(source, format_string);
-    do_basic_run_for_type<CharT, double>(source, format_string);
-    do_basic_run_for_type<CharT, long double>(source, format_string);
-
-#if SCN_HAS_STD_F16
-    do_basic_run_for_type<CharT, std::float16_t>(source, format_string);
-#endif
-#if SCN_HAS_STD_F32
-    do_basic_run_for_type<CharT, std::float32_t>(source, format_string);
-#endif
-#if SCN_HAS_STD_F64
-    do_basic_run_for_type<CharT, std::float64_t>(source, format_string);
-#endif
-#if SCN_HAS_STD_F128
-    do_basic_run_for_type<CharT, std::float128_t>(source, format_string);
-#endif
-#if SCN_HAS_STD_BF16
-    do_basic_run_for_type<CharT, std::bfloat16_t>(source, format_string);
-#endif
-}
-
 namespace {
 void run(const std::uint8_t* data, std::size_t size)
 {
     const auto inputs = make_input_views(data, size);
 
-    const auto f =
-        format_strings_type<char>{"{}", "{:a}", "{:e}", "{:f}", "{:g}", "{:L}"};
-    do_basic_run(inputs.narrow, f);
+    static const format_list formats{"{}",   "{:a}", "{:e}",
+                                     "{:f}", "{:g}", "{:L}"};
+    run_formats(inputs, formats, [](auto& source, auto format) {
+        run_formats_for_type<float>(source, format);
+        run_formats_for_type<double>(source, format);
+        run_formats_for_type<long double>(source, format);
 
-    const auto wf = format_strings_type<wchar_t>{L"{}",   L"{:a}", L"{:e}",
-                                                 L"{:f}", L"{:g}", L"{:L}"};
-    do_basic_run(inputs.wide_copied, wf);
-    do_basic_run(inputs.wide_reinterpreted, wf);
-    if (!inputs.wide_transcoded.empty()) {
-        do_basic_run(inputs.wide_transcoded, wf);
-    }
+#if SCN_HAS_STD_F16
+        run_formats_for_type<std::float16_t>(source, format);
+#endif
+#if SCN_HAS_STD_F32
+        run_formats_for_type<std::float32_t>(source, format);
+#endif
+#if SCN_HAS_STD_F64
+        run_formats_for_type<std::float64_t>(source, format);
+#endif
+#if SCN_HAS_STD_F128
+        run_formats_for_type<std::float128_t>(source, format);
+#endif
+#if SCN_HAS_STD_BF16
+        run_formats_for_type<std::bfloat16_t>(source, format);
+#endif
+    });
 }
 }  // namespace
 }  // namespace scn::fuzz

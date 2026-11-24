@@ -15,28 +15,11 @@
 // This file is a part of scnlib:
 //     https://github.com/eliaskosunen/scnlib
 
-#include "fuzz.h"
+#include "common/run_formats.h"
 
 #include <charconv>
 
 namespace scn::fuzz {
-template <typename CharT, typename Source>
-void do_basic_run_for_source(Source&& source,
-                             std::basic_string_view<CharT> format_string)
-{
-    do_basic_run_for_type<CharT, signed char>(source, format_string);
-    do_basic_run_for_type<CharT, unsigned char>(source, format_string);
-    do_basic_run_for_type<CharT, int>(source, format_string);
-    do_basic_run_for_type<CharT, unsigned>(source, format_string);
-    do_basic_run_for_type<CharT, long long>(source, format_string);
-    do_basic_run_for_type<CharT, unsigned long long>(source, format_string);
-
-#if SCN_HAS_INT128
-    do_basic_run_for_type<CharT, scn::int128>(source, format_string);
-    do_basic_run_for_type<CharT, scn::uint128>(source, format_string);
-#endif
-}
-
 namespace {
 [[noreturn]] void fail(std::string_view token, int base, std::string_view what)
 {
@@ -110,28 +93,28 @@ void run_from_chars_comparison(const std::uint8_t* data, std::size_t size)
             return check_against_from_chars<std::uint32_t>(token, base);
     }
 }
-}  // namespace
 
-namespace {
 void run(const std::uint8_t* data, std::size_t size)
 {
     run_from_chars_comparison(data, size);
 
     const auto inputs = make_input_views(data, size);
 
-    const auto f =
-        format_strings_type<char>{"{}",   "{:i}", "{:d}",   "{:L}", "{:x}",
-                                  "{:b}", "{:o}", "{:B36}", "{:'}", "{:'L}"};
-    do_basic_run(inputs.narrow, f);
+    static const format_list formats{"{}",   "{:i}", "{:d}",   "{:L}", "{:x}",
+                                     "{:b}", "{:o}", "{:B36}", "{:'}", "{:'L}"};
+    run_formats(inputs, formats, [](auto& source, auto format) {
+        run_formats_for_type<signed char>(source, format);
+        run_formats_for_type<unsigned char>(source, format);
+        run_formats_for_type<int>(source, format);
+        run_formats_for_type<unsigned>(source, format);
+        run_formats_for_type<long long>(source, format);
+        run_formats_for_type<unsigned long long>(source, format);
 
-    const auto wf = format_strings_type<wchar_t>{
-        L"{}",   L"{:i}", L"{:d}",   L"{:L}", L"{:x}",
-        L"{:b}", L"{:o}", L"{:B36}", L"{:'}", L"{:'L}"};
-    do_basic_run(inputs.wide_copied, wf);
-    do_basic_run(inputs.wide_reinterpreted, wf);
-    if (!inputs.wide_transcoded.empty()) {
-        do_basic_run(inputs.wide_transcoded, wf);
-    }
+#if SCN_HAS_INT128
+        run_formats_for_type<scn::int128>(source, format);
+        run_formats_for_type<scn::uint128>(source, format);
+#endif
+    });
 }
 }  // namespace
 }  // namespace scn::fuzz

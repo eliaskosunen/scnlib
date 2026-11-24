@@ -15,7 +15,7 @@
 // This file is a part of scnlib:
 //     https://github.com/eliaskosunen/scnlib
 
-#include "fuzz.h"
+#include "common/run_formats.h"
 
 namespace scn::fuzz {
 namespace {
@@ -51,12 +51,7 @@ void run(const std::uint8_t* data, std::size_t size)
 {
     auto inputs = make_input_views(data, size);
 
-    run_for_source(inputs.narrow);
-    run_for_source(inputs.wide_copied);
-    run_for_source(inputs.wide_reinterpreted);
-    if (!inputs.wide_transcoded.empty()) {
-        run_for_source(inputs.wide_transcoded);
-    }
+    for_each_input_view(inputs, [](auto& source) { run_for_source(source); });
 }
 }  // namespace
 }  // namespace scn::fuzz

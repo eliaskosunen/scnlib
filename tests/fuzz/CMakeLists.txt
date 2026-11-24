@@ -5,7 +5,7 @@ endif()
 add_subdirectory(common)
 
 function(add_fuzzer name)
-    add_executable(scn_fuzz_${name} fuzz.h ${name}_fuzz.cpp)
+    add_executable(scn_fuzz_${name} ${name}_fuzz.cpp)
     target_link_libraries(scn_fuzz_${name} PRIVATE scn_fuzz_common)
     if(SCN_FUZZING_LDFLAGS)
         target_link_options(scn_fuzz_${name} PRIVATE ${SCN_FUZZING_LDFLAGS})

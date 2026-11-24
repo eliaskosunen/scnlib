@@ -15,16 +15,14 @@
 // This file is a part of scnlib:
 //     https://github.com/eliaskosunen/scnlib
 
-#include <scn/istream.h>
+#include "common/fuzz_common.h"
 
 #include <chrono>
 #include <cstdio>
-
-#include "fuzz.h"
-
 #include <filesystem>
 #include <fstream>
 #include <random>
+#include <string>
 
 namespace {
 
