@@ -33,6 +33,9 @@
 #include <scn/xchar.h>
 
 namespace {
+
+using namespace scn::test;
+
 struct arrow_separated {
     std::vector<int> values;
 };

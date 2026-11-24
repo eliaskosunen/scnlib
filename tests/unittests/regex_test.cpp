@@ -578,7 +578,7 @@ TEST(RegexTest, WidthCountsCodePoints)
 TEST(RegexTest, NonContiguousSourceWidthCountsCodePoints)
 {
     const auto input = std::string_view{"\xc3\xa4\xc3\xb6\xc3\xbc"};
-    auto source = std::deque<char>(input.begin(), input.end());
+    auto source = make_non_contiguous(input);
     auto r = scn::scan<scn::regex_matches>(source, "{:2/[^a]+/}");
     ASSERT_THAT(r, Succeeded());
     EXPECT_THAT(r->value(), regex_matches_are<char>({"\xc3\xa4\xc3\xb6"}));
@@ -587,7 +587,7 @@ TEST(RegexTest, NonContiguousSourceWidthCountsCodePoints)
 
 TEST(RegexTest, NonContiguousSource)
 {
-    auto source = std::deque<char>{'F', 'o', 'o', '4', '2'};
+    auto source = make_non_contiguous("Foo42");
     auto r = scn::scan<std::string>(source, "{:/[a-zA-Z]+/}");
     ASSERT_THAT(r, Succeeded());
     EXPECT_THAT(r->range(), ::testing::Not(IsEmptyRange()));
@@ -596,7 +596,7 @@ TEST(RegexTest, NonContiguousSource)
 
 TEST(RegexTest, NonContiguousSourceWithPrecision)
 {
-    auto source = std::deque<char>{'F', 'o', 'o', 'b', 'a', 'r'};
+    auto source = make_non_contiguous("Foobar");
     auto r = scn::scan<std::string>(source, "{:.3/[a-zA-Z]+/}");
     ASSERT_THAT(r, Succeeded());
     EXPECT_EQ(r->value(), "Foo");
@@ -610,7 +610,7 @@ TEST(RegexTest, NonContiguousSourceWithPrecision)
 
 TEST(RegexTest, NonContiguousSourceWithMatches)
 {
-    auto source = std::deque<char>{'F', 'o', 'o', '4', '2'};
+    auto source = make_non_contiguous("Foo42");
     auto r = scn::scan<scn::regex_matches>(source, "{:/[a-zA-Z]+/}");
     ASSERT_THAT(r, Succeeded());
     EXPECT_THAT(r->range(), ::testing::Not(IsEmptyRange()));

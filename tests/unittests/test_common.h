@@ -224,6 +224,33 @@ MATCHER(IsEmptyRange, negation ? "isn't empty" : "is empty")
     return scn::ranges::begin(arg) == scn::ranges::end(arg);
 }
 
+inline std::deque<char> make_non_contiguous(std::string_view input)
+{
+    return std::deque<char>(input.begin(), input.end());
+}
+
+inline std::deque<wchar_t> make_non_contiguous(std::wstring_view input)
+{
+    return std::deque<wchar_t>(input.begin(), input.end());
+}
+
+// Copies each `char` to a `wchar_t`, which is not a transcoding for non-ASCII
+inline std::wstring widen(std::string_view input)
+{
+    return std::wstring(input.begin(), input.end());
+}
+
+template <typename Range>
+std::string collect(const Range& range)
+{
+    std::string result;
+    for (auto it = scn::ranges::begin(range); it != scn::ranges::end(range);
+         ++it) {
+        result.push_back(*it);
+    }
+    return result;
+}
+
 // Checks that a contiguous and a non-contiguous source give the same result
 template <typename T, typename... Locale>
 inline void expect_value(std::string_view input,
@@ -239,7 +266,7 @@ inline void expect_value(std::string_view input,
               expected_rest)
         << format << " " << input;
 
-    auto source = std::deque<char>(input.begin(), input.end());
+    auto source = make_non_contiguous(input);
     auto noncontiguous =
         scn::scan<T>(loc..., source, scn::runtime_format(format));
     ASSERT_THAT(noncontiguous, Succeeded()) << format << " " << input;
@@ -258,7 +285,7 @@ inline void expect_error(std::string_view input,
     auto contiguous = scn::scan<T>(loc..., input, scn::runtime_format(format));
     EXPECT_THAT(contiguous, FailedWith(expected)) << format << " " << input;
 
-    auto source = std::deque<char>(input.begin(), input.end());
+    auto source = make_non_contiguous(input);
     auto noncontiguous =
         scn::scan<T>(loc..., source, scn::runtime_format(format));
     EXPECT_THAT(noncontiguous, FailedWith(expected)) << format << " " << input;

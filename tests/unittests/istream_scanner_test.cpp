@@ -18,8 +18,11 @@
 #include <scn/istream.h>
 
 #include "test_common.h"
+#include "test_locale.h"
 
 #if !SCN_DISABLE_IOSTREAM
+
+using namespace scn::test;
 
 struct has_istream_operator {
     int i{};
@@ -93,13 +96,6 @@ struct scn::scanner<unget_first, CharT>
 #if !SCN_DISABLE_LOCALE
 
 namespace {
-struct comma_decimal_point : std::numpunct<char> {
-    char do_decimal_point() const override
-    {
-        return ',';
-    }
-};
-
 struct reads_decimal_point {
     char decimal_point{};
 
@@ -194,7 +190,7 @@ TEST(IstreamScannerTest, PutbackPastBeginningFails)
 
 TEST(IstreamScannerTest, ImbuesScanLocale)
 {
-    auto loc = std::locale(std::locale::classic(), new comma_decimal_point);
+    auto loc = make_decimal_comma_locale<char>();
     auto result = scn::scan<reads_decimal_point>(loc, "x", "{}");
     ASSERT_THAT(result, Succeeded());
     EXPECT_EQ(result->value().decimal_point, ',');

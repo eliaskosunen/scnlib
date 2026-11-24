@@ -16,12 +16,15 @@
 //     https://github.com/eliaskosunen/scnlib
 
 #include "../float_test_suite.h"
+#include "../test_locale.h"
 #include "reader_test_common.h"
 
 #include <scn/impl.h>
 
 #include <cmath>
 #include <iomanip>
+
+using namespace scn::test;
 
 template <typename CharT, typename FloatT>
 struct float_reader_interface {
@@ -254,39 +257,6 @@ TYPED_TEST_P(FloatValueReaderTest, PresentationHexValueHexWithoutPrefix)
 }
 
 #if !SCN_DISABLE_LOCALE
-template <typename CharT>
-struct numpunct_with_comma_thsep : std::numpunct<CharT> {
-    numpunct_with_comma_thsep(std::string s)
-        : std::numpunct<CharT>{}, g(std::move(s))
-    {
-    }
-
-    CharT do_thousands_sep() const override
-    {
-        return CharT{','};
-    }
-    std::string do_grouping() const override
-    {
-        return g;
-    }
-
-    std::string g;
-};
-
-template <typename CharT>
-struct thsep_test_state {
-    thsep_test_state(std::string grouping)
-        : stdloc(std::locale::classic(),
-                 new numpunct_with_comma_thsep<CharT>{std::move(grouping)}),
-          locref(stdloc)
-    {
-    }
-
-    scn::detail::format_specs specs{};
-    std::locale stdloc;
-    scn::detail::locale_ref locref;
-};
-
 TYPED_TEST_P(FloatValueReaderTest, ThousandsSeparators)
 {
     if constexpr (!TestFixture::is_localized) {
@@ -352,21 +322,9 @@ TYPED_TEST_P(FloatValueReaderTest, ExoticThousandsSeparatorsWithInvalidGrouping)
 }
 
 template <typename CharT>
-struct numpunct_with_comma_decimal_separator : std::numpunct<CharT> {
-    numpunct_with_comma_decimal_separator() = default;
-
-    CharT do_decimal_point() const override
-    {
-        return CharT{','};
-    }
-};
-
-template <typename CharT>
 struct decimal_comma_test_state {
     decimal_comma_test_state()
-        : stdloc(std::locale::classic(),
-                 new numpunct_with_comma_decimal_separator<CharT>{}),
-          locref(stdloc)
+        : stdloc(make_decimal_comma_locale<CharT>()), locref(stdloc)
     {
     }
 

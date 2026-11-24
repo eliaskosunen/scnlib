@@ -18,6 +18,7 @@
 #pragma once
 
 #include "../test_common.h"
+#include "../test_locale.h"
 
 #include <scn/impl.h>
 
@@ -64,3 +65,18 @@ public:
 private:
     reader_type m_reader{};
 };
+
+#if !SCN_DISABLE_LOCALE
+template <typename CharT>
+struct thsep_test_state {
+    thsep_test_state(std::string grouping)
+        : stdloc(scn::test::make_numpunct_locale<CharT>(std::move(grouping))),
+          locref(stdloc)
+    {
+    }
+
+    scn::detail::format_specs specs{};
+    std::locale stdloc;
+    scn::detail::locale_ref locref;
+};
+#endif  // !SCN_DISABLE_LOCALE

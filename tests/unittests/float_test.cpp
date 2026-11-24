@@ -184,8 +184,7 @@ TEST(FloatTest, HexFloatWithoutPrefix)
         EXPECT_THAT(scn::scan<double>(source, "{:a}"),
                     FailedWith(scn::scan_error::invalid_scanned_value))
             << source;
-        EXPECT_THAT(scn::scan<double>(
-                        std::deque<char>(source.begin(), source.end()), "{:a}"),
+        EXPECT_THAT(scn::scan<double>(make_non_contiguous(source), "{:a}"),
                     FailedWith(scn::scan_error::invalid_scanned_value))
             << source;
     }
@@ -222,7 +221,7 @@ TEST(FloatTest, NaN)
 TEST(FloatTest, NaNWithPayloadFromNonContiguousSource)
 {
     const std::string_view str = "-nan(0x1_2) ";
-    std::deque<char> input(str.begin(), str.end());
+    auto input = make_non_contiguous(str);
 
     auto result = scn::scan<double>(
         scn::ranges::subrange{input.begin(), input.end()}, "{}");

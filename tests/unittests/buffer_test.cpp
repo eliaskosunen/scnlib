@@ -15,25 +15,13 @@
 // This file is a part of scnlib:
 //     https://github.com/eliaskosunen/scnlib
 
-#include "wrapped_gtest.h"
+#include "test_common.h"
 
 #include <scn/scan.h>
 
 #include <deque>
 
 using namespace std::string_view_literals;
-
-namespace {
-template <typename Range>
-std::string collect(Range r)
-{
-    std::string str;
-    for (auto it = scn::ranges::begin(r); it != scn::ranges::end(r); ++it) {
-        str.push_back(*it);
-    }
-    return str;
-}
-}  // namespace
 
 TEST(ScanBufferTest, StringView)
 {

@@ -16,6 +16,7 @@
 //     https://github.com/eliaskosunen/scnlib
 
 #include "test_common.h"
+#include "test_locale.h"
 
 #include <scn/scan.h>
 #include <scn/xchar.h>
@@ -26,6 +27,8 @@
 #include <string>
 #include <string_view>
 #include <utility>
+
+using namespace scn::test;
 
 TEST(WidthPrecisionTest, DefaultWithInt)
 {
@@ -193,7 +196,7 @@ TEST(WidthPrecisionTest, ExactWidthFields)
     EXPECT_EQ(day, 20);
     EXPECT_THAT(r->range(), IsEmptyRange());
 
-    auto source = std::deque<char>{'2', '0', '2', '6', '1', '0', '2', '0'};
+    auto source = make_non_contiguous("20261020");
     auto from_deque = scn::scan<int, int, int>(source, "{:4}{:2}{:2}");
     ASSERT_THAT(from_deque, Succeeded());
     EXPECT_EQ(from_deque->values(), r->values());
@@ -506,23 +509,10 @@ TEST(WidthPrecisionTest, FloatExponentCutShort)
 #endif
 
 #if !SCN_DISABLE_LOCALE
-namespace {
-struct comma_grouping_numpunct : std::numpunct<char> {
-    char do_thousands_sep() const override
-    {
-        return ',';
-    }
-    std::string do_grouping() const override
-    {
-        return "\3";
-    }
-};
-}  // namespace
-
 // Thousands separators count toward the width and precision
 TEST(WidthPrecisionTest, LocalizedInt)
 {
-    const std::locale loc{std::locale::classic(), new comma_grouping_numpunct};
+    const auto loc = make_grouping_locale<char>();
 
     expect_value<int>("12,345", "{:5L}", 1234, "5", loc);
     expect_value<int>("1,234", "{:.3L}", 12, "34", loc);
@@ -531,7 +521,7 @@ TEST(WidthPrecisionTest, LocalizedInt)
 #if !SCN_DISABLE_TYPE_DOUBLE
 TEST(WidthPrecisionTest, LocalizedFloat)
 {
-    const std::locale loc{std::locale::classic(), new comma_grouping_numpunct};
+    const auto loc = make_grouping_locale<char>();
 
     expect_value<double>("1,234.5", "{:5L}", 1234.0, ".5", loc);
     expect_value<double>("1,234.5", "{:.3L}", 12.0, "34.5", loc);

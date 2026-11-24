@@ -20,6 +20,8 @@
 #include <scn/chrono.h>
 
 namespace scn::fuzz {
+using namespace scn::test;
+
 namespace {
 template <typename Duration>
 using sys_time = std::chrono::time_point<std::chrono::system_clock, Duration>;

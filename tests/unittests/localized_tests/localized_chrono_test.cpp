@@ -27,6 +27,8 @@
 
 namespace {
 
+using namespace scn::test;
+
 using namespace std::string_view_literals;
 
 std::optional<std::locale> make_locale(const std::string& name)

@@ -465,7 +465,7 @@ TEST(ReadWhileClassicSpace, MultiByteSplitAcrossChunksNonContiguous)
 {
     // Longer than the first contiguous segment of the buffer
     const auto src = std::string(40, ' ') + "\xe2\x80\xa8 x";
-    auto deque = std::deque<char>(src.begin(), src.end());
+    auto deque = make_non_contiguous(src);
     auto buf = scn::detail::make_range_scan_buffer(deque);
 
     auto it = scn::impl::read_while_classic_space(buf.get());

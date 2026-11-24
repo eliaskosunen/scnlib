@@ -24,6 +24,9 @@
 #include <deque>
 
 namespace {
+
+using namespace scn::test;
+
 template <typename CharT>
 std::basic_string<CharT> make_single_field_format(std::string_view arg_id,
                                                   std::string_view specs)
@@ -449,7 +452,7 @@ TEST(FormatStringTest, SingleFieldWithSpecsContiguous)
 
 TEST(FormatStringTest, SingleFieldWithSpecsNonContiguous)
 {
-    auto source = std::deque<char>{'1', '2', '3', ' ', 'a'};
+    auto source = make_non_contiguous("123 a");
     auto result = scn::scan<int>(source, scn::runtime_format("{:.2d}"));
     ASSERT_THAT(result, Succeeded());
     EXPECT_EQ(result->value(), 12);
@@ -462,7 +465,7 @@ TEST(FormatStringTest, SingleFieldWithSpecsInvalidInput)
     EXPECT_THAT(scn::scan<int>("abc", scn::runtime_format("{:d}")),
                 FailedWith(scn::scan_error::invalid_scanned_value));
     EXPECT_THAT(
-        scn::scan<int>(std::deque<char>{'2'}, scn::runtime_format("{:b}")),
+        scn::scan<int>(make_non_contiguous("2"), scn::runtime_format("{:b}")),
         FailedWith(scn::scan_error::invalid_scanned_value));
 }
 

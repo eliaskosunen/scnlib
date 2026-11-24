@@ -61,7 +61,7 @@ TEST(CustomTypeTest, CharWrapperWithDefaultFormatString)
 
 TEST(CustomTypeTest, CharWrapperWithDefaultFormatStringFromNonContiguousSource)
 {
-    auto src = std::deque<char>{'c'};
+    auto src = make_non_contiguous("c");
     auto result = scn::scan<char_wrapper>(src, "{}");
     ASSERT_THAT(result, Succeeded());
     EXPECT_EQ(result->begin(), src.end());
@@ -132,7 +132,7 @@ TEST(CustomTypeTest, LocaleWithSingleArgument)
 
 TEST(CustomTypeTest, LocaleWithSingleArgumentFromNonContiguousSource)
 {
-    auto src = std::deque<char>{'a', 'b', 'c'};
+    auto src = make_non_contiguous("abc");
     auto result = scn::scan<locale_probe>(std::locale::classic(), src, "{}");
     ASSERT_THAT(result, Succeeded());
     EXPECT_TRUE(result->value().has_locale);
@@ -174,7 +174,7 @@ TEST(CustomTypeTest, IntegerWrapperWithDefaultFormatString)
 TEST(CustomTypeTest,
      IntegerWrapperWithDefaultFormatStringFromNonContiguousSource)
 {
-    auto src = std::deque<char>{'1', '2', '3'};
+    auto src = make_non_contiguous("123");
     auto result = scn::scan<integer_wrapper>(src, "{}");
     ASSERT_THAT(result, Succeeded());
     EXPECT_EQ(result->begin(), src.end());
@@ -196,7 +196,7 @@ TEST(CustomTypeTest, IntegerWrapperWithCustomFormatString)
 TEST(CustomTypeTest,
      IntegerWrapperWithCustomFormatStringFromNonContiguousSource)
 {
-    auto src = std::deque<char>{'1', '2', '3'};
+    auto src = make_non_contiguous("123");
     auto result = scn::scan<integer_wrapper>(src, "{:x}");
     ASSERT_THAT(result, Succeeded());
     EXPECT_EQ(result->begin(), src.end());
@@ -374,7 +374,7 @@ TEST(CustomTypeTest, VariantWrapperInvalidFormat)
 
 TEST(CustomTypeTest, VariantWrapperFromNonContiguousSource)
 {
-    auto src = std::deque<char>{'1', '2', '3'};
+    auto src = make_non_contiguous("123");
     auto result = scn::scan<variant_wrapper>(src, "{:i}");
     ASSERT_THAT(result, Succeeded());
     EXPECT_EQ(result->begin(), src.end());
@@ -423,7 +423,7 @@ TEST(CustomTypeTest, NonCopyableType)
 TEST(CustomTypeTest, NonCopyableTypeFromNonContiguousSource)
 {
     auto result =
-        scn::scan<non_copyable_type>(std::deque<char>{'1', '2', '3'}, "{}");
+        scn::scan<non_copyable_type>(make_non_contiguous("123"), "{}");
     ASSERT_THAT(result, Succeeded());
     EXPECT_EQ(result->value().val, 123);
 }
@@ -501,12 +501,12 @@ TEST(CustomTypeTest, OverrunningIteratorNonContiguous)
 {
     constexpr std::array<const char*, 2> formats{"{}", "{:}"};
     for (auto fmt : formats) {
-        auto src = std::deque<char>{'a', 'b', 'c'};
+        auto src = make_non_contiguous("abc");
         auto r = scn::scan<overrunning_type>(src, scn::runtime_format(fmt));
         ASSERT_THAT(r, FailedWith(scn::scan_error::invalid_source_state))
             << fmt;
     }
-    auto src = std::deque<char>{'a', 'b', 'c', ' ', '1'};
+    auto src = make_non_contiguous("abc 1");
     auto r = scn::scan<overrunning_type, int>(src, "{} {}");
     ASSERT_THAT(r, FailedWith(scn::scan_error::invalid_source_state));
 }
@@ -560,7 +560,7 @@ TEST(CustomTypeTest, IteratorAtEndOfSourceIsAcceptedNonContiguous)
 {
     constexpr std::array<const char*, 2> formats{"{}", "{:}"};
     for (auto fmt : formats) {
-        auto src = std::deque<char>{'a', 'b', 'c'};
+        auto src = make_non_contiguous("abc");
         auto r = scn::scan<exact_type>(src, scn::runtime_format(fmt));
         ASSERT_THAT(r, Succeeded()) << fmt;
         EXPECT_EQ(r->begin(), r->end());
@@ -602,7 +602,7 @@ TEST(CustomTypeTest, IteratorBeforeStartOfFieldNonContiguous)
 {
     constexpr std::array<const char*, 2> formats{"{}{}{}", "{}{:}{}"};
     for (auto fmt : formats) {
-        auto src = std::deque<char>{'1', '2', '3', ' ', '4', '5', '6'};
+        auto src = make_non_contiguous("123 456");
         auto r = scn::scan<int, stepping_back_type, int>(
             src, scn::runtime_format(fmt));
         ASSERT_THAT(r, FailedWith(scn::scan_error::invalid_source_state))

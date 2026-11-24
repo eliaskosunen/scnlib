@@ -171,7 +171,7 @@ TEST(SourceTest, SourceIsStringRvalue)
 
 TEST(SourceTest, SourceIsRandomAccessRange)
 {
-    auto source = std::deque<char>{'1', '2', '3', ' ', '3', '.', '1', '4'};
+    auto source = make_non_contiguous("123 3.14");
     auto result = scn::scan<int, double>(source, "{} {}");
     static_assert(std::is_same_v<
                   decltype(result),
@@ -203,7 +203,7 @@ TEST(SourceTest, MultibyteWhitespaceAcrossBufferChunks)
 {
     for (std::size_t spaces = 10; spaces <= 18; ++spaces) {
         const auto str = "1" + std::string(spaces, ' ') + "\xe2\x80\xa8" + "x";
-        auto source = std::deque<char>(str.begin(), str.end());
+        auto source = make_non_contiguous(str);
         auto result = scn::scan<int, std::string>(source, "{} {}");
         ASSERT_THAT(result, Succeeded()) << spaces;
         EXPECT_EQ(std::get<1>(result->values()), "x") << spaces;
@@ -211,7 +211,7 @@ TEST(SourceTest, MultibyteWhitespaceAcrossBufferChunks)
 
     for (std::size_t length = 10; length <= 18; ++length) {
         const auto str = std::string(length, 'a') + "\xe2\x80\xa8" + "x";
-        auto source = std::deque<char>(str.begin(), str.end());
+        auto source = make_non_contiguous(str);
         auto result = scn::scan<std::string, std::string>(source, "{} {}");
         ASSERT_THAT(result, Succeeded()) << length;
         EXPECT_EQ(std::get<0>(result->values()), std::string(length, 'a'))
@@ -228,7 +228,7 @@ TEST(SourceTest, InvalidCodePointIsNotWhitespace)
     auto contiguous = scn::scan<int>(std::string_view(str), "{:x}");
     ASSERT_THAT(contiguous, Failed());
 
-    auto deque_source = std::deque<char>(str.begin(), str.end());
+    auto deque_source = make_non_contiguous(str);
     auto non_contiguous = scn::scan<int>(deque_source, "{:x}");
     ASSERT_THAT(non_contiguous, Failed());
 
@@ -242,14 +242,14 @@ TEST(SourceTest, InvalidCodePointAfterWhitespaceIsNotWhitespace)
     auto contiguous = scn::scan<int>(std::string_view(str), "{:x}");
     EXPECT_THAT(contiguous, Failed());
 
-    auto deque_source = std::deque<char>(str.begin(), str.end());
+    auto deque_source = make_non_contiguous(str);
     auto non_contiguous = scn::scan<int>(deque_source, "{:x}");
     EXPECT_THAT(non_contiguous, Failed());
 }
 
 TEST(SourceTest, SourceIsInputRange)
 {
-    auto source = std::deque<char>{'1', '2', '3', ' ', '3', '.', '1', '4'};
+    auto source = make_non_contiguous("123 3.14");
     auto input = scn::ranges::views::to_input(source);
     static_assert(std::is_same_v<decltype(input),
                                  scn::ranges::to_input_view<

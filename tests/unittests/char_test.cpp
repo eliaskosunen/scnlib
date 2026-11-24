@@ -28,6 +28,9 @@
 #include <utility>
 
 namespace {
+
+using namespace scn::test;
+
 template <typename CharT>
 void expect_integer_presentation_matches_signedness()
 {
@@ -78,7 +81,7 @@ TEST(CharTest, WcharFromNarrowRejected)
         EXPECT_THAT(scn::scan<wchar_t>("abc", scn::runtime_format(fmt)),
                     FailedWith(scn::scan_error::invalid_format_string))
             << fmt;
-        EXPECT_THAT(scn::scan<wchar_t>(std::deque<char>{'a', 'b'},
+        EXPECT_THAT(scn::scan<wchar_t>(make_non_contiguous("ab"),
                                        scn::runtime_format(fmt)),
                     FailedWith(scn::scan_error::invalid_format_string))
             << fmt;
@@ -405,7 +408,7 @@ TEST(CharTest, IntegerPresentationSkipsLeadingWhitespace)
     ASSERT_THAT(hex, Succeeded());
     EXPECT_EQ(hex->value(), 0x2a);
 
-    const auto source = std::deque<char>{' ', '2', 'a', 'z'};
+    const auto source = make_non_contiguous(" 2az");
     auto non_contiguous = scn::scan<char>(source, "{:x}");
     ASSERT_THAT(non_contiguous, Succeeded());
     EXPECT_EQ(non_contiguous->value(), 0x2a);
@@ -416,7 +419,7 @@ TEST(CharTest, IntegerPresentationOnWhitespaceOnlyIsEndOfInput)
 {
     EXPECT_THAT(scn::scan<char>("  ", "{:d}"),
                 FailedWith(scn::scan_error::end_of_input));
-    EXPECT_THAT(scn::scan<char>(std::deque<char>{' ', '\n'}, "{:x}"),
+    EXPECT_THAT(scn::scan<char>(make_non_contiguous(" \n"), "{:x}"),
                 FailedWith(scn::scan_error::end_of_input));
     EXPECT_THAT(scn::scan<wchar_t>(L" ", L"{:d}"),
                 FailedWith(scn::scan_error::end_of_input));
@@ -459,7 +462,7 @@ TEST(CharTest, EscapedPresentationChar)
         EXPECT_EQ(result->value(), expected) << input;
         EXPECT_THAT(result->range(), IsEmptyRange()) << input;
 
-        auto source = std::deque<char>(input.begin(), input.end());
+        auto source = make_non_contiguous(input);
         auto noncontiguous = scn::scan<char>(source, "{:?}");
         ASSERT_THAT(noncontiguous, Succeeded()) << input;
         EXPECT_EQ(noncontiguous->value(), expected) << input;

@@ -15,27 +15,15 @@
 // This file is a part of scnlib:
 //     https://github.com/eliaskosunen/scnlib
 
-#include "wrapped_gtest.h"
+#include "test_common.h"
 
 #include <scn/scan.h>
 
 #include <deque>
 
-namespace {
-template <typename Range>
-std::string collect(Range r)
-{
-    std::string str;
-    for (auto it = scn::ranges::begin(r); it != scn::ranges::end(r); ++it) {
-        str.push_back(*it);
-    }
-    return str;
-}
-}  // namespace
-
 TEST(InputMapTest, Deque)
 {
-    auto str = std::deque<char>{'f', 'o', 'o', 'b', 'a', 'r'};
+    auto str = make_non_contiguous("foobar");
     auto buf = scn::detail::make_scan_buffer(str);
     static_assert(
         std::is_same_v<
@@ -46,7 +34,7 @@ TEST(InputMapTest, Deque)
 
 TEST(InputMapTest, DequeSubrange)
 {
-    auto str = std::deque<char>{'f', 'o', 'o', 'b', 'a', 'r'};
+    auto str = make_non_contiguous("foobar");
     auto subr = scn::ranges::subrange{str.begin(), str.end()};
     auto buf = scn::detail::make_scan_buffer(subr);
     static_assert(

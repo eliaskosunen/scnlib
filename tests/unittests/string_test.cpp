@@ -148,7 +148,7 @@ TEST(StringTest, CharacterPresentationWithWidthFromNonContiguousSource)
     const auto input = std::string_view{
         "a\xc3\xa4"
         "bcd"};
-    const auto source = std::deque<char>(input.begin(), input.end());
+    const auto source = make_non_contiguous(input);
     auto result = scn::scan<std::string>(source, "{:4c}");
     ASSERT_THAT(result, Succeeded());
     EXPECT_EQ(result->value(),
@@ -156,7 +156,7 @@ TEST(StringTest, CharacterPresentationWithWidthFromNonContiguousSource)
               "b");
     EXPECT_EQ(std::distance(source.begin(), result->begin()), 4);
 
-    const auto short_source = std::deque<char>{'a', 'b', 'c'};
+    const auto short_source = make_non_contiguous("abc");
     EXPECT_THAT(scn::scan<std::string>(short_source, "{:4c}"),
                 FailedWith(scn::scan_error::length_too_short));
 }
@@ -247,7 +247,7 @@ TEST(StringTest, UnicodePresentationWithWidthFromNonContiguousSource)
     const auto input = std::string_view{
         "a\xc3\xa4"
         "bcd"};
-    const auto source = std::deque<char>(input.begin(), input.end());
+    const auto source = make_non_contiguous(input);
     auto result = scn::scan<std::string>(source, "{:4U}");
     ASSERT_THAT(result, Succeeded());
     EXPECT_EQ(result->value(),
@@ -255,7 +255,7 @@ TEST(StringTest, UnicodePresentationWithWidthFromNonContiguousSource)
               "bc");
     EXPECT_EQ(std::distance(source.begin(), result->begin()), 5);
 
-    const auto short_source = std::deque<char>{'a', 'b', 'c'};
+    const auto short_source = make_non_contiguous("abc");
     EXPECT_THAT(scn::scan<std::string>(short_source, "{:4U}"),
                 FailedWith(scn::scan_error::length_too_short));
 }
@@ -648,8 +648,7 @@ TEST(StringTest, PrecisionOfOneMultibyteCodePoint)
         EXPECT_EQ(result->value(), wide_char) << fmt;
         EXPECT_EQ(result->begin(), input.begin() + 3) << fmt;
 
-        auto deque_source =
-            std::deque<char>(wide_char.begin(), wide_char.end());
+        auto deque_source = make_non_contiguous(wide_char);
         deque_source.push_back('a');
         auto from_deque =
             scn::scan<std::string>(deque_source, scn::runtime_format(fmt));
@@ -1155,7 +1154,7 @@ void expect_round_trip(const std::string& input)
     EXPECT_EQ(result->value(), input) << formatted;
     EXPECT_THAT(result->range(), IsEmptyRange()) << formatted;
 
-    auto source = std::deque<char>(formatted.begin(), formatted.end());
+    auto source = make_non_contiguous(formatted);
     auto noncontiguous = scn::scan<std::string>(source, "{:?}");
     ASSERT_THAT(noncontiguous, Succeeded()) << formatted;
     EXPECT_EQ(noncontiguous->value(), input) << formatted;

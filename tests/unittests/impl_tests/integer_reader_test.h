@@ -56,12 +56,9 @@ protected:
             widened_source = std::wstring{SCN_FWD(s)};
         }
         else {
-            SCN_GCC_PUSH
-            SCN_GCC_IGNORE("-Wconversion")
-            auto sv = std::string_view{s};
-            widened_source = std::wstring(sv.size(), L'\0');
-            std::copy(sv.begin(), sv.end(), widened_source->begin());
-            SCN_GCC_POP
+            const std::string narrow{SCN_FWD(s)};
+            widened_source =
+                widen(std::string_view{narrow.data(), narrow.size()});
         }
     }
 
@@ -438,17 +435,6 @@ protected:
     }
 
     template <typename Source>
-    auto simple_success_test(Source&& source)
-    {
-        this->set_source(SCN_FWD(source));
-
-        int_type val{};
-        auto result =
-            this->wrapped_reader.read_default(widened_source.value(), val);
-        return std::make_tuple(this->check_generic_success(result), result,
-                               val);
-    }
-    template <typename Source>
     auto simple_success_specs_test(Source&& source,
                                    const scn::detail::format_specs& specs)
     {
@@ -816,39 +802,6 @@ TYPED_TEST_P(IntValueReaderTest, InputWithNullBytes)
 }
 
 #if !SCN_DISABLE_LOCALE
-template <typename CharT>
-struct numpunct_with_comma_thsep : std::numpunct<CharT> {
-    numpunct_with_comma_thsep(std::string s)
-        : std::numpunct<CharT>{}, g(std::move(s))
-    {
-    }
-
-    CharT do_thousands_sep() const override
-    {
-        return CharT{','};
-    }
-    std::string do_grouping() const override
-    {
-        return g;
-    }
-
-    std::string g;
-};
-
-template <typename CharT>
-struct thsep_test_state {
-    thsep_test_state(std::string grouping)
-        : stdloc(std::locale::classic(),
-                 new numpunct_with_comma_thsep<CharT>{std::move(grouping)}),
-          locref(stdloc)
-    {
-    }
-
-    scn::detail::format_specs specs{};
-    std::locale stdloc;
-    scn::detail::locale_ref locref;
-};
-
 TYPED_TEST_P(IntValueReaderTest, ThousandsSeparators)
 {
     if constexpr (!TestFixture::has_thsep_value()) {

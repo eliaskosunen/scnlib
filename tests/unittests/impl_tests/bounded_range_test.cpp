@@ -15,7 +15,7 @@
 // This file is a part of scnlib:
 //     https://github.com/eliaskosunen/scnlib
 
-#include "../wrapped_gtest.h"
+#include "../test_common.h"
 
 #include <scn/impl.h>
 
@@ -247,16 +247,6 @@ auto make_tracked_range(std::string_view input,
         tracking_iterator{input.data(), furthest},
         tracking_iterator{input.data() + input.size(), furthest}};
     return scn::impl::make_bounded_range<Unit>(range, max);
-}
-
-template <typename Range>
-std::string collect(const Range& range)
-{
-    std::string result;
-    for (auto it = range.begin(); it != range.end(); ++it) {
-        result.push_back(*it);
-    }
-    return result;
 }
 }  // namespace
 

@@ -15,7 +15,7 @@
 // This file is a part of scnlib:
 //     https://github.com/eliaskosunen/scnlib
 
-#include "../wrapped_gtest.h"
+#include "../test_common.h"
 
 #include <scn/impl.h>
 
@@ -248,7 +248,7 @@ TEST(RangesUtilTest, AdvanceToSizedNonAssignableSentinel)
 TEST(RangesUtilTest, ScanBufferIterator)
 {
     auto src = std::string_view{"abcdefghijklmnopqrstuvwxyz0123456789"};
-    auto deque = std::deque<char>(src.begin(), src.end());
+    auto deque = make_non_contiguous(src);
     auto buf = scn::detail::make_range_scan_buffer(deque);
 
     auto first = buf.get().begin();

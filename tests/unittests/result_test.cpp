@@ -72,7 +72,7 @@ TEST(ResultTestReal, VectorRvalue)
 
 TEST(ResultTestReal, DequeLvalue)
 {
-    auto source = std::deque<char>{'a', 'b', 'c'};
+    auto source = make_non_contiguous("abc");
     auto result = scn::scan(source, "");
 
     static_assert(std::is_same_v<decltype(result),
@@ -80,7 +80,7 @@ TEST(ResultTestReal, DequeLvalue)
 }
 TEST(ResultTestReal, DequeRvalue)
 {
-    auto result = scn::scan(std::deque<char>{'a', 'b', 'c'}, "");
+    auto result = scn::scan(make_non_contiguous("abc"), "");
 
     static_assert(std::is_same_v<decltype(result), dangling_scan_result>);
 }

@@ -25,6 +25,7 @@ SCN_GCC_COMPAT_IGNORE("-Wdeprecated-declarations")
 #include <scn/impl.h>
 
 #include "../test_common.h"
+#include "../test_locale.h"
 
 #include "../../common/source_io.h"
 
@@ -633,18 +634,6 @@ struct scn::scanner<custom_type> {
 
 #if !SCN_DISABLE_LOCALE
 namespace {
-struct comma_numpunct : std::numpunct<char> {
-    char do_decimal_point() const override
-    {
-        return ',';
-    }
-};
-
-std::locale make_comma_locale()
-{
-    return {std::locale::classic(), new comma_numpunct};
-}
-
 // Records the decimal point of the locale it's scanned with,
 // without consuming anything
 struct decimal_point_probe {
@@ -1159,8 +1148,8 @@ TYPED_TEST(FileTestP, PutbackFailWithCustomTypeFail2)
 TYPED_TEST(FileTestP, LocaleWithSingleArgument)
 {
     auto& range = this->get("abc");
-    auto result =
-        scn::scan<decimal_point_probe>(make_comma_locale(), range, "{}");
+    auto result = scn::scan<decimal_point_probe>(
+        scn::test::make_decimal_comma_locale<char>(), range, "{}");
     ASSERT_THAT(result, Succeeded());
     EXPECT_EQ(result->value().decimal_point, ',');
     EXPECT_EQ(this->get_file_remainder(), "abc");

@@ -16,6 +16,7 @@
 //     https://github.com/eliaskosunen/scnlib
 
 #include "test_common.h"
+#include "test_locale.h"
 
 #include <scn/scan.h>
 
@@ -23,6 +24,9 @@
 #include <deque>
 
 namespace {
+
+using namespace scn::test;
+
 template <typename... Args>
 std::tuple<testing::AssertionResult, Args...> do_test(
     std::string_view src,
@@ -42,19 +46,6 @@ std::tuple<testing::AssertionResult, Args...> do_test(
     return std::tuple_cat(std::tuple{testing::AssertionSuccess()},
                           result->values());
 }
-
-#if !SCN_DISABLE_LOCALE
-struct comma_grouping_numpunct : std::numpunct<char> {
-    char do_thousands_sep() const override
-    {
-        return ',';
-    }
-    std::string do_grouping() const override
-    {
-        return "\3";
-    }
-};
-#endif
 
 template <typename T, typename = void>
 inline constexpr bool can_call_scan_int = false;
@@ -451,7 +442,7 @@ TEST(IntegerTest, WonkyInputWithThsep2)
 
 TEST(IntegerTest, TrailingThsepIsNotConsumedBeforeComma)
 {
-    const std::locale loc{std::locale::classic(), new comma_grouping_numpunct};
+    const auto loc = make_grouping_locale<char>();
 
     auto result = scn::scan<int, int>(loc, "1, 2", "{:L}, {}");
     ASSERT_THAT(result, Succeeded());
@@ -462,7 +453,7 @@ TEST(IntegerTest, TrailingThsepIsNotConsumedBeforeComma)
 }
 TEST(IntegerTest, TrailingThsepIsNotConsumedAfterGroups)
 {
-    const std::locale loc{std::locale::classic(), new comma_grouping_numpunct};
+    const auto loc = make_grouping_locale<char>();
 
     std::string_view input = "12,345, x";
     auto result = scn::scan<int>(loc, input, "{:L}");
@@ -472,7 +463,7 @@ TEST(IntegerTest, TrailingThsepIsNotConsumedAfterGroups)
 }
 TEST(IntegerTest, TrailingThsepIsNotConsumedWhenRepeated)
 {
-    const std::locale loc{std::locale::classic(), new comma_grouping_numpunct};
+    const auto loc = make_grouping_locale<char>();
 
     auto result = scn::scan<int>(loc, "1,,", "{:L}");
     ASSERT_THAT(result, Succeeded());
@@ -850,7 +841,7 @@ TEST(IntegerTest, Fuzz_RepeatedString)
 }
 TEST(IntegerTest, Fuzz_RepeatedDeque)
 {
-    std::deque<char> input{'0', '\n', '0'};
+    auto input = make_non_contiguous("0\n0");
 
     auto it = input.begin();
     auto result =
@@ -891,7 +882,7 @@ TEST(IntegerTest, Fuzz_RepeatedString2)
 }
 TEST(IntegerTest, Fuzz_RepeatedDeque2)
 {
-    std::deque<char> input{'\n', '0'};
+    auto input = make_non_contiguous("\n0");
 
     auto it = input.begin();
     auto result =
