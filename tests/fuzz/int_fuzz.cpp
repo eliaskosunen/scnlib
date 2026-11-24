@@ -18,8 +18,6 @@
 #include "fuzz.h"
 
 #include <charconv>
-#include <cstdio>
-#include <cstdlib>
 
 namespace scn::fuzz {
 template <typename CharT, typename Source>
@@ -40,11 +38,10 @@ void do_basic_run_for_source(Source&& source,
 }
 
 namespace {
-[[noreturn]] void fail(std::string_view token, int base, const char* what)
+[[noreturn]] void fail(std::string_view token, int base, std::string_view what)
 {
-    std::fprintf(stderr, "%s: token \"%.*s\", base %d\n", what,
-                 static_cast<int>(token.size()), token.data(), base);
-    std::abort();
+    fuzz_fail(std::string{what} + ": token \"" + std::string{token} +
+              "\", base " + std::to_string(base));
 }
 
 // Checks scnlib against std::from_chars on tokens that both must handle the
@@ -118,10 +115,6 @@ void run_from_chars_comparison(const std::uint8_t* data, std::size_t size)
 namespace {
 void run(const std::uint8_t* data, std::size_t size)
 {
-    if (size > max_input_bytes || size == 0) {
-        return;
-    }
-
     run_from_chars_comparison(data, size);
 
     const auto inputs = make_input_views(data, size);
@@ -143,9 +136,4 @@ void run(const std::uint8_t* data, std::size_t size)
 }  // namespace
 }  // namespace scn::fuzz
 
-extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
-                                      std::size_t size)
-{
-    scn::fuzz::run(data, size);
-    return 0;
-}
+SCN_FUZZ_ENTRY(scn::fuzz::run)

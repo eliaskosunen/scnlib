@@ -73,8 +73,8 @@ std::string do_run_line_by_line(Source& source,
                 }
                 if (res.error().code() !=
                     scn::scan_error::invalid_scanned_value) {
-                    throw std::runtime_error("scan failed with " +
-                                             std::string(res.error().msg()));
+                    fuzz_fail("scan failed with " +
+                              std::string(res.error().msg()));
                 }
                 // An empty line: the next scan checks for the line break
             }
@@ -88,22 +88,21 @@ std::string do_run_line_by_line(Source& source,
                 if (res.error().code() == scn::scan_error::end_of_input) {
                     break;
                 }
-                throw std::runtime_error("scan failed with " +
-                                         std::string(res.error().msg()));
+                fuzz_fail("scan failed with " + std::string(res.error().msg()));
             }
             if (res->value() != '\n') {
-                throw std::runtime_error("expected line break");
+                fuzz_fail("expected line break");
             }
             buffer.push_back('\n');
         }
 
         if (std::chrono::steady_clock::now() - start >=
             std::chrono::seconds{5}) {
-            throw std::runtime_error("operation timed out");
+            fuzz_fail("operation timed out");
         }
     }
     if (!is_valid_unicode) {
-        throw std::runtime_error("no error on invalid encoding");
+        fuzz_fail("no error on invalid encoding");
     }
     return buffer;
 }
@@ -120,8 +119,7 @@ std::string do_run_all(Source& source, std::string_view expected)
             expected.empty()) {
             return {};
         }
-        throw std::runtime_error("scan failed with " +
-                                 std::string(res.error().msg()));
+        fuzz_fail("scan failed with " + std::string(res.error().msg()));
     }
     return res->value();
 }
@@ -129,7 +127,7 @@ std::string do_run_all(Source& source, std::string_view expected)
 void check(std::string_view result, std::string_view expected)
 {
     if (result != expected) {
-        throw std::runtime_error("incorrect result");
+        fuzz_fail("incorrect result");
     }
 }
 
@@ -139,7 +137,7 @@ void run_file(std::string_view expected, bool is_valid_unicode)
         if (is_valid_unicode) {
             SCN_ENSURE(file.unsynced().empty());
             if (std::feof(file.file().value()) == 0) {
-                throw std::runtime_error("expected eof");
+                fuzz_fail("expected eof");
             }
         }
     };
@@ -171,7 +169,7 @@ void run_fstream(std::string_view expected, bool is_valid_unicode)
             char ch{};
             strm >> ch;
             if (!strm.eof()) {
-                throw std::runtime_error("expected eof");
+                fuzz_fail("expected eof");
             }
         }
     };
@@ -194,14 +192,7 @@ void run_fstream(std::string_view expected, bool is_valid_unicode)
 
 void run(const std::uint8_t* data, std::size_t size)
 {
-    if (size > max_input_bytes || size == 0) {
-        return;
-    }
-
-    std::vector<char> buffer{};
-    buffer.resize(size + 1);
-    std::memcpy(buffer.data(), data, size);
-    std::string_view input{buffer.data()};
+    const std::string_view input{reinterpret_cast<const char*>(data), size};
 
     {
         auto out =
@@ -215,12 +206,6 @@ void run(const std::uint8_t* data, std::size_t size)
     run_file(input, is_valid_unicode);
     run_fstream(input, is_valid_unicode);
 }
-
 }  // namespace
 
-extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
-                                      std::size_t size)
-{
-    run(data, size);
-    return 0;
-}
+SCN_FUZZ_ENTRY(run)

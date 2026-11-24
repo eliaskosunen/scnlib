@@ -15,10 +15,14 @@
 // This file is a part of scnlib:
 //     https://github.com/eliaskosunen/scnlib
 
-#include "fuzz.h"
+#include "common/fuzz_common.h"
 
-#include <scn/impl.h>
+#include <cmath>
+#include <cstring>
+#include <functional>
 #include <iomanip>
+#include <optional>
+#include <sstream>
 
 namespace {
 
@@ -29,23 +33,28 @@ void run_single(
     std::function<std::optional<scn::detail::type_identity_t<T>>(
         std::string_view)> from_string)
 {
+    auto fail = [&](const std::string& message) {
+        scn::fuzz::print_hex("value", &expected, sizeof(T));
+        scn::fuzz::fuzz_fail(message);
+    };
+
     auto str = to_string(expected);
     if (auto parsed = from_string(str)) {
         if (std::isnan(expected)) {
             if (!std::isnan(*parsed)) {
-                throw std::runtime_error("NaN-ness of value not preserved");
+                fail("NaN-ness of value not preserved");
             }
         }
         SCN_GCC_COMPAT_PUSH
         SCN_GCC_COMPAT_IGNORE("-Wfloat-equal")
         else if (*parsed != expected)
         {
-            throw std::runtime_error("Non-roundtrip parse with input: " + str);
+            fail("Non-roundtrip parse with input: " + str);
         }
         SCN_GCC_COMPAT_POP
     }
     else {
-        throw std::runtime_error("Failed to parse input: " + str);
+        fail("Failed to parse input: " + str);
     }
 }
 

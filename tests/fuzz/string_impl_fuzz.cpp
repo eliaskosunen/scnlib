@@ -15,9 +15,7 @@
 // This file is a part of scnlib:
 //     https://github.com/eliaskosunen/scnlib
 
-#include "fuzz.h"
-
-#include <scn/impl.h>
+#include "common/fuzz_common.h"
 
 namespace {
 template <typename Cb>

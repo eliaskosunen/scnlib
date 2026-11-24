@@ -50,17 +50,6 @@ namespace {
 constexpr std::uint8_t custom_format_mode = 1;
 
 template <typename CharT>
-std::basic_string<CharT> widen(std::string_view str)
-{
-    std::basic_string<CharT> result;
-    result.reserve(str.size());
-    for (char ch : str) {
-        result.push_back(static_cast<CharT>(static_cast<unsigned char>(ch)));
-    }
-    return result;
-}
-
-template <typename CharT>
 void run_with_custom_format(std::string_view format, std::string_view data)
 {
     // Both as is, and as the contents of a replacement field
@@ -87,10 +76,6 @@ void run_with_custom_format(const std::uint8_t* data, std::size_t size)
 
 void run(const std::uint8_t* data, std::size_t size)
 {
-    if (size > max_input_bytes || size == 0) {
-        return;
-    }
-
     if (data[0] == custom_format_mode) {
         run_with_custom_format(data, size);
         return;
@@ -131,9 +116,4 @@ void run(const std::uint8_t* data, std::size_t size)
 }  // namespace
 }  // namespace scn::fuzz
 
-extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
-                                      std::size_t size)
-{
-    scn::fuzz::run(data, size);
-    return 0;
-}
+SCN_FUZZ_ENTRY(scn::fuzz::run)

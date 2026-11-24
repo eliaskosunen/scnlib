@@ -17,12 +17,7 @@
 
 #pragma once
 
-#include <scn/impl.h>
-#include <scn/istream.h>
-#include <scn/scan.h>
-#include <scn/xchar.h>
-
-#include "../common/source_io.h"
+#include "common/fuzz_common.h"
 
 #include <algorithm>
 #include <deque>
@@ -44,44 +39,6 @@ constexpr auto get_default_format_string()
     else {
         return default_wide_format_string;
     }
-}
-
-inline constexpr const std::size_t max_input_bytes = 4096;
-
-struct input_views {
-    std::string narrow;
-    // Byte-by-byte widened
-    std::wstring wide_copied;
-    // Bitwise reinterpreted
-    std::wstring wide_reinterpreted;
-    // Transcoded to utf16/utf32, may be empty if `narrow` is invalid utf8
-    std::wstring wide_transcoded;
-};
-
-inline input_views make_input_views(const std::uint8_t* data, std::size_t size)
-{
-    SCN_EXPECT(size <= max_input_bytes);
-
-    std::string narrow(size, '\0');
-    std::memcpy(&narrow[0], data, size);
-
-    std::wstring wcopied{};
-    wcopied.reserve(size);
-    for (char ch : narrow) {
-        wcopied.push_back(static_cast<wchar_t>(ch));
-    }
-
-    const auto wreinterpret_size =
-        size < sizeof(wchar_t) ? 1 : (size / sizeof(wchar_t));
-    std::wstring wreinterpreted(wreinterpret_size, L'\0');
-    std::memcpy(wreinterpreted.data(), data,
-                std::min(size, wreinterpret_size * sizeof(wchar_t)));
-
-    std::wstring wtranscoded{};
-    scn::impl::transcode_to_string(std::string_view{narrow}, wtranscoded);
-
-    return {std::move(narrow), std::move(wcopied), std::move(wreinterpreted),
-            std::move(wtranscoded)};
 }
 
 template <typename CharT, typename Source>

@@ -2,13 +2,13 @@ if(NOT SCN_FUZZING)
     return()
 endif()
 
+add_subdirectory(common)
+
 function(add_fuzzer name)
     add_executable(scn_fuzz_${name} fuzz.h ${name}_fuzz.cpp)
-    target_link_libraries(scn_fuzz_${name} PRIVATE scn scn_internal)
+    target_link_libraries(scn_fuzz_${name} PRIVATE scn_fuzz_common)
     if(SCN_FUZZING_LDFLAGS)
         target_link_options(scn_fuzz_${name} PRIVATE ${SCN_FUZZING_LDFLAGS})
-    else()
-        target_link_libraries(scn_fuzz_${name} PRIVATE scn_fuzzer)
     endif()
 
     if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")

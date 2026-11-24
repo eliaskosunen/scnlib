@@ -34,10 +34,6 @@ void do_basic_run_for_source(Source&& source,
 namespace {
 void run(const std::uint8_t* data, std::size_t size)
 {
-    if (size > max_input_bytes || size == 0) {
-        return;
-    }
-
     const auto inputs = make_input_views(data, size);
 
     auto f = format_strings_type<char>{"{}",     "{:s}",       "{:.64c}",
@@ -67,9 +63,4 @@ void run(const std::uint8_t* data, std::size_t size)
 }  // namespace
 }  // namespace scn::fuzz
 
-extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
-                                      std::size_t size)
-{
-    scn::fuzz::run(data, size);
-    return 0;
-}
+SCN_FUZZ_ENTRY(scn::fuzz::run)

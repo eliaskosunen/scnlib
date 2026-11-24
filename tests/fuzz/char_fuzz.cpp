@@ -15,9 +15,10 @@
 // This file is a part of scnlib:
 //     https://github.com/eliaskosunen/scnlib
 
-#include "fuzz.h"
+#include "common/fuzz_common.h"
 
 #include <array>
+#include <deque>
 
 namespace {
 constexpr std::size_t max_input_bytes = 1024;
@@ -45,10 +46,6 @@ void scan_all_types(Source&& source)
 
 void run(const std::uint8_t* data, std::size_t size)
 {
-    if (size > max_input_bytes) {
-        return;
-    }
-
     const auto input =
         std::string_view{reinterpret_cast<const char*>(data), size};
     scan_all_types(input);
@@ -57,9 +54,4 @@ void run(const std::uint8_t* data, std::size_t size)
 }
 }  // namespace
 
-extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
-                                      std::size_t size)
-{
-    run(data, size);
-    return 0;
-}
+SCN_FUZZ_ENTRY_SIZED(run, 0, max_input_bytes)

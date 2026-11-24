@@ -1,0 +1,5 @@
+add_library(scn_fuzz_common STATIC fuzz_common.cpp)
+target_link_libraries(scn_fuzz_common PUBLIC scn scn_internal)
+if(NOT SCN_FUZZING_LDFLAGS)
+    target_link_libraries(scn_fuzz_common PUBLIC scn_fuzzer)
+endif()
