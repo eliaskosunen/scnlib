@@ -18,7 +18,7 @@
 #include <scn/istream.h>
 #include <scn/xchar.h>
 
-#include "test_common.h"
+#include "../test_common.h"
 
 #if !SCN_DISABLE_IOSTREAM
 

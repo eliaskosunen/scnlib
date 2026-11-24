@@ -19,7 +19,7 @@
 
 #include <iostream>
 
-#include "wrapped_gtest.h"
+#include "../wrapped_gtest.h"
 
 template <typename T>
 static std::optional<T> read_scn()

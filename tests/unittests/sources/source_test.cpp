@@ -15,7 +15,7 @@
 // This file is a part of scnlib:
 //     https://github.com/eliaskosunen/scnlib
 
-#include "test_common.h"
+#include "../test_common.h"
 
 #include <scn/scan.h>
 

@@ -36,7 +36,7 @@
 #include <unistd.h>
 #endif
 
-#include "wrapped_gtest.h"
+#include "../wrapped_gtest.h"
 
 namespace {
 
