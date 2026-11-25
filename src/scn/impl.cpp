@@ -386,7 +386,7 @@ SCN_PUBLIC scan_cfile_buffer::scan_cfile_buffer(std::FILE* file)
         return;
     }
     auto f = impl::stdio_file_interface{m_file};
-    stdio_file_buffer_interface::construct(f, this->m_source_error);
+    stdio_file_buffer_interface::construct(f);
 }
 
 SCN_PUBLIC scan_cfile_buffer::~scan_cfile_buffer()
@@ -475,10 +475,20 @@ SCN_PUBLIC scan_file_buffer::scan_file_buffer(scan_file& file)
         return;
     }
 
-    // If the file can't be read from, the unsynced characters stay in the
-    // file. Scanning fails before syncing, so they would be lost from the
-    // buffer.
     if (!this->m_source_error) {
+        return;
+    }
+    if (m_unsynced.empty()) {
+        return;
+    }
+    // If the file isn't open for reading, a scan would read the unsynced
+    // characters, and fail only when it reads from the file. The sync after
+    // that failure would put the unsynced characters back into the file, so
+    // the mode is checked here, before the scan starts. Looking up the mode is
+    // a system call, so it's done only when there are unsynced characters.
+    if (impl::stdio_file_interface{m_file}.is_never_readable()) {
+        this->m_source_error = detail::unexpected_scan_error(
+            scan_error::invalid_source_state, impl::file_not_readable_message);
         return;
     }
     // The unsynced characters have already been consumed from the file

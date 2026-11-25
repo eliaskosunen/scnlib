@@ -390,6 +390,64 @@ TEST(FileTest, SyncWithNonSeekableFile)
 }
 #endif  // SCN_POSIX || SCN_WINDOWS
 
+#if SCN_POSIX
+// A write-only file, from which reading fails
+unique_file open_write_only_file()
+{
+    return unique_file{std::fopen("/dev/null", "w")};
+}
+
+// Opening a directory for reading succeeds, but reading from it fails
+unique_file open_directory_file()
+{
+    return unique_file{std::fopen("/", "r")};
+}
+
+TEST(FileTest, ScanFromWriteOnlyRawFileFails)
+{
+    const auto handle = open_write_only_file();
+    ASSERT_NE(handle, nullptr);
+
+    auto result = scn::scan<int>(handle.get(), "{}");
+    ASSERT_THAT(result, FailedWith(scn::scan_error::invalid_source_state));
+    EXPECT_STREQ(result.error().msg(), scn::impl::file_not_readable_message);
+}
+
+TEST(FileTest, ScanFileFromWriteOnlyFileFails)
+{
+    const auto handle = open_write_only_file();
+    ASSERT_NE(handle, nullptr);
+
+    scn::scan_file file{handle.get()};
+    auto result = scn::scan<int>(file, "{}");
+    ASSERT_THAT(result, FailedWith(scn::scan_error::invalid_source_state));
+    EXPECT_STREQ(result.error().msg(), scn::impl::file_not_readable_message);
+    EXPECT_TRUE(file.unsynced().empty());
+}
+
+// Reading from a directory fails with EISDIR, which sets the error flag
+TEST(FileTest, ScanFromRawFileWithReadErrorReportsFerror)
+{
+    const auto handle = open_directory_file();
+    ASSERT_NE(handle, nullptr);
+
+    auto result = scn::scan<int>(handle.get(), "{}");
+    ASSERT_THAT(result, FailedWith(scn::scan_error::invalid_source_state));
+    EXPECT_STREQ(result.error().msg(), "Failed to read FILE, ferror true");
+}
+
+TEST(FileTest, ScanFileWithReadErrorReportsFerror)
+{
+    const auto handle = open_directory_file();
+    ASSERT_NE(handle, nullptr);
+
+    scn::scan_file file{handle.get()};
+    auto result = scn::scan<int>(file, "{}");
+    ASSERT_THAT(result, FailedWith(scn::scan_error::invalid_source_state));
+    EXPECT_STREQ(result.error().msg(), "Failed to read FILE, ferror true");
+}
+#endif  // SCN_POSIX
+
 TEST(FileTest, ResultSource)
 {
     buffered_temporary_file temporary{"12 34", 0};

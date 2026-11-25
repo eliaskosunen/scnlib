@@ -22,6 +22,7 @@
 #include <scn/xchar.h>
 
 #include <algorithm>
+#include <cerrno>
 #include <cfenv>
 #include <clocale>
 #include <cmath>
@@ -1222,6 +1223,16 @@ struct stdio_file_interface_base {
     }
 #endif
 
+#if SCN_POSIX
+    SCN_NODISCARD static bool is_write_only(int fd)
+    {
+        // The access mode is a value, not a set of flags: mask it out of the
+        // file status flags before comparing. A failed fcntl returns -1,
+        // which counts as readable.
+        return (fcntl(fd, F_GETFL) & O_ACCMODE) == O_WRONLY;
+    }
+#endif
+
     File* file;
 };
 
@@ -1241,10 +1252,17 @@ struct stdio_file_interface_impl<File, default_file_tag>
     static constexpr void lock() {}
     static constexpr void unlock() {}
 
+#if SCN_POSIX
+    SCN_NODISCARD bool is_never_readable() const
+    {
+        return this->is_write_only(fileno(this->file));
+    }
+#else
     SCN_NODISCARD static constexpr bool is_never_readable()
     {
         return false;
     }
+#endif
 
     SCN_NODISCARD static constexpr bool has_buffering()
     {
@@ -1274,7 +1292,6 @@ struct stdio_file_interface_impl<File, default_file_tag>
 
     SCN_NODISCARD expected<char, stdio_file_error> read_one()
     {
-        SCN_EXPECT(!is_never_readable());
         std::clearerr(this->file);
         auto res = std::fgetc(this->file);
         if (SCN_UNLIKELY(res == EOF)) {
@@ -1314,9 +1331,7 @@ struct posix_stdio_file_interface : stdio_file_interface_base<File> {
     SCN_NODISCARD bool is_never_readable() const
     {
         errno = 0;
-        int fd = fileno_unlocked(this->file);
-        int accmode = fcntl(fd, F_GETFL) & O_ACCMODE;
-        return accmode == O_WRONLY;
+        return this->is_write_only(fileno_unlocked(this->file));
     }
 #else
     SCN_NODISCARD bool is_never_readable()
@@ -1492,19 +1507,16 @@ template <typename F>
 inline constexpr bool
     is_seekable_file<F, std::void_t<decltype(SCN_DECLVAL(F&).tell())>> = true;
 
+inline constexpr const char* file_not_readable_message =
+    "Failed to read FILE, not opened for reading";
+
 template <typename CharT, typename FileInterface>
 struct file_buffer_interface {
     using char_type = CharT;
 
-    static void construct(FileInterface& file,
-                          scan_expected<void>& source_error)
+    static void construct(FileInterface& file)
     {
         file.lock();
-        if (file.is_never_readable()) {
-            source_error = detail::unexpected_scan_error(
-                scan_error::invalid_source_state,
-                "Failed to read FILE, not opened for reading");
-        }
     }
 
     static void destruct(FileInterface& file)
@@ -1538,9 +1550,7 @@ struct file_buffer_interface {
             // flags, which hides the failure, and can join data read before
             // and after it.
             if (file.has_error()) {
-                source_error = detail::unexpected_scan_error(
-                    scan_error::invalid_source_state,
-                    "Failed to read FILE, ferror true");
+                source_error = read_error(file);
             }
             putback_buffer.append(previous_view.begin(), previous_view.end());
             current_view = {};
@@ -1550,9 +1560,7 @@ struct file_buffer_interface {
         auto res = file.read_one();
         if (!res) {
             if (res.error() == stdio_file_error::error) {
-                source_error = detail::unexpected_scan_error(
-                    scan_error::invalid_source_state,
-                    "Failed to read FILE, ferror true");
+                source_error = read_error(file);
             }
             putback_buffer.append(previous_view.begin(), previous_view.end());
             current_view = {};
@@ -1603,6 +1611,26 @@ struct file_buffer_interface {
     }
 
 private:
+    // The error for a failed read from `file`, with its own message for a file
+    // that wasn't opened for reading. Looking up the mode of the file is a
+    // system call, so it's done only here, after a read has failed, and by
+    // `scan_file_buffer` when it has unsynced characters.
+    static unexpected<scan_error> read_error(FileInterface& file)
+    {
+        // The lookup can overwrite `errno`, which tells the caller why
+        // the read failed
+        const int read_errno = errno;
+        const bool never_readable = file.is_never_readable();
+        errno = read_errno;
+        if (never_readable) {
+            return detail::unexpected_scan_error(
+                scan_error::invalid_source_state, file_not_readable_message);
+        }
+        return detail::unexpected_scan_error(
+            scan_error::invalid_source_state,
+            "Failed to read FILE, ferror true");
+    }
+
     // If `true`, `view` points into the file's buffer, and hasn't been
     // consumed from the file yet. If `false`, `view` has already been consumed
     // from the file (e.g., a single character read with `read_one`).

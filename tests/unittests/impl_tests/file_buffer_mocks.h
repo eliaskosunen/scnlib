@@ -379,7 +379,7 @@ public:
     mock_file_buffer(MockFile& file)
         : base(base::non_contiguous_tag{}), m_file(file)
     {
-        interface::construct(m_file, m_source_error);
+        interface::construct(m_file);
     }
 
     ~mock_file_buffer() override
