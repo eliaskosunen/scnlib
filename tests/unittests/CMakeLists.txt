@@ -44,8 +44,8 @@ make_scn_test(
     error_test.cpp
     expected_test.cpp
     float_test.cpp
-    format_string_test.cpp
     format_string_parser_test.cpp
+    format_string_test.cpp
     integer_test.cpp
     input_map_test.cpp
     istream_scanner_test.cpp
@@ -54,6 +54,7 @@ make_scn_test(
     ranges_test.cpp
     regex_test.cpp
     result_test.cpp
+    scan_int_test.cpp
     scan_test.cpp
     sources/istream_source_test.cpp
     sources/source_test.cpp
