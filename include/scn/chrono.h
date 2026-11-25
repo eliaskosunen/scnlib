@@ -91,7 +91,7 @@ SCN_BEGIN_NAMESPACE
  * <tr><th>Specifier</th> <th>Meaning</th></tr>
  * <tr><td>`%%`</td> <td>A literal `%`</td></tr>
  * <tr><td>`%%n`, `%%t`</td> <td>Whitespace, like a space</td></tr>
- * <tr><td>`%%Y`</td> <td>Year, exactly four digits</td></tr>
+ * <tr><td>`%%Y`</td> <td>Year, one to four digits, without a sign</td></tr>
  * <tr><td>`%%y`</td> <td>Year within a century, two digits.
  * Without `%%C`, `69`-`99` means 1969-1999, and `00`-`68` means 2000-2068.
  * </td></tr>

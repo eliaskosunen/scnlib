@@ -121,6 +121,7 @@ scn::scan<...>(in, ...);
  * In release builds (with `NDEBUG`), internal assertions are no longer turned into optimizer assumptions
  * Floating-point error messages no longer name the backend (fast_float, `std::from_chars`, or `std::strtod`)
  * `%j` and `%Z` in the format string of a `time_point` are now format string errors, instead of always failing when scanning
+ * `%Y` in chrono format strings now reads one to four digits, like `std::chrono::parse`
  * A read error from a C `FILE` now fails the scan, instead of being treated as the end of the input
  * On POSIX, if a C `FILE` is a regular file or a block device, and a scan can't put all of its unused characters
    back into it with `ungetc` (e.g., more than about 1 KiB on musl), the scan now seeks back over the rest.

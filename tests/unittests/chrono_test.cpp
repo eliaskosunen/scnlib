@@ -133,6 +133,28 @@ TEST(ChronoScanTest, ShortYearAndCentury)
         Failed());
 }
 
+TEST(ChronoScanTest, FullYearDigits)
+{
+    auto year = scn::scan<scn::year>("5", "{:%Y}");
+    ASSERT_THAT(year, Succeeded());
+    EXPECT_EQ(year->value(), scn::year{5});
+
+    auto ymd = scn::scan<scn::year_month_day>("999-01-01", "{:%F}");
+    ASSERT_THAT(ymd, Succeeded());
+    EXPECT_EQ(ymd->value().year(), scn::year{999});
+    EXPECT_EQ(ymd->value().month(), scn::January);
+    EXPECT_EQ(ymd->value().day(), scn::day{1});
+
+    auto result = scn::scan<scn::year, int>("20245", "{:%Y}{}");
+    ASSERT_THAT(result, Succeeded());
+    auto [stopped_year, rest] = result->values();
+    EXPECT_EQ(stopped_year, scn::year{2024});
+    EXPECT_EQ(rest, 5);
+
+    EXPECT_THAT(scn::scan<scn::year>("-5", "{:%Y}"), Failed());
+    EXPECT_THAT(scn::scan<scn::year>("+2024", "{:%Y}"), Failed());
+}
+
 TEST(ChronoScanTest, Time24HClock)
 {
     auto result = scn::scan<std::tm>("09:30", "{:%H:%M}");

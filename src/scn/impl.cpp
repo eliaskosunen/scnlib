@@ -3483,7 +3483,7 @@ public:
         SCN_UNUSED(sys);
 #endif
 
-        int yr = read_classic_unsigned_integer(4, 4);
+        int yr = read_classic_unsigned_integer(1, 4);
         setter::set_full_year(*this, m_tm, m_st, yr);
     }
     void on_short_year(numeric_system sys = numeric_system::standard)
