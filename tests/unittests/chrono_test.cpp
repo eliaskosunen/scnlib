@@ -197,6 +197,22 @@ TEST(ChronoScanTest, Time12HClock)
     EXPECT_EQ(result->value().tm_sec, 3);
 }
 
+TEST(ChronoScanTest, AmPmCaseInsensitive)
+{
+    auto result = scn::scan<std::tm>("12 A.M.", "{:%I %p}");
+    ASSERT_THAT(result, Succeeded());
+    EXPECT_EQ(result->value().tm_hour, 0);
+
+    result = scn::scan<std::tm>("12a.m.", "{:%I %p}");
+    ASSERT_THAT(result, Succeeded());
+    EXPECT_EQ(result->value().tm_hour, 0);
+
+    // 0x0E is '.' (0x2E) without the bit that distinguishes letter case.
+    // A case-insensitive comparison that only masks that bit would wrongly
+    // accept it as the '.' in "a.m.".
+    EXPECT_THAT(scn::scan<std::tm>("12a\x0Em\x0E", "{:%I %p}"), Failed());
+}
+
 TEST(ChronoScanTest, MonthByName)
 {
     auto result = scn::scan<std::tm>("Jan", "{:%B}");

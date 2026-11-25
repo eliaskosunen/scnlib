@@ -19,6 +19,7 @@
 #include "test_locale.h"
 
 #include <scn/scan.h>
+#include <scn/xchar.h>
 
 #include <array>
 #include <deque>
@@ -282,6 +283,42 @@ TEST(IntegerTest, HexNoPrefixFollowedByNonDigit)
     EXPECT_TRUE(check_scan_fails("fg", "{}"));
     EXPECT_TRUE(check_scan_fails("fg", "{:d}"));
     EXPECT_TRUE(check_scan_fails("fg", "{:i}"));
+}
+
+TEST(IntegerTest, UppercasePrefix)
+{
+    EXPECT_TRUE(check_prefix_scan("0X1F", "{:i}", 4, 0x1f));
+}
+
+// Only letters match case-insensitively in a base prefix.
+// 0x10 is '0' (0x30) with the case bit (0x20) flipped, but isn't a letter,
+// so it doesn't match the '0' of the prefix.
+TEST(IntegerTest, PrefixDigitIsNotCaseFolded)
+{
+    EXPECT_THAT(scn::scan<int>("\x10x1f", "{:i}"),
+                FailedWith(scn::scan_error::invalid_scanned_value));
+    const auto input = make_non_contiguous("\x10x1f");
+    EXPECT_THAT(scn::scan<int>(input, "{:i}"),
+                FailedWith(scn::scan_error::invalid_scanned_value));
+}
+
+// A wide character isn't matched to a prefix letter by its low byte alone.
+// U+0158 has 'X' (0x58) as its low byte, but it isn't the prefix letter,
+// so "0" is read as the value, and the character is left unread.
+TEST(IntegerTest, WidePrefixLetterIsNotMatchedByLowByte)
+{
+    const std::wstring contiguous{L'0', L'Ř'};
+    const auto non_contiguous = make_non_contiguous(contiguous);
+
+    auto from_contiguous = scn::scan<int>(contiguous, L"{:i}");
+    ASSERT_THAT(from_contiguous, Succeeded());
+    EXPECT_EQ(from_contiguous->value(), 0);
+    EXPECT_EQ(*from_contiguous->begin(), L'Ř');
+
+    auto from_deque = scn::scan<int>(non_contiguous, L"{:i}");
+    ASSERT_THAT(from_deque, Succeeded());
+    EXPECT_EQ(from_deque->value(), 0);
+    EXPECT_EQ(*from_deque->begin(), L'Ř');
 }
 
 #if SCN_HAS_INT128

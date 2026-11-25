@@ -346,6 +346,8 @@ scn::scan<...>(in, ...);
  * Fix `long double` hexfloats close to the smallest subnormal value: with musl, a value rounding to zero
    wasn't reported as an underflow, and with a double-double `long double` (PowerPC), an exact half of the smallest
    subnormal value gave 2^-970
+ * Fix the case-insensitive match of a base prefix accepting the byte `0x10` for the digit `0`
+   with contiguous sources, and the chrono `%p` accepting `0x0E` for the `.` in `a.m.`
  * `%Ou` is now accepted in chrono format strings, `%OW` is no longer scanned as a weekday,
    and `%z` rejects minutes above 59
  * Fix a custom scanner that inherits from a built-in one (like `scn::scanner<int>`) accepting

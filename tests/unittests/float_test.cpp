@@ -289,6 +289,18 @@ TEST(FloatTest, InvalidFloat)
     ASSERT_THAT(result, FailedWith(scn::scan_error::invalid_scanned_value));
 }
 
+// Only letters match case-insensitively in the base prefix.
+// 0x10 is '0' (0x30) with the case bit (0x20) flipped, but isn't a letter,
+// so it doesn't match the '0' of the prefix.
+TEST(FloatTest, HexPrefixDigitIsNotCaseFolded)
+{
+    EXPECT_THAT(scn::scan<double>("\x10x2", "{:a}"),
+                FailedWith(scn::scan_error::invalid_scanned_value));
+    auto result = scn::scan<double>("0X2P1", "{:a}");
+    ASSERT_THAT(result, Succeeded());
+    EXPECT_EQ(result->value(), 4.0);
+}
+
 TEST(FloatTest, EmptyInput)
 {
     auto result = scn::scan<double>("", "{}");

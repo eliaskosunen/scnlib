@@ -4200,9 +4200,9 @@ private:
             while (i < options_available) {
                 bool is_mismatch = options[i].first.size() <= chars_consumed;
                 if (!is_mismatch) {
-                    const auto cmp = static_cast<unsigned>(
-                        ch ^ options[i].first[chars_consumed]);
-                    is_mismatch = cmp != 0 && cmp != 32;
+                    is_mismatch = impl::ascii_tolower(ch) !=
+                                  static_cast<CharT>(impl::ascii_tolower(
+                                      options[i].first[chars_consumed]));
                 }
                 if (is_mismatch) {
                     std::rotate(

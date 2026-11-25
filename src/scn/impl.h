@@ -3239,16 +3239,16 @@ auto read_matching_string(Range range,
     return it;
 }
 
-// Ripped from fast_float
-constexpr bool fast_streq_nocase(const char* a, const char* b, std::size_t len)
+template <typename CharT>
+constexpr CharT ascii_tolower(CharT ch)
 {
-    unsigned char running_diff{0};
-    for (std::size_t i = 0; i < len; ++i) {
-        running_diff |= static_cast<unsigned char>(a[i] ^ b[i]);
+    if (ch < 'A' || ch > 'Z') {
+        return ch;
     }
-    return running_diff == 0 || running_diff == 32;
+    return static_cast<CharT>(ch + static_cast<CharT>('a' - 'A'));
 }
 
+// `str` must be lowercase
 template <typename Range>
 auto read_matching_string_classic_nocase(Range range, std::string_view str)
     -> parse_expected<ranges::iterator_t<Range>>
@@ -3260,21 +3260,15 @@ auto read_matching_string_classic_nocase(Range range, std::string_view str)
         if (range.size() < str.size()) {
             return unexpected(make_eof_parse_error(eof_error::eof));
         }
-        if (!fast_streq_nocase(range.data(), str.data(), str.size())) {
-            return unexpected(parse_error::error);
+        for (std::size_t i = 0; i < str.size(); ++i) {
+            if (ascii_tolower(range.data()[i]) != str[i]) {
+                return unexpected(parse_error::error);
+            }
         }
         return ranges::next(range.begin(),
                             static_cast<std::ptrdiff_t>(str.size()));
     }
     else {
-        auto ascii_tolower = [](char_type ch) -> char_type {
-            if (ch < 'A' || ch > 'Z') {
-                return ch;
-            }
-            return static_cast<char_type>(ch +
-                                          static_cast<char_type>('a' - 'A'));
-        };
-
         auto it = range.begin();
         for (char expected_char : str) {
             if (it == range.end()) {

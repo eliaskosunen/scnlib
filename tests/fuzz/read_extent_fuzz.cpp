@@ -297,40 +297,9 @@ void check_text(std::string_view format,
 #endif
 }
 
-// Returns the length in bytes of the whitespace character at the start of the
-// text, or 0 if the text doesn't start with one.
-std::size_t whitespace_length(std::string_view text)
-{
-    if (text.empty()) {
-        return 0;
-    }
-    const auto first = scn::impl::is_first_char_space(text);
-    if (!first.is_space) {
-        return 0;
-    }
-    return static_cast<std::size_t>(first.iterator - text.begin());
-}
-
 bool has_whitespace(std::string_view text)
 {
-    for (std::size_t i = 0; i < text.size(); ++i) {
-        if (whitespace_length(text.substr(i)) != 0) {
-            return true;
-        }
-    }
-    return false;
-}
-
-bool is_all_whitespace(std::string_view text)
-{
-    while (!text.empty()) {
-        const auto length = whitespace_length(text);
-        if (length == 0) {
-            return false;
-        }
-        text.remove_prefix(length);
-    }
-    return true;
+    return scn::impl::find_classic_space_narrow_fast(text) != text.end();
 }
 
 // Builds the value text from the bytes after the selector byte.
@@ -366,19 +335,7 @@ bool make_text(std::string_view rest,
             return false;
         }
     }
-    if (text.size() < min_text_length) {
-        return false;
-    }
-    // The byte 0x10 is accepted as the digit '0' of a hexfloat prefix by the
-    // contiguous scan path only. Remove this when that is fixed.
-    if (text.find('\x10') != std::string::npos) {
-        return false;
-    }
-    // A text of only whitespace is skipped: the scan skips it and hits the
-    // end of the data, but the baseline goes on to read the extra character,
-    // so the two results would differ legitimately.
-    return !(whitespace == whitespace_policy::allowed &&
-             is_all_whitespace(text));
+    return text.size() >= min_text_length;
 }
 
 // Texts shorter than `min_text_length` are skipped, because the scan can't
