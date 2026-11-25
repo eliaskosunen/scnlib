@@ -157,10 +157,6 @@ TYPED_TEST_SUITE_P(DifferentialSourceTest);
 
 TYPED_TEST_P(DifferentialSourceTest, TwoIntegersAndWord)
 {
-    if (TypeParam::single_pass) {
-        GTEST_SKIP() << "Known issue: a scan from the range of an earlier scan "
-                        "drops what that scan read ahead";
-    }
     TypeParam source{"1 23ab"};
     ASSERT_TRUE(source.ok());
 
@@ -236,10 +232,6 @@ TYPED_TEST_P(DifferentialSourceTest, Utf8Words)
 // A `char32_t` reads a whole code point, also next to a digit
 TYPED_TEST_P(DifferentialSourceTest, Utf8CodePoints)
 {
-    if (TypeParam::single_pass) {
-        GTEST_SKIP() << "Known issue: a scan from the range of an earlier scan "
-                        "drops what that scan read ahead";
-    }
     TypeParam source{"é5ü 日😀"};
     ASSERT_TRUE(source.ok());
 

@@ -539,4 +539,62 @@ TEST(CustomTypeTest, IteratorBeforeStartOfFieldNonContiguous)
             << fmt;
     }
 }
+
+// Scans its value by calling `scn::scan<int>` on `ctx.range()`,
+// instead of reading from the context directly.
+struct delegating_int_wrapper {
+    int value{};
+};
+}  // namespace
+
+template <>
+struct scn::scanner<delegating_int_wrapper, char> {
+    template <typename ParseCtx>
+    constexpr auto parse(ParseCtx& pctx) -> typename ParseCtx::iterator
+    {
+        return pctx.begin();
+    }
+
+    template <typename Context>
+    auto scan(delegating_int_wrapper& val, Context& ctx) const
+        -> scn::scan_expected<typename Context::iterator>
+    {
+        auto result = scn::scan<int>(ctx.range(), "{}");
+        if (!result) {
+            return scn::unexpected(result.error());
+        }
+        val.value = result->value();
+        return result->begin();
+    }
+};
+
+namespace {
+// The nested scan syncs the buffer of the outer scan, which syncs it again
+// when it ends. The second sync must not keep what the first one left over.
+TEST(CustomTypeTest, DelegatingFromInputRangeLeavesNothingBehind)
+{
+    auto input = scn::ranges::views::to_input(std::string_view{"12 34"});
+    auto result = scn::scan<delegating_int_wrapper, int>(input, "{} {}");
+    ASSERT_THAT(result, Succeeded());
+    auto [first, second] = result->values();
+    EXPECT_EQ(first.value, 12);
+    EXPECT_EQ(second, 34);
+    EXPECT_EQ(collect(result->range()), "");
+}
+
+// The `double` scan has to read the `x` to see that there's no exponent,
+// so the next scan reads only what was left in the buffer
+TEST(CustomTypeTest, ChainedScansFromInputRange)
+{
+    auto input = scn::ranges::views::to_input(std::string_view{"1e+x"});
+    auto number = scn::scan<double>(input, "{}");
+    ASSERT_THAT(number, Succeeded());
+    EXPECT_EQ(number->value(), 1.0);
+
+    auto rest = std::move(number->range());
+    auto character = scn::scan<char>(rest, "{}");
+    ASSERT_THAT(character, Succeeded());
+    EXPECT_EQ(character->value(), 'e');
+    EXPECT_EQ(collect(character->range()), "+x");
+}
 }  // namespace

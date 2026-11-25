@@ -7101,6 +7101,9 @@ private:
                 m_prelude, position, this->chars_available(),
                 this->m_current_view, this->m_putback_buffer);
         }
+        else {
+            m_prelude.clear();
+        }
         return true;
     }
 
@@ -9441,17 +9444,17 @@ template <typename SourceRange,
 auto make_vscan_result(SourceRange&& source, Buffer& buffer, std::ptrdiff_t)
     -> borrowed_flattened_concat_tail_subrange_t<SourceRange>
 {
-    using R = remove_cvref_t<SourceRange>;
     if (buffer.get_iterator()._is_first()) {
         auto it = SCN_MOVE(buffer.get_iterator()._get_first());
         auto& s = source._get_first();
         s.base().erase(s.begin(), it);
+        s.base().insert(0, buffer.get_prelude());
         return ranges::pair_concat_view{SCN_MOVE(s),
                                         SCN_MOVE(source._get_second())};
     }
 
     return ranges::pair_concat_view{
-        ranges::owning_view{std::basic_string<detail::char_t<R>>{}},
+        ranges::owning_view{SCN_MOVE(buffer.get_prelude())},
         ranges::subrange{SCN_MOVE(buffer.get_iterator()._get_second()),
                          ranges::end(source._get_second())}};
 }
