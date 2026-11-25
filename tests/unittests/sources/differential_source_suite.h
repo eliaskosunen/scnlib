@@ -27,8 +27,6 @@
 //  - `name`,
 //  - `single_pass`: whether the source is an input-only range,
 //  - `contiguous`: whether the source is contiguous,
-//  - `file_or_stream`: whether the source is a file or a stream, which is
-//    scanned again after each scan, and not a range,
 //  - `ok()`: whether the source could be created (a temporary file or a pipe
 //    can fail to open),
 //  - `scan<Ts...>(format)`: scans from where the last scan stopped, and
@@ -332,10 +330,6 @@ TYPED_TEST_P(DifferentialSourceTest, ThrowingScanner)
                  std::runtime_error);
     if (TypeParam::single_pass) {
         return;
-    }
-    if (TypeParam::file_or_stream) {
-        GTEST_SKIP() << "Known issue: the characters that a throwing scanner "
-                        "took are not given back";
     }
     EXPECT_TRUE(TestFixture::check_word(source, "{}", "abcdef"));
     EXPECT_TRUE(TestFixture::check_word(source, " {}", "ghi"));

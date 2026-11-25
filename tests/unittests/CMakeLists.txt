@@ -64,6 +64,7 @@ make_scn_test(
     sources/istream_source_test.cpp
     sources/source_test.cpp
     sources/streambuf_test.cpp
+    sources/wrapper_contract_test.cpp
     standalone_fwd_include_test.cpp
     standalone_scan_include_test.cpp
     string_charset_test.cpp
@@ -112,6 +113,7 @@ make_scn_test(
 if(MSVC)
     set_source_files_properties(
         impl_tests/file_test.cpp
+        sources/wrapper_contract_test.cpp
         PROPERTIES
             COMPILE_OPTIONS
                 $<IF:$<CXX_COMPILER_ID:MSVC>,/wd4996,-Wno-deprecated-declarations>

@@ -50,7 +50,6 @@ class range_source {
 public:
     static constexpr bool single_pass = false;
     static constexpr bool contiguous = false;
-    static constexpr bool file_or_stream = false;
 
     explicit range_source(const std::string& input) : m_storage(input) {}
 
@@ -119,7 +118,6 @@ class wrapper_source {
 public:
     static constexpr bool single_pass = false;
     static constexpr bool contiguous = false;
-    static constexpr bool file_or_stream = true;
 
     explicit wrapper_source(const std::string& input)
         : m_storage(input), m_wrapper(m_storage.handle())

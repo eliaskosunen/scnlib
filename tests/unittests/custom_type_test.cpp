@@ -596,8 +596,9 @@ TEST(CustomTypeTest, DelegatingWithSpecsAfterAnotherValueNonContiguous)
     EXPECT_EQ(third, 30);
 }
 
-// The nested scan syncs the buffer of the outer scan, which syncs it again
-// when it ends. The second sync must not keep what the first one left over.
+// Only the outermost scan syncs the buffer of an input-only range.
+// The nested scan inside the scanner of `delegating_int_wrapper` doesn't, so
+// the result's range is empty instead of holding what the nested scan buffered.
 TEST(CustomTypeTest, DelegatingFromInputRangeLeavesNothingBehind)
 {
     auto input = scn::ranges::views::to_input(std::string_view{"12 34"});

@@ -37,6 +37,13 @@
 #include <locale>
 #endif
 
+// On libstdc++, `catch (...)` also catches the exception that thread
+// cancellation throws, and swallowing it makes glibc abort. The `catch (...)`
+// blocks below that don't rethrow let `abi::__forced_unwind` through first.
+#if SCN_STDLIB_GLIBCXX
+#include <cxxabi.h>
+#endif
+
 namespace scn {
 SCN_BEGIN_NAMESPACE
 
@@ -2623,8 +2630,12 @@ scan_expected<std::ptrdiff_t> vscan_internal(
     return vscan_parse_format_string(format, handler);
 }
 
-// Calls `scan`, then syncs the buffer of `source` with its underlying source:
-// to where scanning ended, or to the beginning if scanning failed.
+// Calls `scan`, which returns the number of code units it consumed from
+// `source`, and then syncs the buffer of `source` with its underlying source.
+// After a successful scan, the buffer is synced to where the scan ended,
+// and after a failed one, back to where it began. A scan nested in another scan
+// from the same buffer (e.g., a custom scanner that scans `ctx.range()`)
+// doesn't sync, because the outer scan still reads from the buffer.
 template <typename CharT, typename Scan>
 scan_expected<std::ptrdiff_t> scan_and_sync_buffer(
     typename detail::basic_scan_buffer<
@@ -2636,15 +2647,73 @@ scan_expected<std::ptrdiff_t> scan_and_sync_buffer(
         return unexpected(e.error());
     }
 
+    if (buffer.is_scanning()) {
+        auto chars_scanned = SCN_FWD(scan)();
+        if (auto e = buffer.get_source_error(); SCN_UNLIKELY(!e)) {
+            return unexpected(e.error());
+        }
+        return chars_scanned;
+    }
+
+    struct scanning_guard {
+        explicit scanning_guard(detail::basic_scan_buffer<CharT>& b) : buffer(b)
+        {
+            buffer.set_scanning(true);
+        }
+        ~scanning_guard()
+        {
+            buffer.set_scanning(false);
+        }
+        scanning_guard(const scanning_guard&) = delete;
+        scanning_guard& operator=(const scanning_guard&) = delete;
+        scanning_guard(scanning_guard&&) = delete;
+        scanning_guard& operator=(scanning_guard&&) = delete;
+
+        detail::basic_scan_buffer<CharT>& buffer;
+    };
+
     const auto begin_position = source.begin().position();
-    const scan_expected<std::ptrdiff_t> end_position = SCN_FWD(scan)();
+    const auto run_scan = [&]() -> scan_expected<std::ptrdiff_t> {
+        const scanning_guard guard{buffer};
+        return SCN_FWD(scan)();
+    };
+#if SCN_HAS_EXCEPTIONS
+    // An exception can come from user code (a custom scanner, or the iterator
+    // of a source range). The buffer is synced back to where the scan began,
+    // so that the source gets back what the scan read, and then the exception
+    // is rethrown. An exception from that sync is dropped, so that the original
+    // one is the one rethrown.
+    const scan_expected<std::ptrdiff_t> chars_scanned = [&]() {
+        try {
+            return run_scan();
+        }
+        catch (...) {
+            try {
+                static_cast<void>(buffer.sync(begin_position));
+            }
+#if SCN_STDLIB_GLIBCXX
+            catch (abi::__forced_unwind&) {
+                throw;
+            }
+#endif
+            catch (...) {
+            }
+            throw;
+        }
+    }();
+#else   // SCN_HAS_EXCEPTIONS
+    const scan_expected<std::ptrdiff_t> chars_scanned = run_scan();
+#endif  // SCN_HAS_EXCEPTIONS
 
     // A read error fails the scan, even if the values were scanned
     // successfully from what was read before it
-    const bool failed = !end_position || !buffer.get_source_error();
+    const bool failed = !chars_scanned || !buffer.get_source_error();
 
-    if (auto pos = failed ? begin_position : begin_position + *end_position;
-        SCN_UNLIKELY(!buffer.sync(pos))) {
+    auto sync_position = begin_position;
+    if (!failed) {
+        sync_position += *chars_scanned;
+    }
+    if (SCN_UNLIKELY(!buffer.sync(sync_position))) {
         return detail::unexpected_scan_error(
             scan_error::invalid_source_state,
             "Failed to sync with underlying source");
@@ -2654,7 +2723,7 @@ scan_expected<std::ptrdiff_t> scan_and_sync_buffer(
         return unexpected(e.error());
     }
 
-    return end_position;
+    return chars_scanned;
 }
 
 template <typename CharT>

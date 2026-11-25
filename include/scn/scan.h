@@ -6643,6 +6643,18 @@ public:
         return m_end_reached;
     }
 
+    // `true` while a scan from this buffer runs. A scan nested in it (e.g.,
+    // a custom scanner that scans `ctx.range()`) doesn't sync the buffer with
+    // its source, since the outer scan still reads from the buffer.
+    SCN_NODISCARD bool is_scanning() const
+    {
+        return m_scanning;
+    }
+    void set_scanning(bool scanning)
+    {
+        m_scanning = scanning;
+    }
+
 protected:
     friend class iterator;
 
@@ -6678,7 +6690,7 @@ protected:
     std::basic_string_view<char_type> m_current_view{};
     std::basic_string<char_type> m_putback_buffer{};
     scan_expected<void> m_source_error{};
-    bool m_is_contiguous{false}, m_end_reached{false};
+    bool m_is_contiguous{false}, m_end_reached{false}, m_scanning{false};
 };
 
 template <typename CharT>
@@ -7162,9 +7174,6 @@ private:
             detail::set_unsynced_after_sync(m_prelude, position, unsynced_end,
                                             current_view,
                                             this->m_putback_buffer);
-        }
-        else {
-            m_prelude.clear();
         }
         return true;
     }
