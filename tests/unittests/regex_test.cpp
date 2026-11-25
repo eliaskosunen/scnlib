@@ -180,6 +180,21 @@ TYPED_TEST(RegexTypedTest, Precision)
         TestFixture::check_scan("abcdef", "{:.3/[a-z]+$/}", {"abc"}, "def"));
 }
 
+template <typename T>
+testing::AssertionResult check_invalid_format(const char* format)
+{
+    return check_that(scn::scan<T>("foobar123", scn::runtime_format(format)),
+                      FailedWith(scn::scan_error::invalid_format_string))
+           << "\n  Format: " << format;
+}
+
+TEST(RegexTest, InvalidSpecs)
+{
+    EXPECT_TRUE(check_invalid_format<scn::regex_matches>("{:.0/a+/}"));
+    EXPECT_TRUE(check_invalid_format<scn::regex_matches>("{:0/a+/}"));
+    EXPECT_TRUE(check_invalid_format<scn::regex_matches>("{:L/a+/}"));
+}
+
 TEST(RegexTest, MatchesIteratorArithmetic)
 {
     auto r =
@@ -545,12 +560,13 @@ TEST(RegexTest, NonContiguousSource)
 
 TEST(RegexTest, RegexMatchesWithRuntimeFormatWithoutRegexFails)
 {
-    constexpr std::array<const char*, 3> formats{"{}", "{:5}", "{:L}"};
-    for (auto fmt : formats) {
-        auto r = scn::scan<scn::regex_matches>("abc", scn::runtime_format(fmt));
-        EXPECT_THAT(r, FailedWith(scn::scan_error::invalid_format_string))
-            << fmt;
-    }
+    EXPECT_THAT(
+        scn::scan<scn::regex_matches>("Foo", scn::runtime_format("{}")),
+        FailedWithMessage(scn::scan_error::invalid_format_string,
+                          "Regular expression needs to be specified when "
+                          "reading regex_matches"));
+    EXPECT_TRUE(check_invalid_format<scn::regex_matches>("{:5}"));
+    EXPECT_TRUE(check_invalid_format<scn::regex_matches>("{:L}"));
 }
 
 #endif  // !SCN_DISABLE_REGEX

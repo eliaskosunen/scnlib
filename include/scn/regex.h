@@ -586,6 +586,12 @@ struct scanner<basic_regex_matches<CharT>, CharT>
 #endif
         }
 
+        // Without specs, the error is that the format string ended. The scan
+        // reports the missing regex instead.
+        if (auto e = checker.get_error(); SCN_UNLIKELY(!e) && begin != end) {
+            pctx.on_error(e.error().msg());
+        }
+
         return it;
     }
 };
