@@ -234,6 +234,85 @@ TEST(StreambufTest, StreambufWithoutBulkReads)
     EXPECT_EQ(a, 12);
     EXPECT_EQ(b, 34);
 }
+
+// Checks that scanning "12 34" succeeds,
+// and that " rest" is left in the source
+testing::AssertionResult check_scan_succeeds(scn::scan_istream& wrapper,
+                                             std::streambuf& buf)
+{
+    auto result = scn::scan<int, int>(wrapper, "{} {}");
+    if (!result) {
+        return testing::AssertionFailure()
+               << "Scanning failed with error code " << result.error().code();
+    }
+    if (auto values_result = check_that(result->values(), FieldsAre(12, 34));
+        !values_result) {
+        return values_result;
+    }
+    return check_that(read_rest(wrapper, buf), testing::Eq(" rest"));
+}
+
+testing::AssertionResult check_scan_with_bad_count(std::streamsize count)
+{
+    bad_count_streambuf buf{"12 34 rest", count};
+    std::istream stream{&buf};
+    scn::scan_istream wrapper{stream};
+    return check_scan_succeeds(wrapper, buf) << "\n  Count: " << count;
+}
+
+TEST(StreambufTest, StreambufBulkReadWithBadCount)
+{
+    EXPECT_TRUE(check_scan_with_bad_count(1000));
+    EXPECT_TRUE(check_scan_with_bad_count(-1));
+}
+
+#if SCN_HAS_EXCEPTIONS
+// The wrapper reports an exception from the streambuf as a source error, like
+// `std::istream`, which sets `badbit`
+TEST(StreambufTest, StreambufExceptionIsSourceError)
+{
+    throwing_streambuf buf{"12 34 rest", 0};
+    buf.throw_from_underflow_at = 3;
+    std::istream stream{&buf};
+    scn::scan_istream wrapper{stream};
+
+    auto failed = scn::scan<int, int>(wrapper, "{} {}");
+    ASSERT_THAT(failed, FailedWith(scn::scan_error::invalid_source_state));
+
+    buf.stop_throwing();
+    EXPECT_TRUE(check_scan_succeeds(wrapper, buf));
+}
+
+TEST(StreambufTest, StreambufExceptionFromBulkReadIsSourceError)
+{
+    throwing_streambuf buf{"12 34 rest"};
+    buf.throw_from_xsgetn = true;
+    std::istream stream{&buf};
+    scn::scan_istream wrapper{stream};
+
+    auto failed = scn::scan<int, int>(wrapper, "{} {}");
+    ASSERT_THAT(failed, FailedWith(scn::scan_error::invalid_source_state));
+
+    buf.stop_throwing();
+    EXPECT_TRUE(check_scan_succeeds(wrapper, buf));
+}
+
+// The scan ends on the peeked character, which syncing consumes from the
+// stream. An exception from that keeps the characters in the source.
+TEST(StreambufTest, StreambufExceptionWhileSyncingKeepsCharacters)
+{
+    throwing_streambuf buf{"x rest", 0};
+    buf.throw_from_uflow_at = 0;
+    std::istream stream{&buf};
+    scn::scan_istream wrapper{stream};
+
+    auto failed = scn::scan<char>(wrapper, "{}");
+    ASSERT_THAT(failed, FailedWith(scn::scan_error::invalid_source_state));
+
+    buf.stop_throwing();
+    EXPECT_EQ(read_rest(wrapper, buf), "x rest");
+}
+#endif  // SCN_HAS_EXCEPTIONS
 }  // namespace
 
 #endif  // !SCN_DISABLE_IOSTREAM

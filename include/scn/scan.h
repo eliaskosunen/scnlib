@@ -7298,6 +7298,7 @@ auto make_range_scan_buffer(Range&& range)
  * A `scn::basic_scan_istream` without a stream, or with a stream without a
  * stream buffer (`rdbuf() == nullptr`), can't be scanned from: the scan fails
  * with `scan_error::invalid_source_state`.
+ * It fails with the same error if the stream buffer throws an exception.
  *
  * The string streams (`std::basic_istringstream`, `std::basic_stringstream`,
  * and, if available, `std::basic_ispanstream` and `std::basic_spanstream`)

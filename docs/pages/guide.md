@@ -220,6 +220,10 @@ If `<scn/istream.h>` is included, `scn::scan` can also be used with `std::istrea
 wrapped in a `scn::scan_istream` (`scn::wscan_istream`, for wide streams).
 A `scn::scan_istream` works like a `scn::scan_file`: it keeps the characters that a scan read
 from the stream but couldn't put back, and the next scan reads them first.
+A scan from a `scn::scan_istream` made from a `std::fstream` (or `std::wfstream`) opened for writing only
+fails with `scn::scan_error::invalid_source_state`, except with MSVC.
+Other streams that can't be read from, like a `std::istream` over the stream buffer of a `std::ofstream`,
+look the same as an empty stream, and a scan from them fails with `scn::scan_error::end_of_input`.
 The string streams (`std::istringstream`, `std::stringstream`, and the span streams,
 if available) never fail to put characters back, so they can be scanned from without wrapping them.
 Other `std::istream`s, like `std::cin` or `std::ifstream`, can't be passed to `scn::scan` directly.

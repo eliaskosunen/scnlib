@@ -534,8 +534,8 @@ protected:
     SCN_PUBLIC std::ptrdiff_t sync_streambuf(std::ptrdiff_t position);
 
     std::basic_streambuf<CharT>* m_streambuf;
-    // If not null, `m_streambuf` is this, and the type of the file is checked
-    // before seeking
+    // If not null, `m_streambuf` is this file buffer. It's used for checking
+    // whether the file can be read from and seeked in.
     const std::basic_filebuf<CharT>* m_filebuf;
 
 private:

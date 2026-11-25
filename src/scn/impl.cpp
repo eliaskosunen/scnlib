@@ -4438,6 +4438,54 @@ template <typename CharT>
 SCN_PUBLIC basic_scan_istream_buffer<CharT>::~basic_scan_istream_buffer() =
     default;
 
+namespace {
+// Calls `f`, which calls a member function of a stream buffer, and returns its
+// result. If `f` throws, sets `source_error`, and returns an empty optional,
+// like `std::istream` sets `badbit` when its stream buffer throws.
+// Only the calls to the stream buffer are wrapped, not the whole scan, so that
+// an exception from scnlib itself (e.g., `std::bad_alloc`) propagates instead
+// of being reported as a source error.
+template <typename F>
+auto call_streambuf(scan_expected<void>& source_error, F&& f)
+    -> std::optional<decltype(SCN_FWD(f)())>
+{
+#if SCN_HAS_EXCEPTIONS
+    try {
+        return SCN_FWD(f)();
+    }
+#if SCN_STDLIB_GLIBCXX
+    catch (abi::__forced_unwind&) {
+        throw;
+    }
+#endif
+    catch (...) {
+        source_error =
+            detail::unexpected_scan_error(scan_error::invalid_source_state,
+                                          "Stream buffer threw an exception");
+        return std::nullopt;
+    }
+#else   // SCN_HAS_EXCEPTIONS
+    SCN_UNUSED(source_error);
+    return SCN_FWD(f)();
+#endif  // SCN_HAS_EXCEPTIONS
+}
+
+// Like `call_streambuf`, for the calls made while syncing.
+// If `f` throws, returns `on_exception`, so that the exception is handled like
+// a failure to put back or to seek.
+template <typename T, typename F>
+T call_streambuf_or(T on_exception, F&& f)
+{
+    scan_expected<void> source_error{};
+    return call_streambuf(source_error, SCN_FWD(f)).value_or(on_exception);
+}
+
+// Used by `do_fill`, and defined after `filebuf_descriptor`, which it calls
+template <typename CharT>
+bool is_write_only_filebuf(const std::basic_filebuf<CharT>& filebuf,
+                           std::basic_streambuf<CharT>& streambuf);
+}  // namespace
+
 template <typename CharT>
 SCN_PUBLIC bool basic_scan_istream_buffer<CharT>::do_fill()
 {
@@ -4449,8 +4497,11 @@ SCN_PUBLIC bool basic_scan_istream_buffer<CharT>::do_fill()
     // Everything in the current view has been scanned.
     // A character that was only peeked at is now consumed from the stream.
     if (m_view_is_peeked) {
+        if (!call_streambuf(this->m_source_error,
+                            [&] { return streambuf->sbumpc(); })) {
+            return false;
+        }
         m_view_is_peeked = false;
-        (void)streambuf->sbumpc();
     }
     if (!this->m_current_view.empty()) {
         this->m_putback_buffer.append(this->m_current_view.begin(),
@@ -4458,24 +4509,61 @@ SCN_PUBLIC bool basic_scan_istream_buffer<CharT>::do_fill()
     }
     this->m_current_view = {};
 
-    const auto peek_result = streambuf->sgetc();
-    if (traits::eq_int_type(peek_result, traits::eof())) {
+    const auto peek_result = call_streambuf(this->m_source_error,
+                                            [&] { return streambuf->sgetc(); });
+    if (!peek_result) {
+        return false;
+    }
+    if (traits::eq_int_type(*peek_result, traits::eof())) {
+        // For a `std::basic_filebuf` that wasn't opened for reading, the scan
+        // fails with a source error, instead of the end of input as if the file
+        // were empty. Other stream buffers aren't checked, since any of them
+        // may return -1 from `in_avail()` only because it has run
+        // out of characters.
+        if (m_filebuf != nullptr) {
+            const auto write_only = call_streambuf(this->m_source_error, [&] {
+                return is_write_only_filebuf(*m_filebuf, *streambuf);
+            });
+            if (write_only && *write_only) {
+                this->m_source_error = detail::unexpected_scan_error(
+                    scan_error::invalid_source_state,
+                    "Failed to read from std::basic_filebuf, not opened for "
+                    "reading");
+            }
+        }
         return false;
     }
 
     // Reading in bulk consumes characters from the stream,
     // so it relies on the stream supporting putback.
     // Without a get area, putback is not generally possible.
-    const auto n_avail = streambuf->in_avail();
-    if (n_avail > 0) {
+    const auto n_avail = call_streambuf(this->m_source_error,
+                                        [&] { return streambuf->in_avail(); });
+    if (!n_avail) {
+        return false;
+    }
+    if (*n_avail > 0) {
         // `in_avail()` can't be verified, and may be arbitrarily large.
         // Read a limited amount at a time, and handle getting fewer
         // characters.
         constexpr std::streamsize max_bulk_read = 4096;
-        const auto n_to_read = std::min(n_avail, max_bulk_read);
+        const auto n_to_read = std::min(*n_avail, max_bulk_read);
         m_buf.resize(static_cast<std::size_t>(n_to_read));
-        const auto n_read =
-            static_cast<std::size_t>(streambuf->sgetn(m_buf.data(), n_to_read));
+        // If `sgetn` throws, the characters it had already taken from the
+        // stream are lost
+        const auto n_read_signed = call_streambuf(this->m_source_error, [&] {
+            return streambuf->sgetn(m_buf.data(), n_to_read);
+        });
+        if (!n_read_signed) {
+            return false;
+        }
+        // A user-written `xsgetn` could return a negative count, or one
+        // larger than requested
+        std::size_t n_read = 0;
+        if (*n_read_signed > 0) {
+            n_read =
+                static_cast<std::size_t>(std::min(*n_read_signed, n_to_read));
+        }
         if (n_read != 0) {
             this->m_current_view =
                 std::basic_string_view<CharT>{m_buf.data(), n_read};
@@ -4487,7 +4575,7 @@ SCN_PUBLIC bool basic_scan_istream_buffer<CharT>::do_fill()
     // The stream isn't advanced until the character has been scanned, so a
     // stream without putback support works as long as no scan fails.
     m_buf.resize(1);
-    m_buf[0] = traits::to_char_type(peek_result);
+    m_buf[0] = traits::to_char_type(*peek_result);
     this->m_current_view = std::basic_string_view<CharT>{m_buf.data(), 1};
     m_view_is_peeked = true;
     return true;
@@ -4546,6 +4634,32 @@ int filebuf_descriptor(const std::basic_filebuf<CharT>& filebuf)
 }  // namespace
 #endif
 
+namespace {
+template <typename CharT>
+bool is_write_only_filebuf(const std::basic_filebuf<CharT>& filebuf,
+                           std::basic_streambuf<CharT>& streambuf)
+{
+    if (!filebuf.is_open()) {
+        return false;
+    }
+#if defined(SCN_HAS_FILEBUF_DESCRIPTOR)
+    SCN_UNUSED(streambuf);
+    return impl::stdio_file_interface_base<std::FILE>::is_write_only(
+        filebuf_descriptor(filebuf));
+#elif SCN_STDLIB_GLIBCXX
+    // The file descriptor isn't available, but libstdc++ reports a filebuf that
+    // wasn't opened for input as having no characters to read (-1).
+    // An open filebuf that can be read from reports at least 0 here.
+    return streambuf.in_avail() == -1;
+#else
+    // There's no way to tell, so the scan fails with the end of input, as if
+    // the file were empty
+    SCN_UNUSED(streambuf);
+    return false;
+#endif  // defined(SCN_HAS_FILEBUF_DESCRIPTOR)
+}
+}  // namespace
+
 template <typename CharT>
 SCN_PUBLIC std::optional<bool> is_seekable_filebuf(
     const std::basic_filebuf<CharT>& filebuf)
@@ -4584,23 +4698,30 @@ struct seekable_streambuf {
 
     std::optional<pos_type> tell()
     {
-        return checked(
-            streambuf->pubseekoff(0, std::ios_base::cur, std::ios_base::in));
+        return call_streambuf_or(std::optional<pos_type>{}, [&] {
+            return checked(streambuf->pubseekoff(0, std::ios_base::cur,
+                                                 std::ios_base::in));
+        });
     }
     std::optional<pos_type> seek_back(std::ptrdiff_t n)
     {
         const off_type offset = -n;
-        return checked(streambuf->pubseekoff(offset, std::ios_base::cur,
-                                             std::ios_base::in));
+        return call_streambuf_or(std::optional<pos_type>{}, [&] {
+            return checked(streambuf->pubseekoff(offset, std::ios_base::cur,
+                                                 std::ios_base::in));
+        });
     }
     bool seek_to(pos_type pos)
     {
-        return checked(streambuf->pubseekpos(pos, std::ios_base::in))
-            .has_value();
+        return call_streambuf_or(false, [&] {
+            return checked(streambuf->pubseekpos(pos, std::ios_base::in))
+                .has_value();
+        });
     }
     std::optional<CharT> read_one()
     {
-        const auto ch = streambuf->sbumpc();
+        const auto ch = call_streambuf_or(traits::eof(),
+                                          [&] { return streambuf->sbumpc(); });
         if (traits::eq_int_type(ch, traits::eof())) {
             return std::nullopt;
         }
@@ -4626,7 +4747,12 @@ SCN_PUBLIC std::ptrdiff_t basic_scan_istream_buffer<CharT>::sync_streambuf(
         if (position ==
             static_cast<std::ptrdiff_t>(this->m_current_view.size() +
                                         this->m_putback_buffer.size())) {
-            (void)streambuf->sbumpc();
+            if (!call_streambuf_or(false, [&] {
+                    (void)streambuf->sbumpc();
+                    return true;
+                })) {
+                return impl::sync_position_unknown;
+            }
         }
         else {
             // The peeked character wasn't consumed from the stream
@@ -4636,8 +4762,10 @@ SCN_PUBLIC std::ptrdiff_t basic_scan_istream_buffer<CharT>::sync_streambuf(
 
     const auto synced_position = impl::buffer_sync_helper(
         position, this->m_current_view, this->m_putback_buffer, [&](CharT ch) {
-            return !traits::eq_int_type(streambuf->sputbackc(ch),
-                                        traits::eof());
+            return call_streambuf_or(false, [&] {
+                return !traits::eq_int_type(streambuf->sputbackc(ch),
+                                            traits::eof());
+            });
         });
     if (synced_position == position) {
         return position;
@@ -4708,10 +4836,19 @@ SCN_PUBLIC bool basic_scan_istream_wrapper_buffer<CharT>::do_sync(
         return true;
     }
     const bool position_known = synced_position != impl::sync_position_unknown;
-    detail::set_unsynced_after_sync(
-        m_unsynced, position,
-        position_known ? synced_position : this->chars_available(),
-        this->m_current_view, this->m_putback_buffer);
+    // The characters from `position` up to `owed_up_to` were taken from the
+    // stream, and couldn't be put back. They're kept as the unsynced
+    // characters, which the next scan from the `std::istream` reads first.
+    const auto owed_up_to =
+        position_known ? synced_position : this->chars_available();
+    if (owed_up_to <= position) {
+        // There are none, e.g., when consuming a peeked character failed, and
+        // the character is still in the stream
+        return position_known;
+    }
+    detail::set_unsynced_after_sync(m_unsynced, position, owed_up_to,
+                                    this->m_current_view,
+                                    this->m_putback_buffer);
     return position_known;
 }
 

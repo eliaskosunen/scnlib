@@ -500,7 +500,7 @@ CMake build type configuration
 <td>✅</td>
 <td>❌</td>
 <td>`ON`</td>
-<td>Compile with exception support<br>(`OFF` also disables regex support, unless `SCN_REGEX_BACKEND` is `re2`)</td>
+<td>Compile with exception support<br>(`OFF` also disables regex support, unless `SCN_REGEX_BACKEND` is `re2`)<br>With `OFF`, the library can't handle an exception thrown by user code during a scan, i.e., by a scanner, a range iterator, or a stream buffer. The exception either passes through without the characters read by the scan being put back, or terminates the program. Also with `OFF`, a scan from a `FILE` or a stream inside another scan from it isn't detected, and can duplicate or lose input, unless both use `scn::input`, `scn::prompt`, or `scn::stdin_file()`.</td>
 </tr>
 
 <tr>

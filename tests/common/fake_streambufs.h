@@ -27,6 +27,7 @@
 
 #include <cwchar>
 #include <locale>
+#include <stdexcept>
 #include <streambuf>
 
 // The unit tests disable this warning for the whole build, but the fuzzers
@@ -101,15 +102,20 @@ private:
     std::size_t m_furthest{0};
 };
 
-// Claims that more characters are available than there are
+// Claims through `showmanyc` that `available` characters (100 by default) can
+// be read without blocking, which is more than the contents have
 class overpromising_streambuf : public string_streambuf {
 public:
-    using string_streambuf::string_streambuf;
+    explicit overpromising_streambuf(std::string data,
+                                     std::streamsize available = 100)
+        : string_streambuf(std::move(data)), m_available(available)
+    {
+    }
 
-private:
+protected:
     std::streamsize showmanyc() override
     {
-        return 100;
+        return m_available;
     }
     std::streamsize xsgetn(char* s, std::streamsize n) override
     {
@@ -119,12 +125,19 @@ private:
         m_pos += count;
         return static_cast<std::streamsize>(count);
     }
+
+private:
+    std::streamsize m_available;
 };
 
-// Claims that characters are available, but can't read them in bulk
+// Like `overpromising_streambuf`, but `xsgetn` never reads anything, so a bulk
+// read gets nothing even though characters were promised
 class no_bulk_read_streambuf : public overpromising_streambuf {
 public:
-    using overpromising_streambuf::overpromising_streambuf;
+    explicit no_bulk_read_streambuf(std::string data)
+        : overpromising_streambuf(std::move(data))
+    {
+    }
 
 private:
     std::streamsize xsgetn(char*, std::streamsize) override
@@ -254,6 +267,81 @@ private:
     std::size_t m_putback_limit;
     std::size_t m_chunk_size;
     seek_behavior m_seek;
+};
+
+#if SCN_HAS_EXCEPTIONS
+// Has no get area, and throws from the calls named by its members.
+// `showmanyc` reports 100 characters unless given another count, so that bulk
+// reads are attempted.
+class throwing_streambuf : public overpromising_streambuf {
+public:
+    using overpromising_streambuf::overpromising_streambuf;
+
+    // For the members below that count characters: never throw
+    static constexpr std::size_t never = static_cast<std::size_t>(-1);
+
+    // `underflow` and `uflow` throw once this many characters have been read
+    std::size_t throw_from_underflow_at{never};
+    std::size_t throw_from_uflow_at{never};
+    bool throw_from_xsgetn{false};
+
+    void stop_throwing()
+    {
+        throw_from_underflow_at = never;
+        throw_from_uflow_at = never;
+        throw_from_xsgetn = false;
+    }
+
+protected:
+    int_type underflow() override
+    {
+        if (m_pos >= throw_from_underflow_at) {
+            throw std::runtime_error{"from underflow"};
+        }
+        return overpromising_streambuf::underflow();
+    }
+
+    int_type uflow() override
+    {
+        if (m_pos >= throw_from_uflow_at) {
+            throw std::runtime_error{"from uflow"};
+        }
+        return overpromising_streambuf::uflow();
+    }
+
+    std::streamsize xsgetn(char* s, std::streamsize n) override
+    {
+        if (throw_from_xsgetn) {
+            throw std::runtime_error{"from xsgetn"};
+        }
+        return overpromising_streambuf::xsgetn(s, n);
+    }
+};
+#endif  // SCN_HAS_EXCEPTIONS
+
+// `xsgetn` returns the number of characters read plus `extra`, which is out of
+// range unless `extra` is zero. `showmanyc` reports exactly the contents, so a
+// count clamped to the request is still valid.
+class bad_count_streambuf : public unbuffered_streambuf {
+public:
+    bad_count_streambuf(std::string data, std::streamsize extra)
+        : unbuffered_streambuf(data, static_cast<std::streamsize>(data.size())),
+          m_extra(extra)
+    {
+    }
+
+protected:
+    std::streamsize xsgetn(char* s, std::streamsize n) override
+    {
+        // A negative count is reported without reading anything
+        if (m_extra < 0) {
+            return m_extra;
+        }
+        return unbuffered_streambuf::xsgetn(s, n) + m_extra;
+    }
+
+private:
+    std::streamsize m_extra;
 };
 
 // A wide-to-narrow conversion with the given `encoding()`.

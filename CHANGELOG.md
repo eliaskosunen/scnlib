@@ -197,6 +197,7 @@ scn::scan<...>(in, ...);
    by wrapping them in a `scn::scan_istream` (or `scn::wscan_istream`), which works like `scn::scan_file`.
    String streams (`std::istringstream`, `std::stringstream`, and the span streams, if available)
    can be used without wrapping.
+   An exception thrown by the stream buffer fails the scan with `invalid_source_state`, instead of propagating.
    * Instead of `.range()`, the member function to access the file or stream from a `scn::scan` result object is `.source()`.
  * `scn::stdin_file()` gives access to the `scn::scan_file` that `scn::input` and `scn::prompt` read from,
    while holding the lock that serializes them.

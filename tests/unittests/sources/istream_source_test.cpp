@@ -428,6 +428,36 @@ TEST(IstreamSourceTest, Spanstream)
 }
 #endif
 
+// With the Microsoft standard library, a `std::basic_filebuf` opened for
+// writing only can't be told apart from an empty one, so the error is the end
+// of input. MinGW uses libstdc++, where the two can be told apart.
+constexpr scn::scan_error::code_t write_only_filebuf_error =
+#if SCN_WINDOWS && !SCN_STDLIB_GLIBCXX
+    scn::scan_error::end_of_input;
+#else
+    scn::scan_error::invalid_source_state;
+#endif
+
+TEST(IstreamSourceTest, WriteOnlyFstreamIsNotReadable)
+{
+    temporary_file_path file{
+        make_temporary_path("scn_istream_source_test_writeonly.txt"), "12"};
+    std::fstream stream{file.path(), std::ios::out | std::ios::app};
+    ASSERT_TRUE(stream.is_open());
+    scn::scan_istream wrapper{stream};
+    auto result = scn::scan<int>(wrapper, "{}");
+    EXPECT_THAT(result, FailedWith(write_only_filebuf_error));
+
+    // An empty file opened for reading fails with the end of input instead
+    temporary_file_path empty_file{
+        make_temporary_path("scn_istream_source_test_empty.txt"), ""};
+    std::fstream empty_stream{empty_file.path(), std::ios::in};
+    ASSERT_TRUE(empty_stream.is_open());
+    scn::scan_istream empty_wrapper{empty_stream};
+    auto empty_result = scn::scan<int>(empty_wrapper, "{}");
+    EXPECT_THAT(empty_result, FailedWith(scn::scan_error::end_of_input));
+}
+
 #if SCN_POSIX
 // Whether the file descriptor of a `std::basic_filebuf` is accessible
 constexpr bool has_filebuf_descriptor =
