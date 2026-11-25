@@ -46,6 +46,40 @@
 
 namespace scn::test {
 
+enum class seek_behavior {
+    none,
+    correct,
+    // Relative seeks report success, but don't move
+    relative_doesnt_move,
+    // Relative backward seeks report success, but stop one character short
+    relative_one_short,
+    // Like `relative_one_short`, but seeking to a saved position fails
+    relative_one_short_no_restore,
+};
+
+inline const char* name(seek_behavior seek)
+{
+    switch (seek) {
+        case seek_behavior::none:
+            return "none";
+        case seek_behavior::correct:
+            return "correct";
+        case seek_behavior::relative_doesnt_move:
+            return "relative_doesnt_move";
+        case seek_behavior::relative_one_short:
+            return "relative_one_short";
+        case seek_behavior::relative_one_short_no_restore:
+            return "relative_one_short_no_restore";
+
+            SCN_CLANG_PUSH
+            SCN_CLANG_IGNORE("-Wcovered-switch-default")
+        default:
+            SCN_UNREACHABLE;
+            SCN_CLANG_POP
+    }
+    SCN_UNREACHABLE;
+}
+
 struct file_closer {
     void operator()(std::FILE* file) const
     {

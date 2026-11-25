@@ -148,6 +148,7 @@ TEST(StreambufTest, LyingSeekableStreambufWithLimitedPutbackFailedScan)
         // After a seek one character short, the characters read again are the
         // same ones ('1') that should have been put back.
         // Only the position after reading them tells that the seek went wrong.
+        SCOPED_TRACE(name(seek));
         limited_putback_streambuf<char> buf{"1111111", 1, seek};
         std::istream stream{&buf};
         scn::scan_istream wrapper{stream};

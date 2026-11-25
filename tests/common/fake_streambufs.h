@@ -21,14 +21,13 @@
 
 #if !SCN_DISABLE_IOSTREAM
 
+#include <scn/istream.h>
+
 #include "source_io.h"
 
-#include <algorithm>
-#include <cstddef>
 #include <cwchar>
 #include <locale>
 #include <streambuf>
-#include <string>
 
 // The unit tests disable this warning for the whole build, but the fuzzers
 // don't, so it's ignored here.
@@ -158,15 +157,6 @@ private:
         --m_pos;
         return traits_type::to_int_type(m_data[m_pos]);
     }
-};
-
-enum class seek_behavior {
-    none,
-    correct,
-    // Relative seeks report success, but don't move
-    relative_doesnt_move,
-    // Relative backward seeks report success, but stop one character short
-    relative_one_short,
 };
 
 // Reads its contents through a get area of at most `chunk_size` characters.

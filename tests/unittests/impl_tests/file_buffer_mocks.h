@@ -29,17 +29,6 @@
 
 namespace scn::test {
 
-enum class mock_seek {
-    none,
-    correct,
-    // Relative seeks report success, but don't move
-    relative_doesnt_move,
-    // Relative backward seeks report success, but stop one character short
-    relative_one_short,
-    // Like `relative_one_short`, but seeking to a saved position fails
-    relative_one_short_no_restore,
-};
-
 // Common state of the mock files. The contents of the file are given as chunks,
 // each of which is what one read from the underlying (OS-level) file returns.
 struct mock_file_base {
@@ -82,7 +71,7 @@ struct mock_file_base {
     bool read_error_at_end{false};
     // How seeking behaves. Seeking to a saved position (`seek_to`) works unless
     // this is `none` or `relative_one_short_no_restore`.
-    mock_seek seek{mock_seek::none};
+    seek_behavior seek{seek_behavior::none};
 
 protected:
     // Returns whether `fail_all_putbacks` and `putback_limit` allow another
@@ -119,7 +108,7 @@ struct seekable_mock_file : mock_file_base {
 
     SCN_NODISCARD std::optional<std::size_t> tell() const
     {
-        if (seek == mock_seek::none) {
+        if (seek == seek_behavior::none) {
             return std::nullopt;
         }
         return derived().logical_position();
@@ -129,15 +118,15 @@ struct seekable_mock_file : mock_file_base {
     {
         const auto count = static_cast<std::size_t>(n);
         const auto current = derived().logical_position();
-        if (seek == mock_seek::none || count > current) {
+        if (seek == seek_behavior::none || count > current) {
             return std::nullopt;
         }
         const auto requested = current - count;
-        if (seek == mock_seek::correct) {
+        if (seek == seek_behavior::correct) {
             derived().set_logical_position(requested);
         }
-        else if (seek == mock_seek::relative_one_short ||
-                 seek == mock_seek::relative_one_short_no_restore) {
+        else if (seek == seek_behavior::relative_one_short ||
+                 seek == seek_behavior::relative_one_short_no_restore) {
             derived().set_logical_position(requested + 1);
         }
         return requested;
@@ -145,8 +134,8 @@ struct seekable_mock_file : mock_file_base {
 
     SCN_NODISCARD bool seek_to(std::size_t pos)
     {
-        if (seek == mock_seek::none ||
-            seek == mock_seek::relative_one_short_no_restore) {
+        if (seek == seek_behavior::none ||
+            seek == seek_behavior::relative_one_short_no_restore) {
             return false;
         }
         derived().set_logical_position(pos);

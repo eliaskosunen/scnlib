@@ -650,7 +650,7 @@ protected:
     template <bool HasUnsynced>
     outcome failed_scan(const std::string& input,
                         std::size_t putback_limit,
-                        mock_seek seek)
+                        seek_behavior seek)
     {
         file_type file{chunk_up(input, T::method)};
         file.putback_limit = putback_limit;
@@ -672,8 +672,8 @@ TYPED_TEST(FileSeekTestP, SeekableWithUnsynced)
 {
     const std::string input{"123 abc def"};
     for (std::size_t limit : {std::size_t{0}, std::size_t{1}}) {
-        auto out =
-            this->template failed_scan<true>(input, limit, mock_seek::correct);
+        auto out = this->template failed_scan<true>(input, limit,
+                                                    seek_behavior::correct);
         EXPECT_EQ(out.error, scn::scan_error::invalid_scanned_value) << limit;
         EXPECT_EQ(out.unsynced, "") << limit;
         EXPECT_EQ(out.remaining, input) << limit;
@@ -684,8 +684,8 @@ TYPED_TEST(FileSeekTestP, SeekableWithoutUnsynced)
 {
     const std::string input{"123 abc def"};
     for (std::size_t limit : {std::size_t{0}, std::size_t{1}}) {
-        auto out =
-            this->template failed_scan<false>(input, limit, mock_seek::correct);
+        auto out = this->template failed_scan<false>(input, limit,
+                                                     seek_behavior::correct);
         EXPECT_EQ(out.error, scn::scan_error::invalid_scanned_value) << limit;
         EXPECT_EQ(out.remaining, input) << limit;
     }
@@ -696,7 +696,7 @@ TYPED_TEST(FileSeekTestP, NonSeekableWithUnsynced)
     const std::string input{"123 abc def"};
     for (std::size_t limit : {std::size_t{0}, std::size_t{1}}) {
         auto out =
-            this->template failed_scan<true>(input, limit, mock_seek::none);
+            this->template failed_scan<true>(input, limit, seek_behavior::none);
         EXPECT_EQ(out.error, scn::scan_error::invalid_scanned_value) << limit;
         EXPECT_EQ(out.unsynced + out.remaining, input) << limit;
         if constexpr (!TestFixture::file_type::is_buffered) {
@@ -711,9 +711,9 @@ TYPED_TEST(FileSeekTestP, NonSeekableWithoutUnsynced)
     for (std::size_t limit : {std::size_t{0}, std::size_t{1}}) {
         // Depending on the chunking, a buffered file may not need putback
         const auto with_unsynced =
-            this->template failed_scan<true>(input, limit, mock_seek::none);
-        auto out =
-            this->template failed_scan<false>(input, limit, mock_seek::none);
+            this->template failed_scan<true>(input, limit, seek_behavior::none);
+        auto out = this->template failed_scan<false>(input, limit,
+                                                     seek_behavior::none);
         if (with_unsynced.unsynced.empty()) {
             EXPECT_EQ(out.error, scn::scan_error::invalid_scanned_value)
                 << limit;
@@ -734,15 +734,16 @@ TYPED_TEST(FileSeekTestP, LyingSeek)
     // tells the difference.
     const std::string input{"1111111"};
     const auto expected_with_unsynced =
-        this->template failed_scan<true>(input, 1, mock_seek::none);
+        this->template failed_scan<true>(input, 1, seek_behavior::none);
     const auto expected_without_unsynced =
-        this->template failed_scan<false>(input, 1, mock_seek::none);
+        this->template failed_scan<false>(input, 1, seek_behavior::none);
     EXPECT_EQ(
         expected_with_unsynced.unsynced + expected_with_unsynced.remaining,
         input);
 
-    for (auto seek :
-         {mock_seek::relative_doesnt_move, mock_seek::relative_one_short}) {
+    for (auto seek : {seek_behavior::relative_doesnt_move,
+                      seek_behavior::relative_one_short}) {
+        SCOPED_TRACE(name(seek));
         const auto with_unsynced =
             this->template failed_scan<true>(input, 1, seek);
         EXPECT_EQ(with_unsynced.error, expected_with_unsynced.error);
@@ -763,7 +764,7 @@ TYPED_TEST(FileSeekTestP, UndoSeekFails)
 {
     const std::string input{"1111111"};
     const auto out = this->template failed_scan<true>(
-        input, 1, mock_seek::relative_one_short_no_restore);
+        input, 1, seek_behavior::relative_one_short_no_restore);
     EXPECT_EQ(out.error, scn::scan_error::invalid_source_state);
     // The characters that couldn't be put back are kept, so that the next scan
     // can read them
