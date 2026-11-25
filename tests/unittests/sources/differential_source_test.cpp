@@ -24,6 +24,14 @@
 #pragma GCC diagnostic ignored "-Wnoexcept"
 #endif
 
+// `cfile_raw_source` scans a raw `std::FILE*`, which is deprecated.
+// `scn/fwd.h` comes first, because it defines the macros that silence the
+// deprecation warning.
+#include <scn/fwd.h>
+
+SCN_GCC_COMPAT_PUSH
+SCN_GCC_COMPAT_IGNORE("-Wdeprecated-declarations")
+
 #include "differential_source_suite.h"
 
 #include "../../common/source_io.h"
@@ -34,6 +42,7 @@
 #endif
 
 #include <deque>
+#include <forward_list>
 #include <list>
 #include <optional>
 #include <sstream>
@@ -224,6 +233,12 @@ struct list_source : range_source<container_storage<std::list<char>>> {
     static constexpr const char* name = "list";
 };
 
+struct forward_list_source
+    : range_source<container_storage<std::forward_list<char>>> {
+    using range_source::range_source;
+    static constexpr const char* name = "forward_list";
+};
+
 // An input-only range that reads a unit in `operator++`
 struct lazy_view_source
     : range_source<tripwire_view_storage<scn::test::lazy_tripwire_view>> {
@@ -377,7 +392,7 @@ struct generator_source : range_source<generator_storage> {
 
 #endif  // SCN_TEST_HAS_GENERATOR
 
-#if SCN_POSIX
+#if SCN_POSIX || SCN_WINDOWS
 
 class file_storage {
 public:
@@ -437,6 +452,47 @@ struct cfile_pipe_source : wrapper_source<scn::scan_file, pipe_storage> {
     static constexpr const char* name = "cfile_pipe";
 };
 
+#endif  // SCN_POSIX || SCN_WINDOWS
+
+#if SCN_POSIX
+
+// A `std::FILE*` scanned directly, without a `scan_file`.
+// Not available on Windows, where `ungetc` takes back only one character,
+// and a raw `std::FILE*` has no `scan_file` to keep the rest of what a scan
+// read ahead.
+class cfile_raw_source {
+public:
+    static constexpr const char* name = "cfile_raw";
+    static constexpr bool single_pass = false;
+    static constexpr bool contiguous = false;
+
+    explicit cfile_raw_source(const std::string& input) : m_storage(input) {}
+
+    bool ok() const
+    {
+        return m_storage.ok();
+    }
+
+    template <typename... Ts>
+    scn::scan_expected<std::tuple<Ts...>> scan(std::string_view format)
+    {
+        auto result =
+            scn::scan<Ts...>(m_storage.handle(), scn::runtime_format(format));
+        if (!result) {
+            return scn::unexpected(result.error());
+        }
+        return result->values();
+    }
+
+    std::string rest()
+    {
+        return read_rest(m_storage.handle());
+    }
+
+private:
+    temporary_file_storage m_storage;
+};
+
 #endif  // SCN_POSIX
 
 struct source_name {
@@ -459,13 +515,17 @@ using sources = testing::Types<
 #if SCN_TEST_HAS_GENERATOR
     generator_source,
 #endif
-#if SCN_POSIX
+#if SCN_POSIX || SCN_WINDOWS
     cfile_tmp_source,
     cfile_pipe_source,
+#endif
+#if SCN_POSIX
+    cfile_raw_source,
 #endif
     string_view_source,
     deque_source,
     list_source,
+    forward_list_source,
     lazy_view_source,
     eager_view_source>;
 INSTANTIATE_TYPED_TEST_SUITE_P(Narrow,
@@ -474,3 +534,5 @@ INSTANTIATE_TYPED_TEST_SUITE_P(Narrow,
                                source_name);
 
 }  // namespace
+
+SCN_GCC_COMPAT_POP

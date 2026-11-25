@@ -40,6 +40,15 @@
 
 #include "../test_common.h"
 
+#if !SCN_DISABLE_CHRONO
+#include <scn/chrono.h>
+#endif
+
+#if !SCN_DISABLE_REGEX
+#include <scn/regex.h>
+#endif
+
+#include <ctime>
 #include <stdexcept>
 #include <string>
 #include <tuple>
@@ -134,6 +143,35 @@ protected:
     {
         return check_scan(source, format, expected);
     }
+
+#if !SCN_DISABLE_CHRONO
+    // Unlike in `std::tm`, the year is the full year, and the month is 1-12
+    static testing::AssertionResult check_date_time(Source& source,
+                                                    std::string_view format,
+                                                    int year,
+                                                    int month,
+                                                    int day,
+                                                    int hour,
+                                                    int minute,
+                                                    int second)
+    {
+        const auto result = source.template scan<std::tm>(format);
+        if (!result) {
+            return testing::AssertionFailure()
+                   << "Scanned " << testing::PrintToString(result);
+        }
+        const auto& tm = std::get<0>(*result);
+        if (tm.tm_year != year - 1900 || tm.tm_mon != month - 1 ||
+            tm.tm_mday != day || tm.tm_hour != hour || tm.tm_min != minute ||
+            tm.tm_sec != second) {
+            return testing::AssertionFailure()
+                   << "Scanned tm_year " << tm.tm_year << ", tm_mon "
+                   << tm.tm_mon << ", tm_mday " << tm.tm_mday << ", time "
+                   << tm.tm_hour << ":" << tm.tm_min << ":" << tm.tm_sec;
+        }
+        return testing::AssertionSuccess();
+    }
+#endif  // !SCN_DISABLE_CHRONO
 
     template <typename T>
     static testing::AssertionResult check_failure(
@@ -268,6 +306,111 @@ TYPED_TEST_P(DifferentialSourceTest, IntegerBases)
     EXPECT_EQ(source.rest(), "");
 }
 
+// A failed scan of "tru", a prefix of "true", leaves it in the source
+TYPED_TEST_P(DifferentialSourceTest, Bool)
+{
+    TypeParam source{"true false truex tru"};
+    ASSERT_TRUE(source.ok());
+
+    EXPECT_TRUE(TestFixture::check_scan(source, "{:s}", true));
+    EXPECT_TRUE(TestFixture::check_scan(source, " {:s}", false));
+    EXPECT_TRUE(TestFixture::check_scan(source, " {:s}", true));
+    EXPECT_TRUE(TestFixture::template check_failure<bool>(
+        source, " {:s}", scn::scan_error::invalid_scanned_value));
+    if (TypeParam::single_pass) {
+        return;
+    }
+    EXPECT_TRUE(TestFixture::check_word(source, " {}", "x"));
+    EXPECT_TRUE(TestFixture::template check_failure<bool>(
+        source, " {:s}", scn::scan_error::invalid_scanned_value));
+    EXPECT_EQ(source.rest(), " tru");
+}
+
+TYPED_TEST_P(DifferentialSourceTest, Char)
+{
+    TypeParam source{"ab \n\tz"};
+    ASSERT_TRUE(source.ok());
+
+    EXPECT_TRUE(TestFixture::check_scan(source, "{}", 'a'));
+    EXPECT_TRUE(TestFixture::check_scan(source, "{}", 'b'));
+    EXPECT_TRUE(TestFixture::check_scan(source, "{}", ' '));
+    EXPECT_TRUE(TestFixture::check_scan(source, "{}", '\n'));
+    EXPECT_TRUE(TestFixture::check_scan(source, "{}", '\t'));
+    EXPECT_TRUE(TestFixture::check_scan(source, "{}", 'z'));
+    EXPECT_TRUE(TestFixture::template check_failure<char>(
+        source, "{}", scn::scan_error::end_of_input));
+    if (TypeParam::single_pass) {
+        return;
+    }
+    EXPECT_EQ(source.rest(), "");
+}
+
+// The set and the input have 1-, 2-, 3-, and 4-byte code points
+TYPED_TEST_P(DifferentialSourceTest, Charset)
+{
+    TypeParam source{"äöx ä日ö 日y 😀ä😀 z"};
+    ASSERT_TRUE(source.ok());
+
+    EXPECT_TRUE(TestFixture::check_word(source, "{:[äö]}", "äö"));
+    EXPECT_TRUE(TestFixture::check_word(source, "{:[^äö ]}", "x"));
+    EXPECT_TRUE(TestFixture::check_word(source, " {:[ä日ö]}", "ä日ö"));
+    EXPECT_TRUE(TestFixture::check_word(source, " {:[日]}", "日"));
+    EXPECT_TRUE(TestFixture::check_word(source, " {}", "y"));
+    EXPECT_TRUE(TestFixture::check_word(source, " {:[ä😀]}", "😀ä😀"));
+    EXPECT_TRUE(TestFixture::check_word(source, " {}", "z"));
+    EXPECT_EQ(source.rest(), "");
+}
+
+// 0xFF is never valid in UTF-8
+TYPED_TEST_P(DifferentialSourceTest, CharsetInvalidInput)
+{
+    TypeParam source{
+        "ab\xFF"
+        "cd ef"};
+    ASSERT_TRUE(source.ok());
+
+    EXPECT_TRUE(TestFixture::check_word(source, "{:[a-z]}", "ab"));
+    EXPECT_TRUE(TestFixture::template check_failure<std::string>(
+        source, "{:[a-z]}", scn::scan_error::invalid_scanned_value));
+    if (TypeParam::single_pass) {
+        return;
+    }
+    EXPECT_TRUE(TestFixture::template check_failure<std::string>(
+        source, " {:[a-z]}", scn::scan_error::invalid_scanned_value));
+    EXPECT_TRUE(TestFixture::template check_failure<std::string>(
+        source, " {}", scn::scan_error::invalid_scanned_value));
+    EXPECT_EQ(source.rest(),
+              "\xFF"
+              "cd ef");
+}
+
+// Width and precision count code points, not bytes
+TYPED_TEST_P(DifferentialSourceTest, WidthAndPrecision)
+{
+    TypeParam source{"12345678 abcdefgh äöüä 日本 😀😀😀 42"};
+    ASSERT_TRUE(source.ok());
+
+    EXPECT_TRUE(TestFixture::check_scan(source, "{:5}", 12345));
+    EXPECT_TRUE(TestFixture::check_scan(source, "{:2}", 67));
+    EXPECT_TRUE(TestFixture::check_scan(source, "{:1}", 8));
+
+    EXPECT_TRUE(TestFixture::check_word(source, " {:5}", "abcde"));
+    EXPECT_TRUE(TestFixture::check_word(source, "{:.3}", "fgh"));
+
+    EXPECT_TRUE(TestFixture::check_word(source, " {:3}", "äöü"));
+    EXPECT_TRUE(TestFixture::check_word(source, "{:.1}", "ä"));
+    EXPECT_TRUE(TestFixture::check_word(source, " {:2}", "日本"));
+    EXPECT_TRUE(TestFixture::check_word(source, " {:2}", "😀😀"));
+    EXPECT_TRUE(TestFixture::check_word(source, "{:.1}", "😀"));
+
+    EXPECT_TRUE(TestFixture::template check_failure<int>(
+        source, " {:5}", scn::scan_error::length_too_short));
+    if (TypeParam::single_pass) {
+        return;
+    }
+    EXPECT_EQ(source.rest(), " 42");
+}
+
 // The word is longer than a stdio or streambuf buffer
 TYPED_TEST_P(DifferentialSourceTest, LongWord)
 {
@@ -303,6 +446,53 @@ TYPED_TEST_P(DifferentialSourceTest, ManyIntegers)
         return;
     }
     EXPECT_EQ(source.rest(), "");
+}
+
+TYPED_TEST_P(DifferentialSourceTest, Regex)
+{
+#if SCN_DISABLE_REGEX
+    GTEST_SKIP() << "Regex disabled";
+#else   // SCN_DISABLE_REGEX
+    if (!TypeParam::contiguous && !SCN_REGEX_SUPPORTS_NON_CONTIGUOUS_SOURCES) {
+        GTEST_SKIP() << "The regex backend needs a contiguous source";
+    }
+    TypeParam source{"abc def12 Ghi"};
+    ASSERT_TRUE(source.ok());
+
+    EXPECT_TRUE(TestFixture::check_word(source, "{:/[a-z]+/}", "abc"));
+    EXPECT_TRUE(TestFixture::check_word(source, " {:/[a-z]+/}", "def"));
+    EXPECT_TRUE(TestFixture::check_scan(source, "{}", 12));
+    EXPECT_TRUE(TestFixture::template check_failure<std::string>(
+        source, " {:/[a-z]+/}", scn::scan_error::invalid_scanned_value));
+    if (TypeParam::single_pass) {
+        return;
+    }
+    EXPECT_TRUE(TestFixture::check_word(source, " {:/[A-Z][a-z]+/}", "Ghi"));
+    EXPECT_EQ(source.rest(), "");
+#endif  // SCN_DISABLE_REGEX
+}
+
+TYPED_TEST_P(DifferentialSourceTest, DateAndTime)
+{
+#if SCN_DISABLE_CHRONO
+    GTEST_SKIP() << "Chrono disabled";
+#else   // SCN_DISABLE_CHRONO
+    TypeParam source{"2024-08-21T12:34:56 2024-02-29T01:02:03 x"};
+    ASSERT_TRUE(source.ok());
+
+    EXPECT_TRUE(TestFixture::check_date_time(source, "{:%Y-%m-%dT%H:%M:%S}",
+                                             2024, 8, 21, 12, 34, 56));
+    EXPECT_TRUE(TestFixture::check_date_time(source, " {:%Y-%m-%dT%H:%M:%S}",
+                                             2024, 2, 29, 1, 2, 3));
+    EXPECT_TRUE(TestFixture::template check_failure<std::tm>(
+        source, " {:%Y-%m-%dT%H:%M:%S}",
+        scn::scan_error::invalid_scanned_value));
+    if (TypeParam::single_pass) {
+        return;
+    }
+    EXPECT_TRUE(TestFixture::check_word(source, " {}", "x"));
+    EXPECT_EQ(source.rest(), "");
+#endif  // SCN_DISABLE_CHRONO
 }
 
 TYPED_TEST_P(DifferentialSourceTest, NestedScan)
@@ -346,7 +536,14 @@ REGISTER_TYPED_TEST_SUITE_P(DifferentialSourceTest,
                             Utf8CodePoints,
                             FloatExponentLookahead,
                             IntegerBases,
+                            Bool,
+                            Char,
+                            Charset,
+                            CharsetInvalidInput,
+                            WidthAndPrecision,
                             LongWord,
                             ManyIntegers,
+                            Regex,
+                            DateAndTime,
                             NestedScan,
                             ThrowingScanner);
