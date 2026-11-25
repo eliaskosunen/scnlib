@@ -1609,7 +1609,12 @@ private:
     static bool is_view_in_file_buffer(const FileInterface& file,
                                        std::basic_string_view<char_type> view)
     {
-        return !view.empty() && view.data() == file.buffer().data();
+        // The size is compared too. If the file was read from outside this
+        // buffer and refilled in between, the file's buffer can start at the
+        // same address as `view`, and be shorter than it.
+        const auto buffer = file.buffer();
+        return !view.empty() && view.data() == buffer.data() &&
+               view.size() <= buffer.size();
     }
 };
 

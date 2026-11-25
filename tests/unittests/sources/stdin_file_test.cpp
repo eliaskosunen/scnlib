@@ -15,6 +15,14 @@
 // This file is a part of scnlib:
 //     https://github.com/eliaskosunen/scnlib
 
+#include <scn/fwd.h>
+
+// The nested scan tests below use the deprecated `FILE*` overload on
+// purpose. `scn/fwd.h` comes first, because it defines the macros that silence
+// the deprecation warning.
+SCN_GCC_COMPAT_PUSH
+SCN_GCC_COMPAT_IGNORE("-Wdeprecated-declarations")
+
 #include <scn/scan.h>
 
 #include "../../common/source_io.h"
@@ -428,6 +436,7 @@ enum class nested_action {
     scan_locked,
     scan_value_locked,
     scan_file_itself,
+    raw_file,
 };
 
 struct nested_state {
@@ -486,9 +495,18 @@ struct scn::scanner<nested_probe, char> {
                 break;
             case nested_action::scan_file_itself: {
                 auto file = scn::stdin_file();
+                if (!file) {
+                    // Inside a scan of `stdin` as a `FILE*`, the handle is
+                    // empty, and only a scan from the handle itself is possible
+                    record_nested(scn::scan<int>(file, "{}"));
+                    break;
+                }
                 record_nested(scn::scan<int>(*file, "{}"));
                 break;
             }
+            case nested_action::raw_file:
+                record_nested(scn::scan<int>(stdin, "{}"));
+                break;
 
                 SCN_CLANG_PUSH
                 SCN_CLANG_IGNORE("-Wcovered-switch-default")
@@ -502,7 +520,16 @@ struct scn::scanner<nested_probe, char> {
 
 namespace {
 
-enum class outer_kind { input, locked, scan_file_itself };
+enum class outer_kind {
+    input,
+    locked,
+    scan_file_itself,
+    raw_file,
+};
+
+constexpr outer_kind all_outer_kinds[] = {outer_kind::input, outer_kind::locked,
+                                          outer_kind::scan_file_itself,
+                                          outer_kind::raw_file};
 
 // Reads 1, runs the nested action, reads 2
 std::optional<scn::scan_error::code_t> run_nested(outer_kind kind,
@@ -532,6 +559,9 @@ std::optional<scn::scan_error::code_t> run_nested(outer_kind kind,
             check(scn::scan<int, nested_probe, int>(*lock, "{} {} {}"));
             break;
         }
+        case outer_kind::raw_file:
+            check(scn::scan<int, nested_probe, int>(stdin, "{} {} {}"));
+            break;
 
             SCN_CLANG_PUSH
             SCN_CLANG_IGNORE("-Wcovered-switch-default")
@@ -555,14 +585,12 @@ TEST_F(StdinFile, NestedStdinScanFails)
         nested_action::scan_locked,
         nested_action::scan_value_locked,
         nested_action::scan_file_itself,
+        nested_action::raw_file,
 #if !SCN_DISABLE_LOCALE
         nested_action::input_localized,
 #endif
     };
-    const outer_kind kinds[] = {outer_kind::input, outer_kind::locked,
-                                outer_kind::scan_file_itself};
-
-    for (auto kind : kinds) {
+    for (auto kind : all_outer_kinds) {
         for (auto action : actions) {
             SCOPED_TRACE(testing::Message()
                          << "outer " << static_cast<int>(kind) << ", nested "
@@ -579,17 +607,88 @@ TEST_F(StdinFile, NestedStdinScanFails)
     }
 }
 
+// A scanner that runs while the outer scan holds the lock on `stdin`. It starts
+// a thread that calls `scn::input`, and then calls `scn::input` itself.
+struct blocked_nested_probe {};
+
+struct blocked_nested_state {
+    std::thread other_thread{};
+    std::optional<int> other_thread_value{};
+    std::optional<scn::scan_error::code_t> error{};
+};
+
+blocked_nested_state& blocked_nested()
+{
+    static blocked_nested_state state;
+    return state;
+}
+}  // namespace
+
+template <>
+struct scn::scanner<blocked_nested_probe, char> {
+    template <typename ParseCtx>
+    constexpr auto parse(ParseCtx& pctx) -> typename ParseCtx::iterator
+    {
+        return pctx.begin();
+    }
+
+    template <typename Context>
+    auto scan(blocked_nested_probe&, Context& ctx) const
+        -> scn::scan_expected<typename Context::iterator>
+    {
+        blocked_nested().other_thread = std::thread{[] {
+            auto result = scn::input<int>("{}");
+            if (result) {
+                blocked_nested().other_thread_value = result->value();
+            }
+        }};
+        // The other thread takes the stdin mutex, and then waits for the lock
+        // on `stdin`, which this thread holds until the outer scan ends.
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        auto result = scn::input<int>("{}");
+        if (!result) {
+            blocked_nested().error = result.error().code();
+        }
+        return ctx.begin();
+    }
+};
+
+namespace {
+
+// A nested `scn::input` inside a scan of `stdin` as a FILE has to fail without
+// waiting for the stdin mutex. Another thread may hold the mutex while it waits
+// for the lock on `stdin`, which the outer scan holds, so waiting deadlocks.
+TEST_F(StdinFile, NestedStdinScanDoesNotDeadlockWithAnotherThread)
+{
+    feed("1 2 3");
+    blocked_nested() = blocked_nested_state{};
+
+    auto outer = scn::scan<int, blocked_nested_probe, int>(stdin, "{} {} {}");
+    blocked_nested().other_thread.join();
+
+    ASSERT_TRUE(outer);
+    EXPECT_EQ(std::get<0>(outer->values()), 1);
+    EXPECT_EQ(std::get<2>(outer->values()), 2);
+    EXPECT_EQ(blocked_nested().other_thread_value, std::optional<int>{3});
+    EXPECT_EQ(blocked_nested().error,
+              std::optional{scn::scan_error::invalid_source_state});
+}
+
 #if SCN_POSIX
 TEST_F(StdinFile, NestedPromptDoesNotPrint)
 {
-    feed("1 2 3");
+    for (auto kind : all_outer_kinds) {
+        SCOPED_TRACE(testing::Message() << "outer " << static_cast<int>(kind));
+        feed("1 2 3");
 
-    stdout_capture capture;
-    ASSERT_TRUE(capture.valid());
-    EXPECT_EQ(run_nested(outer_kind::input, nested_action::prompt),
-              std::optional{scn::scan_error::invalid_source_state});
-    EXPECT_EQ(capture.finish(), "");
+        stdout_capture capture;
+        ASSERT_TRUE(capture.valid());
+        EXPECT_EQ(run_nested(kind, nested_action::prompt),
+                  std::optional{scn::scan_error::invalid_source_state});
+        EXPECT_EQ(capture.finish(), "");
+    }
 }
 #endif
 
+SCN_GCC_COMPAT_POP
 }  // namespace

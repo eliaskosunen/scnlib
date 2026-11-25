@@ -283,6 +283,8 @@ scn::scan<...>(in, ...);
    which made the result differ from a contiguous source with the same contents
  * Fix the lock of a C `FILE` being released while the unused characters were put back into it after a scan,
    which let another thread read from it in the middle of the putback
+ * Fix input being duplicated or lost when a custom scanner scans the `FILE` it's being scanned from,
+   instead of `ctx.range()`. Such a nested scan now fails with `scn::scan_error::invalid_source_state`.
  * Fix a `scn::input` or a scan from a `FILE` losing the characters it read when a custom scanner throws an exception
  * Fix input being skipped after a custom scanner that scans `ctx.range()` with a format string like `"{}"`.
    This happened with sources that aren't contiguous, when the custom type wasn't the first value scanned.

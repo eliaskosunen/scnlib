@@ -153,10 +153,41 @@ struct delegating_double {
     double value{};
 };
 
+// Scans a word from `*source` while being scanned, and consumes nothing
+// itself. A test gives it `source` as an initial value.
+template <typename Source>
+struct nested_word_probe {
+    Source* source{nullptr};
+    scn::scan_expected<std::string> inner{};
+};
+
 #if SCN_HAS_EXCEPTIONS
 struct throwing_reader {};
 #endif
 }  // namespace
+
+template <typename Source>
+struct scn::scanner<nested_word_probe<Source>> {
+    template <typename ParseCtx>
+    constexpr auto parse(ParseCtx& pctx) -> decltype(pctx.begin())
+    {
+        return pctx.begin();
+    }
+
+    template <typename Ctx>
+    auto scan(nested_word_probe<Source>& val, Ctx& ctx) const
+        -> scn::scan_expected<typename Ctx::iterator>
+    {
+        auto result = scn::scan<std::string>(*val.source, "{}");
+        if (result) {
+            val.inner = result->value();
+        }
+        else {
+            val.inner = scn::unexpected(result.error());
+        }
+        return ctx.begin();
+    }
+};
 
 template <>
 struct scn::scanner<delegating_double> {
@@ -214,6 +245,44 @@ template <typename Kind>
 class RawSourceContractTest : public testing::Test {};
 TYPED_TEST_SUITE(RawSourceContractTest, FileKindTypes, kind_names);
 
+// Scans `outer` with "{} {}{}" over "abc def ...", with a nested scan
+// between the two strings that reads a word from `nested`
+template <typename Outer, typename Nested>
+auto scan_around_nested(Outer&& outer, Nested& nested)
+{
+    using probe = nested_word_probe<Nested>;
+    return scn::scan<std::string, probe, std::string>(
+        std::forward<Outer>(outer), "{} {}{}",
+        {std::string{}, probe{&nested, {}}, std::string{}});
+}
+
+// Checks that a scan nested in a scan of the same FILE or stream buffer was
+// refused. A second buffer over the source would miss the characters that the
+// running scan has read ahead.
+template <typename Outer, typename Nested>
+testing::AssertionResult nested_scan_refused(Outer&& outer, Nested& nested)
+{
+    auto result = scan_around_nested(std::forward<Outer>(outer), nested);
+    if (!result) {
+        return testing::AssertionFailure()
+               << "outer scan failed: " << result.error().msg();
+    }
+    const auto& [first, probe, second] = result->values();
+    if (first != "abc" || second != "def") {
+        return testing::AssertionFailure() << "outer scan gave \"" << first
+                                           << "\" and \"" << second << "\"";
+    }
+    if (probe.inner) {
+        return testing::AssertionFailure()
+               << "nested scan succeeded with \"" << *probe.inner << "\"";
+    }
+    if (probe.inner.error().code() != scn::scan_error::invalid_source_state) {
+        return testing::AssertionFailure()
+               << "nested scan failed with: " << probe.inner.error().msg();
+    }
+    return testing::AssertionSuccess();
+}
+
 // The nested scan of a `double` reads "e+" past "1", looking for an exponent.
 // The outer scan scans those characters next, so the nested scan must not
 // leave them unsynced in the wrapper, as it would if it synced the source.
@@ -236,6 +305,66 @@ TYPED_TEST(WrapperContractTest, NestedScanLeavesNothingUnsynced)
     EXPECT_EQ(next->value(), "a02");
     EXPECT_EQ(source.rest(), " a03");
 }
+
+// Without exceptions, a nested scan of the same source isn't refused
+#if SCN_HAS_EXCEPTIONS
+TYPED_TEST(WrapperContractTest, NestedScanOfSameWrapperFails)
+{
+    TypeParam source{"abc def ghi jkl"};
+    ASSERT_TRUE(source.ok());
+
+    EXPECT_TRUE(nested_scan_refused(source.wrapper, source.wrapper));
+
+    auto next = scn::scan<std::string>(source.wrapper, "{}");
+    ASSERT_THAT(next, Succeeded());
+    EXPECT_EQ(next->value(), "ghi");
+    EXPECT_EQ(source.rest(), " jkl");
+}
+#endif  // SCN_HAS_EXCEPTIONS
+
+TYPED_TEST(WrapperContractTest, NestedScanOfAnotherSourceSucceeds)
+{
+    TypeParam source{"abc def"};
+    TypeParam other_source{"inner"};
+    ASSERT_TRUE(source.ok());
+    ASSERT_TRUE(other_source.ok());
+
+    auto result = scan_around_nested(source.wrapper, other_source.wrapper);
+    ASSERT_THAT(result, Succeeded());
+    const auto& [first, probe, second] = result->values();
+    EXPECT_EQ(first, "abc");
+    ASSERT_THAT(probe.inner, Succeeded());
+    EXPECT_EQ(*probe.inner, "inner");
+    EXPECT_EQ(second, "def");
+}
+
+#if SCN_HAS_EXCEPTIONS
+TYPED_TEST(RawSourceContractTest, NestedScanOfSameRawFileFails)
+{
+    TypeParam source{"abc def ghi jkl"};
+    ASSERT_TRUE(source.ok());
+    std::FILE* handle = source.raw();
+
+    EXPECT_TRUE(nested_scan_refused(source.raw(), handle));
+
+    // After a nested scan was refused, the same FILE can be scanned again
+    auto next = scn::scan<std::string>(source.raw(), "{}");
+    ASSERT_THAT(next, Succeeded());
+    EXPECT_EQ(next->value(), "ghi");
+    EXPECT_EQ(source.rest(), " jkl");
+}
+#endif  // SCN_HAS_EXCEPTIONS
+
+#if SCN_HAS_EXCEPTIONS && !SCN_DISABLE_IOSTREAM
+TEST(RawStringstreamContractTest, NestedScanOfSameStreamFails)
+{
+    std::stringstream stream{"abc def ghi"};
+
+    EXPECT_TRUE(nested_scan_refused(stream, stream));
+    EXPECT_EQ(read_rest(stream), " ghi");
+    EXPECT_EQ(stream.str(), "abc def ghi");
+}
+#endif  // SCN_HAS_EXCEPTIONS && !SCN_DISABLE_IOSTREAM
 
 #if SCN_HAS_EXCEPTIONS
 // After a scanner throws, the wrapper isn't left marked as being scanned, and

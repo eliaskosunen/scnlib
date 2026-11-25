@@ -101,6 +101,15 @@ with `scn::scan_error::invalid_source_state`,
 and doesn't affect the scan that is already running.
 Read all the values you need in a single call instead.
 
+The same goes for any other `FILE` or stream:
+a scan from a `FILE*`, a `scn::scan_file`, a `scn::scan_istream`, or a string stream fails
+with `scn::scan_error::invalid_source_state` if it's made inside a scan from the same `FILE`
+or stream buffer on the same thread
+(except with `SCN_USE_EXCEPTIONS=OFF`, see \ref configuration).
+To read more values from the source inside a custom scanner, scan from `ctx.range()`.
+A nested scan from `std::cin` inside a scan from `stdin`, or the other way around, isn't detected,
+even though both can read from the same `FILE`, and can duplicate or lose input.
+
 \section faq-ranges Can I scan containers, tuples, and pairs with scn/ranges.h?
 
 `<scn/ranges.h>` is experimental, and its behavior may change.

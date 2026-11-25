@@ -6499,6 +6499,11 @@ struct vscan_guard;
  * The returned `scn::locked_stdin_file` holds the mutex that serializes
  * `scn::input` and `scn::prompt` until it's destroyed.
  *
+ * Inside a scan of `stdin` as a `FILE*` or a separate `scn::scan_file` on the
+ * same thread (e.g., in a custom `scn::scanner`), the returned handle is empty,
+ * and doesn't hold the mutex. Waiting for the mutex there could deadlock with
+ * another thread that is inside `scn::input`.
+ *
  * \ingroup scannable
  */
 SCN_PUBLIC locked_stdin_file stdin_file();
@@ -6514,18 +6519,24 @@ SCN_PUBLIC locked_stdin_file stdin_file();
  * other threads block.
  * The lock is recursive: on the thread that holds it, calling `scn::input`,
  * `scn::prompt`, or `scn::stdin_file()` works as usual.
- * Inside a scan from `stdin` that is already running on the thread (e.g., in
- * a custom `scn::scanner`), a nested scan from `stdin` fails instead:
- * `scn::input`, `scn::prompt`, and `scn::scan` from a `locked_stdin_file`
- * or from the `scan_file` itself return `scan_error::invalid_source_state`.
- * They leave the running scan as it was, and `scn::prompt` doesn't write its
- * message.
+ * If a scan from `stdin` is already running on the thread (e.g., a custom
+ * `scn::scanner` called by `scn::input`), any further scan from `stdin`
+ * on the thread fails with `scan_error::invalid_source_state`,
+ * however `stdin` is given: through `scn::input` or `scn::prompt`,
+ * as a `locked_stdin_file` or a `scan_file`, or as a `FILE*`.
+ * The running scan isn't affected, and `scn::prompt` doesn't write
+ * its message.
  *
- * Lock order: `scn::input` takes the mutex of this lock first, and then the
- * lock of the C `FILE` (see `flockfile`).
- * Calling `scn::input` or `scn::stdin_file()` while holding the `FILE` lock,
- * or from inside a C stdio function reading `stdin`, can therefore deadlock
- * with another thread that is inside `scn::input`.
+ * Deadlocks: `scn::input` takes this mutex first,
+ * and then the `FILE` lock of `stdin` (see `flockfile`).
+ * Don't call `scn::input`, `scn::prompt`, or `scn::stdin_file()`
+ * while holding the `FILE` lock (with `flockfile`, or inside a C stdio call
+ * on `stdin`): another thread in `scn::input` may hold the mutex
+ * and wait for that lock.
+ * The library detects one case: inside a scan of `stdin` as a `FILE*` or a
+ * separate `scn::scan_file` on the same thread, these calls fail,
+ * or return an empty handle,
+ * instead of waiting.
  *
  * A failed `scn::input` can leave unsynced characters in the `scan_file`.
  * To read `stdin` with C or C++ I/O afterwards, call `sync()` or
@@ -6538,7 +6549,7 @@ SCN_PUBLIC locked_stdin_file stdin_file();
  * To scan from the `scan_file` itself (without the final `sync()`),
  * pass `*file`.
  *
- * Scanning from a moved-from `locked_stdin_file` fails with
+ * Scanning from a moved-from or otherwise empty `locked_stdin_file` fails with
  * `scan_error::invalid_source_state`.
  * Moving the `scan_file` out of a `locked_stdin_file` (e.g.,
  * `scn::scan_file other{std::move(*file)}`) leaves the `scan_file` over `stdin`
@@ -6566,16 +6577,23 @@ public:
     locked_stdin_file(const locked_stdin_file&) = delete;
     locked_stdin_file& operator=(const locked_stdin_file&) = delete;
 
+    /// `false` if `*this` is empty: moved-from, or returned by
+    /// `scn::stdin_file()` inside another scan of `stdin`
+    explicit operator bool() const noexcept
+    {
+        return m_file != nullptr;
+    }
+
     SCN_PUBLIC ~locked_stdin_file();
 
-    /// The `scan_file` over `stdin`. `*this` must not be moved-from.
+    /// The `scan_file` over `stdin`. `*this` must not be empty.
     SCN_NODISCARD scan_file* operator->() const noexcept
     {
         SCN_EXPECT(m_file);
         return m_file;
     }
 
-    /// The `scan_file` over `stdin`. `*this` must not be moved-from.
+    /// The `scan_file` over `stdin`. `*this` must not be empty.
     SCN_NODISCARD scan_file& operator*() const& noexcept
     {
         SCN_EXPECT(m_file);
@@ -6721,6 +6739,14 @@ public:
         m_scanning = scanning;
     }
 
+    // The `FILE*` or stream buffer that this buffer reads from, or null for
+    // other sources. A scan fails with `invalid_source_state` if a scan from
+    // another buffer over the same object is already running on the thread.
+    SCN_NODISCARD const void* source_identity() const
+    {
+        return m_source_identity;
+    }
+
 protected:
     friend class iterator;
 
@@ -6756,6 +6782,7 @@ protected:
     std::basic_string_view<char_type> m_current_view{};
     std::basic_string<char_type> m_putback_buffer{};
     scan_expected<void> m_source_error{};
+    const void* m_source_identity{nullptr};
     bool m_is_contiguous{false}, m_end_reached{false}, m_scanning{false};
 };
 
@@ -12863,7 +12890,7 @@ struct vscan_guard<locked_stdin_file> : vscan_guard<stdin_tag_t> {
         : vscan_guard<stdin_tag_t>(file.m_file != nullptr && stdin_acquire(),
                                    file.m_file != nullptr
                                        ? nested_stdin_scan_message
-                                       : "Can't scan from a moved-from "
+                                       : "Can't scan from an empty "
                                          "locked_stdin_file")
     {
     }

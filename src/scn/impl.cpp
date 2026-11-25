@@ -299,12 +299,86 @@ SCN_DEFINE_SCANNER_SCAN_FOR_TYPE(wchar_t, scan_context)
 // File support
 /////////////////////////////////////////////////////////////////
 
+namespace {
+
+// The `FILE`s and stream buffers that the scans running on this thread read
+// from, innermost first. A custom scanner can scan the same `FILE` or stream
+// directly, instead of `ctx.range()`. That nested scan would get a second
+// buffer over the source, without the characters the first buffer has already
+// taken, so input would be lost or duplicated. A scan looks up its source here
+// first, and fails if another scan is using it.
+//
+// The nodes of the list are the guards themselves, on the stack. That way, the
+// list never allocates, and its thread-local head is trivially destructible,
+// which makes a scan from a static destructor safe. A scan from a source
+// without an identity (a range) pushes a node too, so that the destructor can
+// pop unconditionally: GCC 16 gives a false -Wdangling-pointer warning when the
+// pop depends on a condition.
+#if SCN_HAS_EXCEPTIONS
+class source_use_guard;
+
+thread_local const source_use_guard* innermost_source_use = nullptr;
+
+class source_use_guard {
+public:
+    explicit source_use_guard(const void* identity)
+        : m_identity(identity), m_outer(innermost_source_use)
+    {
+        innermost_source_use = this;
+    }
+    ~source_use_guard()
+    {
+        innermost_source_use = m_outer;
+    }
+    source_use_guard(const source_use_guard&) = delete;
+    source_use_guard& operator=(const source_use_guard&) = delete;
+    source_use_guard(source_use_guard&&) = delete;
+    source_use_guard& operator=(source_use_guard&&) = delete;
+
+    static bool is_in_use(const void* identity)
+    {
+        SCN_EXPECT(identity != nullptr);
+        for (auto* guard = innermost_source_use; guard != nullptr;
+             guard = guard->m_outer) {
+            if (guard->m_identity == identity) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+private:
+    const void* m_identity;
+    const source_use_guard* m_outer;
+};
+#else   // SCN_HAS_EXCEPTIONS
+// Without exception support, an exception thrown by user code passes through
+// this library without running the destructors in it, which would leave the
+// list pointing to a dead guard. So, nested scans aren't detected, except those
+// of `stdin_file()`, which don't use this class.
+class source_use_guard {
+public:
+    explicit source_use_guard(const void*) {}
+
+    static bool is_in_use(const void*)
+    {
+        return false;
+    }
+};
+#endif  // SCN_HAS_EXCEPTIONS
+
+constexpr const char* nested_source_scan_message =
+    "Can't scan from a FILE or stream inside another scan from it";
+
+}  // namespace
+
 using stdio_file_buffer_interface =
     impl::file_buffer_interface<char, impl::stdio_file_interface>;
 
 SCN_PUBLIC scan_cfile_buffer::scan_cfile_buffer(std::FILE* file)
     : base(base::non_contiguous_tag{}), m_file(file)
 {
+    this->m_source_identity = m_file;
     if (m_file == nullptr) {
         this->m_source_error = detail::unexpected_scan_error(
             scan_error::invalid_source_state,
@@ -392,6 +466,15 @@ SCN_PUBLIC scan_file_buffer::scan_file_buffer(scan_file& file)
         m_owns_stdin_use = true;
     }
 
+    if (m_file != nullptr && source_use_guard::is_in_use(m_file)) {
+        // A scan from the same `FILE` is already running on this thread, and
+        // its buffer has taken the unsynced characters of the file.
+        // This buffer would read past them, so the nested scan fails instead.
+        this->m_source_error = detail::unexpected_scan_error(
+            scan_error::invalid_source_state, nested_source_scan_message);
+        return;
+    }
+
     // If the file can't be read from, the unsynced characters stay in the
     // file. Scanning fails before syncing, so they would be lost from the
     // buffer.
@@ -432,7 +515,7 @@ SCN_PUBLIC bool scan_file_buffer::do_sync(std::ptrdiff_t position)
 
 SCN_PUBLIC scan_expected<void> prompt_print(const char* msg)
 {
-    if (stdin_file_in_use()) {
+    if (stdin_file_in_use() || source_use_guard::is_in_use(stdin)) {
         return unexpected_scan_error(scan_error::invalid_source_state,
                                      nested_stdin_scan_message);
     }
@@ -446,12 +529,16 @@ SCN_PUBLIC scan_expected<void> prompt_print(const char* msg)
 
 SCN_PUBLIC bool stdin_acquire() SCN_THREADSAFETY_NO_ANALYSIS
 {
-    stdin_mutex().lock();
-    if (stdin_file_in_use()) {
+    // The in-use flags are checked before taking the mutex, which is safe
+    // because they're per thread. Otherwise, a scan nested in a scan of `stdin`
+    // as a `FILE*` could deadlock here: the outer scan holds the lock on
+    // `stdin`, but not the mutex, and another thread may hold the mutex while
+    // it waits for that lock.
+    if (stdin_file_in_use() || source_use_guard::is_in_use(stdin)) {
         // Only the scan that is already running may use its buffer
-        stdin_mutex().unlock();
         return false;
     }
+    stdin_mutex().lock();
     get_stdin_buffer().emplace(get_stdin_file());
     return true;
 }
@@ -478,6 +565,16 @@ SCN_PUBLIC scan_buffer& make_scan_buffer(stdin_tag_t,
 
 SCN_PUBLIC locked_stdin_file stdin_file() SCN_THREADSAFETY_NO_ANALYSIS
 {
+    // Another scan of `stdin` on this thread holds the lock on `stdin`
+    // but not the mutex. Another thread may hold the mutex while it waits for
+    // that lock, so taking the mutex here could deadlock. The handle is empty
+    // instead, and a scan from it fails like a nested scan.
+    // Inside `scn::input` on this thread, the mutex is already held, and taking
+    // it again doesn't block.
+    if (!detail::stdin_file_in_use() &&
+        detail::source_use_guard::is_in_use(stdin)) {
+        return locked_stdin_file{nullptr};
+    }
     detail::stdin_mutex().lock();
     return locked_stdin_file{&detail::get_stdin_file()};
 }
@@ -2688,6 +2785,8 @@ scan_expected<std::ptrdiff_t> vscan_internal(
 // and after a failed one, back to where it began. A scan nested in another scan
 // from the same buffer (e.g., a custom scanner that scans `ctx.range()`)
 // doesn't sync, because the outer scan still reads from the buffer.
+// A nested scan from another buffer over the same `FILE` or stream
+// fails with `invalid_source_state`.
 template <typename CharT, typename Scan>
 scan_expected<std::ptrdiff_t> scan_and_sync_buffer(
     typename detail::basic_scan_buffer<
@@ -2706,6 +2805,14 @@ scan_expected<std::ptrdiff_t> scan_and_sync_buffer(
         }
         return chars_scanned;
     }
+
+    if (const auto* identity = buffer.source_identity();
+        identity != nullptr && detail::source_use_guard::is_in_use(identity)) {
+        return detail::unexpected_scan_error(
+            scan_error::invalid_source_state,
+            detail::nested_source_scan_message);
+    }
+    const detail::source_use_guard use_guard{buffer.source_identity()};
 
     struct scanning_guard {
         explicit scanning_guard(detail::basic_scan_buffer<CharT>& b) : buffer(b)
@@ -4484,6 +4591,7 @@ SCN_PUBLIC basic_scan_istream_buffer<CharT>::basic_scan_istream_buffer(
       m_streambuf(streambuf),
       m_filebuf(filebuf)
 {
+    this->m_source_identity = m_streambuf;
 }
 
 template <typename CharT>
@@ -4868,6 +4976,14 @@ basic_scan_istream_wrapper_buffer<CharT>::basic_scan_istream_wrapper_buffer(
         this->m_source_error = detail::unexpected_scan_error(
             scan_error::invalid_source_state,
             "Failed to read from std::istream, null stream or stream buffer");
+        return;
+    }
+    // A scan from the same stream buffer is already running on this thread, and
+    // its buffer has taken the unsynced characters of the stream.
+    // This buffer would read past them, so the nested scan fails instead.
+    if (source_use_guard::is_in_use(this->m_streambuf)) {
+        this->m_source_error = detail::unexpected_scan_error(
+            scan_error::invalid_source_state, nested_source_scan_message);
         return;
     }
     // The unsynced characters have already been consumed from the stream

@@ -113,6 +113,7 @@ make_scn_test(
 if(MSVC)
     set_source_files_properties(
         impl_tests/file_test.cpp
+        sources/stdin_file_test.cpp
         sources/wrapper_contract_test.cpp
         PROPERTIES
             COMPILE_OPTIONS
