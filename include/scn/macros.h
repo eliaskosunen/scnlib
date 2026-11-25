@@ -202,6 +202,25 @@
 #define SCN_DISABLE_CHRONO 0
 #endif
 
+// SCN_DISABLE_LITERAL_ENCODING_CHECK
+// If 1, doesn't require the ordinary literal encoding to be UTF-8.
+// Strings given to scnlib are still assumed to be UTF-8.
+#ifndef SCN_DISABLE_LITERAL_ENCODING_CHECK
+#define SCN_DISABLE_LITERAL_ENCODING_CHECK 0
+#endif
+
+// In UTF-8, U+00A7 is encoded as 0xC2 0xA7, so the second element of the string
+// literal is 0xA7. In a single-byte encoding (e.g., Latin-1), it's the null
+// terminator. The character is written as a universal-character-name, so that
+// the check doesn't depend on the encoding of the source file.
+#if !SCN_DISABLE_LITERAL_ENCODING_CHECK
+static_assert("\u00A7"[1] == '\xA7',
+              "scnlib requires the ordinary literal encoding to be UTF-8: "
+              "compile with /utf-8 on MSVC and -fexec-charset=UTF-8 on "
+              "GCC and Clang (default on most platforms), or define "
+              "SCN_DISABLE_LITERAL_ENCODING_CHECK=1 to disable this check");
+#endif
+
 // SCN_DISABLE_TYPE_*
 // If 1, removes the ability to scan the type
 #ifndef SCN_DISABLE_TYPE_SCHAR

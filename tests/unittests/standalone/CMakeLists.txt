@@ -1,6 +1,7 @@
 if(SCN_MODULES)
     add_executable(scn_module_tests module_test.cpp module_test_layout.cpp)
     target_link_libraries(scn_module_tests PRIVATE scn_module scn_sanitizers)
+    target_compile_options(scn_module_tests PRIVATE ${SCN_UTF8_FLAGS})
 
     target_uses_extensions(scn_module use_stdext)
     set_target_properties(

@@ -4,6 +4,7 @@ endif()
 
 add_library(scn_examples_base INTERFACE)
 target_link_libraries(scn_examples_base INTERFACE scn_sanitizers)
+target_compile_options(scn_examples_base INTERFACE ${SCN_UTF8_FLAGS})
 
 add_executable(scn_example_1 example_1.cpp)
 target_link_libraries(scn_example_1 scn::scn scn_examples_base)

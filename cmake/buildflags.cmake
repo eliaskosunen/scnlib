@@ -63,6 +63,7 @@ set(SCN_CONFIG_OPTIONS
     SCN_DISABLE_EKNAN
     SCN_DISABLE_FROM_CHARS
     SCN_DISABLE_STRTOD
+    SCN_DISABLE_LITERAL_ENCODING_CHECK
     SCN_DISABLE_IOSTREAM
     SCN_DISABLE_LOCALE
     SCN_DISABLE_CHRONO
@@ -190,6 +191,16 @@ if(SCN_WERROR)
     endif()
 endif()
 
+# The headers require a UTF-8 ordinary literal encoding, but MSVC defaults to
+# the system code page. clang-cl always uses UTF-8, and accepts the flag too.
+# These flags are added only to scnlib's own targets, and not to the interface
+# of scn::scn, so that building scnlib doesn't change the compiler flags of the
+# projects that use it.
+set(SCN_UTF8_FLAGS)
+if(SCN_CXX_FRONTEND STREQUAL "MSVC")
+    set(SCN_UTF8_FLAGS /utf-8)
+endif()
+
 set(SCN_BIGOBJ_FLAGS)
 if(SCN_CXX_FRONTEND STREQUAL "MSVC")
     set(SCN_BIGOBJ_FLAGS /bigobj)
@@ -226,6 +237,7 @@ set(SCN_LIBRARY_PRIVATE_FLAGS
     ${SCN_WARNING_FLAGS}
     ${SCN_WERROR_FLAGS}
     ${SCN_BIGOBJ_FLAGS}
+    ${SCN_UTF8_FLAGS}
 )
 
 if(NOT SCN_USE_EXCEPTIONS)
@@ -312,6 +324,7 @@ function(set_interface_flags target)
             ${SCN_WARNING_FLAGS}
             ${SCN_WERROR_FLAGS}
             ${SCN_BIGOBJ_FLAGS}
+            ${SCN_UTF8_FLAGS}
             ${SCN_CI_FLAGS}
     )
     if(NOT SCN_USE_EXCEPTIONS)

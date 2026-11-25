@@ -164,6 +164,11 @@ option(
     "Disallow falling back on strtof, strtod, and strtold for a float, double, or long double with an unsupported binary format (scanning that type is then a compile-time error)"
     OFF
 )
+option(
+    SCN_DISABLE_LITERAL_ENCODING_CHECK
+    "Allow an ordinary literal encoding other than UTF-8 (narrow literals are then still assumed to be UTF-8)"
+    OFF
+)
 
 # std::regex and Boost.Regex report errors only by throwing
 if(

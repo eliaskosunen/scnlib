@@ -324,6 +324,15 @@ Encoding errors are checked for and may cause scanning to fail,
 except when reading a string with `c`.
 The width and precision of strings count code points, except with `c`, which counts code units.
 
+The ordinary literal encoding must also be UTF-8, so that narrow string literals,
+like format strings, are UTF-8.
+With MSVC, pass `/utf-8`.
+GCC, Clang, and clang-cl use UTF-8 by default.
+Including scnlib with any other literal encoding is a compile-time error.
+To disable the check, set the CMake option `SCN_DISABLE_LITERAL_ENCODING_CHECK`,
+or define the macro of the same name to `1`.
+Narrow literals are then still assumed to be UTF-8.
+
 To read a given number of characters into a string, whitespace included, use `U`:
 `{:3U}` reads exactly three code points, and `{:.3U}` from one to three.
 Like `s`, it validates the encoding, and transcodes the value if the character types differ.

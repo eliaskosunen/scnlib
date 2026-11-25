@@ -97,6 +97,44 @@ if(
                 $<IF:$<CXX_COMPILER_ID:GNU>,-fno-diagnostics-show-caret,-fno-caret-diagnostics>
         )
     endforeach()
+
+    if(
+        CMAKE_CXX_COMPILER_ID STREQUAL "GNU"
+        AND NOT SCN_DISABLE_LITERAL_ENCODING_CHECK
+    )
+        # The headers require a UTF-8 ordinary literal encoding, unless
+        # SCN_DISABLE_LITERAL_ENCODING_CHECK is defined to 1
+        icm_add_multiple_build_failure_tests(
+            SOURCES literal_encoding_not_utf8.cpp
+            PREFIX scn-compilefail
+            LIBRARIES scn
+        )
+        target_compile_options(
+            scn-compilefail-literal_encoding_not_utf8-test
+            PRIVATE -fexec-charset=ISO-8859-1 -fno-diagnostics-show-caret
+        )
+
+        add_executable(
+            scn-literal-encoding-check-disabled
+            literal_encoding_check_disabled.cpp
+        )
+        target_link_libraries(scn-literal-encoding-check-disabled PRIVATE scn)
+        target_compile_options(
+            scn-literal-encoding-check-disabled
+            PRIVATE -fexec-charset=ISO-8859-1
+        )
+        set_target_properties(
+            scn-literal-encoding-check-disabled
+            PROPERTIES EXCLUDE_FROM_ALL TRUE EXCLUDE_FROM_DEFAULT_BUILD TRUE
+        )
+        add_test(
+            NAME scn-literal-encoding-check-disabled
+            COMMAND
+                ${CMAKE_COMMAND} --build . --target
+                scn-literal-encoding-check-disabled --config $<CONFIG>
+            WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
+        )
+    endif()
 else()
     # We expect the error messages to contain the call to on_error("..."),
     # which contains the library error message.
@@ -114,6 +152,11 @@ else()
             scn
             SOURCES
             ${source}
+        )
+        # The headers require a UTF-8 ordinary literal encoding
+        target_compile_options(
+            scn-compilefail-${source_name}-test
+            PRIVATE ${SCN_UTF8_FLAGS}
         )
     endforeach()
 endif()

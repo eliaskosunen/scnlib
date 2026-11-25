@@ -313,6 +313,14 @@ scnlib configuration options
 </tr>
 
 <tr>
+<td>`SCN_DISABLE_LITERAL_ENCODING_CHECK`</td>
+<td>✅</td>
+<td>✅</td>
+<td>`OFF`</td>
+<td>Allow an ordinary literal encoding other than UTF-8 (e.g., `-fexec-charset`, or MSVC without `/utf-8`). Narrow literals are then still assumed to be UTF-8.</td>
+</tr>
+
+<tr>
 <td>`SCN_DISABLE_CHRONO`</td>
 <td>✅</td>
 <td>✅</td>

@@ -47,6 +47,8 @@ scn::scan<...>(in, ...);
    unless the presentation type is an integer one, like `d` or `x` (which `char32_t` doesn't have).
  * Fill and alignment (`{:*<5}`, `{:>5}`) are removed from the format string syntax, and are now format string errors.
    `scn::scan_error::invalid_fill` is removed, so the enumerators after it in `scn::scan_error::code` have new values.
+ * The ordinary literal encoding must now be UTF-8 (with MSVC, compile with `/utf-8`).
+   To disable the check, set `SCN_DISABLE_LITERAL_ENCODING_CHECK` in CMake, or define the macro to `1`.
  * Width and precision now count the units of the value instead of text columns:
    code points for strings (except with `c`) and `scn::regex_matches`, and code units for numbers, pointers,
    and characters and booleans with an integer presentation type.
