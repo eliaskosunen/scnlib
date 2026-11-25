@@ -364,6 +364,8 @@ scn::scan<...>(in, ...);
    uses the scanner of `bool`, `char32_t`, or `void*`,
    or of `wchar_t` with a narrow source (like `scn::scan<std::vector<bool>>(...)`).
  * Documentation fixes, and documentation for scanning dates and times
+ * `<scn/ranges.h>` (experimental): fix `max_size()` of the container being ignored,
+   and containers whose `push_back` or `push` doesn't return `void` not being scannable.
 
 ## 4.0.1
 

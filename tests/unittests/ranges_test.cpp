@@ -25,13 +25,13 @@
 #include <tuple>
 #include <vector>
 
-#if __has_include(<format>)
-#include <format>
-#endif
-
 #include <scn/ranges.h>
 #include <scn/scan.h>
 #include <scn/xchar.h>
+
+#if defined(__cpp_lib_format_ranges)
+#include <format>
+#endif
 
 namespace {
 
@@ -634,3 +634,75 @@ TEST(RangesTest, InheritedBuiltinScannerUsesLocaleArgument)
 }
 }  // namespace
 #endif  // !SCN_DISABLE_LOCALE
+
+// Not in an anonymous namespace: Clang warns about members that are only used
+// in unevaluated contexts
+namespace max_size_test {
+struct bounded_vector {
+    using value_type = int;
+    using iterator = std::vector<int>::const_iterator;
+
+    iterator begin() const noexcept
+    {
+        return elements.begin();
+    }
+    iterator end() const noexcept
+    {
+        return elements.end();
+    }
+    // A signed type narrower than the difference type must still limit the
+    // scan: casting the difference type's maximum to it would give -1
+    short max_size() const
+    {
+        return 3;
+    }
+    void push_back(int value)
+    {
+        ASSERT_LT(elements.size(), static_cast<std::size_t>(max_size()));
+        elements.push_back(value);
+    }
+
+    std::vector<int> elements;
+};
+
+struct reference_returning_vector {
+    using value_type = int;
+    using iterator = std::vector<int>::const_iterator;
+
+    iterator begin() const noexcept
+    {
+        return elements.begin();
+    }
+    iterator end() const noexcept
+    {
+        return elements.end();
+    }
+    int& push_back(int value)
+    {
+        return elements.emplace_back(value);
+    }
+
+    std::vector<int> elements;
+};
+}  // namespace max_size_test
+
+namespace {
+using max_size_test::bounded_vector;
+using max_size_test::reference_returning_vector;
+
+TEST(RangesTest, PushBackReturningReference)
+{
+    auto result = scn::scan<reference_returning_vector>("[1, 2, 3]", "{}");
+    ASSERT_THAT(result, Succeeded());
+    EXPECT_THAT(result->value().elements, testing::ElementsAre(1, 2, 3));
+}
+
+TEST(RangesTest, MaxSizeIsHonored)
+{
+    auto result = scn::scan<bounded_vector>("[1, 2, 3]", "{}");
+    ASSERT_THAT(result, Succeeded());
+    EXPECT_THAT(result->value().elements, testing::ElementsAre(1, 2, 3));
+
+    EXPECT_THAT(scn::scan<bounded_vector>("[1, 2, 3, 4]", "{}"), Failed());
+}
+}  // namespace

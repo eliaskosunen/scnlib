@@ -194,15 +194,16 @@ struct has_push_back : std::false_type {};
 template <typename Range, typename Element>
 struct has_push_back<Range,
                      Element,
-                     decltype(SCN_DECLVAL(Range&).push_back(
-                         SCN_DECLVAL(Element&&)))> : std::true_type {};
+                     std::void_t<decltype(SCN_DECLVAL(Range&).push_back(
+                         SCN_DECLVAL(Element&&)))>> : std::true_type {};
 
 template <typename Range, typename Element, typename Enable = void>
 struct has_push : std::false_type {};
 template <typename Range, typename Element>
-struct has_push<Range,
-                Element,
-                decltype(SCN_DECLVAL(Range&).push(SCN_DECLVAL(Element&&)))>
+struct has_push<
+    Range,
+    Element,
+    std::void_t<decltype(SCN_DECLVAL(Range&).push(SCN_DECLVAL(Element&&)))>>
     : std::true_type {};
 
 template <typename Range, typename Element, typename Enable = void>
@@ -237,17 +238,26 @@ void add_element_to_range(Range& r, Element&& elem)
 template <typename Range, typename Enable = void>
 struct has_max_size : std::false_type {};
 template <typename Range>
-struct has_max_size<Range, decltype(SCN_DECLVAL(const Range&).max_size())>
+struct has_max_size<Range,
+                    std::void_t<decltype(SCN_DECLVAL(const Range&).max_size())>>
     : std::true_type {};
 
 template <typename Range, typename DiffT = ranges::range_difference_t<Range>>
 DiffT range_max_size(const Range& r)
 {
+    constexpr auto diff_max = std::numeric_limits<DiffT>::max();
     if constexpr (has_max_size<Range>::value) {
-        return static_cast<DiffT>(r.max_size());
+        // `max_size()` can return a type narrower or wider than `DiffT`, signed
+        // or unsigned. Comparing in `std::uintmax_t` avoids casting `diff_max`
+        // to a narrow signed type, which would wrap around to a negative limit.
+        const auto limit = static_cast<std::uintmax_t>(r.max_size());
+        if (limit > static_cast<std::uintmax_t>(diff_max)) {
+            return diff_max;
+        }
+        return static_cast<DiffT>(limit);
     }
     else {
-        return std::numeric_limits<DiffT>::max();
+        return diff_max;
     }
 }
 
