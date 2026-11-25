@@ -3209,42 +3209,17 @@ auto read_matching_string(Range range,
                           std::basic_string_view<detail::char_t<Range>> str)
     -> parse_expected<ranges::iterator_t<Range>>
 {
-    SCN_TRY(it, read_exactly_n_code_units(
-                    range, static_cast<std::ptrdiff_t>(str.size()))
-                    .transform_error(make_eof_parse_error));
-
-    auto sv = make_contiguous_buffer(ranges::subrange{range.begin(), it});
-    if (SCN_UNLIKELY(sv.view() != str)) {
-        return unexpected(parse_error::error);
-    }
-    return it;
-}
-
-template <typename Range>
-auto read_matching_string_classic(Range range, std::string_view str)
-    -> parse_expected<ranges::iterator_t<Range>>
-{
-    SCN_TRY(it, read_exactly_n_code_units(
-                    range, static_cast<std::ptrdiff_t>(str.size()))
-                    .transform_error(make_eof_parse_error));
-
-    if constexpr (std::is_same_v<detail::char_t<Range>, char>) {
-        auto sv = make_contiguous_buffer(ranges::subrange{range.begin(), it});
-        if (SCN_UNLIKELY(sv.view() != str)) {
+    auto it = range.begin();
+    for (const auto ch : str) {
+        if (it == range.end()) {
+            return unexpected(make_eof_parse_error(eof_error::eof));
+        }
+        if (SCN_UNLIKELY(*it != ch)) {
             return unexpected(parse_error::error);
         }
-        return it;
+        ++it;
     }
-    else {
-        auto range_it = range.begin();
-        for (std::size_t i = 0; i < str.size(); ++i, (void)++range_it) {
-            if (SCN_UNLIKELY(*range_it !=
-                             static_cast<detail::char_t<Range>>(str[i]))) {
-                return unexpected(parse_error::error);
-            }
-        }
-        return it;
-    }
+    return it;
 }
 
 // Ripped from fast_float
@@ -3283,18 +3258,16 @@ auto read_matching_string_classic_nocase(Range range, std::string_view str)
                                           static_cast<char_type>('a' - 'A'));
         };
 
-        SCN_TRY(it, read_exactly_n_code_units(
-                        range, static_cast<std::ptrdiff_t>(str.size()))
-                        .transform_error(make_eof_parse_error));
-
-        if (SCN_UNLIKELY(!std::equal(
-                range.begin(), it, str.begin(), [&](auto a, auto b) {
-                    return ascii_tolower(a) ==
-                           static_cast<detail::char_t<Range>>(b);
-                }))) {
-            return unexpected(parse_error::error);
+        auto it = range.begin();
+        for (char expected_char : str) {
+            if (it == range.end()) {
+                return unexpected(make_eof_parse_error(eof_error::eof));
+            }
+            if (ascii_tolower(*it) != static_cast<char_type>(expected_char)) {
+                return unexpected(parse_error::error);
+            }
+            ++it;
         }
-
         return it;
     }
 }

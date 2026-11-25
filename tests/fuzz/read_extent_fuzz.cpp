@@ -23,7 +23,6 @@
 #include <scn/chrono.h>
 #endif
 
-#include <cctype>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
@@ -61,12 +60,10 @@ namespace {
 // To stop excusing a cause when it is fixed, delete its enumerator and the
 // condition in `known_cause`.
 enum known_cause_bit : unsigned {
-    // Prefix and keyword matching reads the whole keyword before comparing
-    fixed_lookahead = 1,
     // Comparing two buffer iterators reads at both positions
-    iterator_compare = 2,
+    iterator_compare = 1,
     // The check of the position a custom scanner returns reads one past it
-    scanner_position_check = 4,
+    scanner_position_check = 2,
 };
 
 // The value text can be incomplete (e.g., an escaped string without its
@@ -83,26 +80,8 @@ enum class whitespace_policy { rejected, allowed };
 // scan must not read past the units it consumes.
 enum class value_length { variable, fixed };
 
-struct read_ahead {
-    // The length of the longest keyword or prefix that the presentation can
-    // match, and the characters it can start with (lowercase)
-    std::size_t keyword_length{0};
-    const char* keyword_starts{""};
-    // The number of units that the presentation reads before it can tell the
-    // value apart from a keyword, whatever the value starts with
-    std::size_t any_lookahead{0};
-};
-
-std::string_view get_strip_sign(std::string_view text)
-{
-    if (!text.empty() && (text[0] == '-' || text[0] == '+')) {
-        text.remove_prefix(1);
-    }
-    return text;
-}
-
 template <typename... Ts>
-unsigned known_cause(const read_ahead& ahead, std::string_view text)
+unsigned known_cause(std::string_view text)
 {
     static const bool disabled = [] {
         const char* env = std::getenv("SCN_FUZZ_NO_KNOWN_CAUSES");
@@ -113,22 +92,6 @@ unsigned known_cause(const read_ahead& ahead, std::string_view text)
     }
 
     unsigned causes = 0;
-
-    // The value text and the delimiter are shorter than what the presentation
-    // reads ahead, or than a keyword the text could start.
-    // Only the last value is followed by the end of the data.
-    const auto last_value = text.substr(text.find_last_of(' ') + 1);
-    const auto stripped = get_strip_sign(last_value);
-    if (stripped.size() + 1 < ahead.any_lookahead) {
-        causes |= fixed_lookahead;
-    }
-    if (ahead.keyword_length != 0 &&
-        stripped.size() + 1 < ahead.keyword_length && !stripped.empty() &&
-        std::strchr(ahead.keyword_starts,
-                    std::tolower(static_cast<unsigned char>(stripped[0]))) !=
-            nullptr) {
-        causes |= fixed_lookahead;
-    }
 
     for (char ch : text) {
         if (static_cast<unsigned char>(ch) >= 0x80) {
@@ -336,7 +299,6 @@ template <typename... Ts>
 void check_text(std::string_view format,
                 std::string_view text,
                 char delim,
-                const read_ahead& ahead,
                 value_length length,
                 trip_check_policy trip_check)
 {
@@ -353,7 +315,7 @@ void check_text(std::string_view format,
 
     const bool check_trips =
         trip_check == trip_check_policy::always || baseline.ok;
-    const auto causes = known_cause<Ts...>(ahead, text);
+    const auto causes = known_cause<Ts...>(text);
 
     {
         tripwire_state<char> state{data};
@@ -479,7 +441,6 @@ template <typename... Ts>
 void run_case(std::string_view format,
               std::string_view rest,
               char delim,
-              const read_ahead& ahead = {},
               value_length length = value_length::variable,
               whitespace_policy whitespace = whitespace_policy::rejected,
               std::size_t min_text_length = 0,
@@ -488,7 +449,7 @@ void run_case(std::string_view format,
     static_assert(sizeof...(Ts) <= 2);
     std::string text;
     if (make_text(rest, sizeof...(Ts), whitespace, min_text_length, text)) {
-        check_text<Ts...>(format, text, delim, ahead, length, trip_check);
+        check_text<Ts...>(format, text, delim, length, trip_check);
     }
 }
 
@@ -506,40 +467,38 @@ void run(const std::uint8_t* data, std::size_t size)
         case 1:
             return run_case<int>("{:d}", rest, delim);
         case 2:
-            return run_case<int>("{:i}", rest, delim, read_ahead{0, "", 3});
+            return run_case<int>("{:i}", rest, delim);
         case 3:
-            return run_case<int>("{:x}", rest, delim, read_ahead{0, "", 3});
+            return run_case<int>("{:x}", rest, delim);
         case 4:
             return run_case<unsigned>("{}", rest, delim);
         case 5:
-            return run_case<unsigned>("{:i}", rest, delim,
-                                      read_ahead{0, "", 3});
+            return run_case<unsigned>("{:i}", rest, delim);
         case 6:
             return run_case<long long>("{}", rest, delim);
         case 7:
-            return run_case<double>("{}", rest, delim, read_ahead{9, "in", 4});
+            return run_case<double>("{}", rest, delim);
         case 8:
-            return run_case<float>("{}", rest, delim, read_ahead{9, "in", 4});
+            return run_case<float>("{}", rest, delim);
         case 9:
-            return run_case<double>("{:a}", rest, delim,
-                                    read_ahead{9, "in", 4});
+            return run_case<double>("{:a}", rest, delim);
         case 10:
-            return run_case<bool>("{}", rest, delim, read_ahead{0, "", 6});
+            return run_case<bool>("{}", rest, delim);
         case 11:
-            return run_case<bool>("{:s}", rest, delim, read_ahead{0, "", 6});
+            return run_case<bool>("{:s}", rest, delim);
         case 12:
-            return run_case<bool>("{:i}", rest, delim, read_ahead{2, "0", 0});
+            return run_case<bool>("{:i}", rest, delim);
         case 13:
-            return run_case<char>("{}", rest, delim, {}, value_length::fixed);
+            return run_case<char>("{}", rest, delim, value_length::fixed);
         case 14:
-            return run_case<char>("{:c}", rest, delim, {}, value_length::fixed,
+            return run_case<char>("{:c}", rest, delim, value_length::fixed,
                                   whitespace_policy::allowed);
         case 15:
             return run_case<std::string>("{}", rest, delim);
         case 16:
             return run_case<std::string>("{:s}", rest, delim);
         case 17:
-            return run_case<std::string>("{:3c}", rest, delim, {},
+            return run_case<std::string>("{:3c}", rest, delim,
                                          value_length::fixed,
                                          whitespace_policy::allowed, 3);
         case 18:
@@ -547,13 +506,19 @@ void run(const std::uint8_t* data, std::size_t size)
         case 19:
             return run_case<std::string>("{:[^\n ]}", rest, delim);
         case 20:
-            return run_case<std::string>("{:?}", rest, delim, {},
+            // A text of only whitespace is skipped: the scan skips it and hits
+            // the end of the data, but the baseline goes on to read the extra
+            // character, so the two results would differ legitimately.
+            if (scn::impl::find_classic_nonspace_narrow_fast(rest) ==
+                rest.end()) {
+                return;
+            }
+            return run_case<std::string>("{:?}", rest, delim,
                                          value_length::variable,
                                          whitespace_policy::allowed, 0,
                                          trip_check_policy::needs_success);
         case 21:
-            return run_case<char32_t>("{}", rest, delim, {},
-                                      value_length::fixed);
+            return run_case<char32_t>("{}", rest, delim, value_length::fixed);
         case 22:
 #if !SCN_DISABLE_CHRONO
             return run_case<std::tm>("{:%H:%M}", rest, delim);
@@ -563,8 +528,7 @@ void run(const std::uint8_t* data, std::size_t size)
         case 23:
             return run_case<int, int>("{} {}", rest, delim);
         default:
-            return run_case<std::string, double>("{} {}", rest, delim,
-                                                 read_ahead{9, "in", 4});
+            return run_case<std::string, double>("{} {}", rest, delim);
     }
 }
 }  // namespace

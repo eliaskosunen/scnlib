@@ -89,6 +89,21 @@ auto values_of(const Result& result)
     return result->values();
 }
 
+#if !SCN_DISABLE_LOCALE
+template <typename CharT>
+class yes_no_numpunct : public std::numpunct<CharT> {
+protected:
+    std::basic_string<CharT> do_truename() const override
+    {
+        return scn::test::widen<CharT>("yes");
+    }
+    std::basic_string<CharT> do_falsename() const override
+    {
+        return scn::test::widen<CharT>("no");
+    }
+};
+#endif  // !SCN_DISABLE_LOCALE
+
 template <typename Source>
 class InteractiveSourceTest : public testing::Test {
 protected:
@@ -205,22 +220,20 @@ protected:
     static testing::AssertionResult check_success(const scan_report<T>& report,
                                                   const T& expected,
                                                   std::string_view consumed,
-                                                  std::string_view read,
-                                                  bool reads_past_input = false)
+                                                  std::string_view read)
     {
         if (auto values = check_values(report, std::tuple<T>{expected});
             !values) {
             return values;
         }
-        return check_extent(report, consumed, read, reads_past_input);
+        return check_extent(report, consumed, read);
     }
 
     template <typename T>
     static testing::AssertionResult check_error(
         const scan_report<T>& report,
         scn::scan_error::code_t expected,
-        std::string_view read,
-        bool reads_past_input = false)
+        std::string_view read)
     {
         if (report.values_reliable) {
             if (report.values) {
@@ -236,7 +249,7 @@ protected:
             }
         }
         // A failed scan has no consumed count
-        return check_extent(report, {}, read, reads_past_input);
+        return check_extent(report, {}, read);
     }
 
     // The scan reads the unit after the value, which ends the match
@@ -270,11 +283,9 @@ protected:
         std::string_view input,
         const T& expected,
         std::string_view consumed,
-        std::string_view read,
-        bool reads_past_input = false)
+        std::string_view read)
     {
-        return check_success(run<T>(format, input), expected, consumed, read,
-                             reads_past_input);
+        return check_success(run<T>(format, input), expected, consumed, read);
     }
 
     template <typename T>
@@ -282,11 +293,9 @@ protected:
         std::string_view format,
         std::string_view input,
         scn::scan_error::code_t expected,
-        std::string_view read,
-        bool reads_past_input = false)
+        std::string_view read)
     {
-        return check_error(run<T>(format, input), expected, read,
-                           reads_past_input);
+        return check_error(run<T>(format, input), expected, read);
     }
 };
 
@@ -305,16 +314,13 @@ TYPED_TEST_P(InteractiveSourceTest, Int)
 
 TYPED_TEST_P(InteractiveSourceTest, IntBases)
 {
+    EXPECT_TRUE(TestFixture::test_success("{:i}", "0\n", 0, "0"));
     EXPECT_TRUE(TestFixture::test_success("{:i}", "0x1f\n", 31, "0x1f"));
     EXPECT_TRUE(TestFixture::test_success("{:i}", "0b11\n", 3, "0b11"));
     EXPECT_TRUE(TestFixture::test_success("{:i}", "0o17\n", 15, "0o17"));
     EXPECT_TRUE(TestFixture::test_success("{:x}", "0x1f\n", 31, "0x1f"));
     EXPECT_TRUE(TestFixture::test_success("{:b}", "10\n", 2, "10"));
     EXPECT_TRUE(TestFixture::test_success("{:o}", "17\n", 15, "17"));
-
-    // Known issue: the base prefix is read whole before it is compared
-    EXPECT_TRUE(TestFixture::test_success_with_lookahead("{:i}", "0\n", 0, "0",
-                                                         "0\n", true));
 }
 
 TYPED_TEST_P(InteractiveSourceTest, IntFailure)
@@ -348,11 +354,8 @@ TYPED_TEST_P(InteractiveSourceTest, Pointer)
 
 TYPED_TEST_P(InteractiveSourceTest, Double)
 {
-    // Known issue: `inf` and `nan` are read whole before they are compared
-    EXPECT_TRUE(TestFixture::test_success_with_lookahead("{}", "1\n", 1.0, "1",
-                                                         "1\n", true));
-    EXPECT_TRUE(TestFixture::test_success_with_lookahead("{}", "12\n", 12.0,
-                                                         "12", "12\n", true));
+    EXPECT_TRUE(TestFixture::test_success("{}", "1\n", 1.0, "1"));
+    EXPECT_TRUE(TestFixture::test_success("{}", "12\n", 12.0, "12"));
     EXPECT_TRUE(TestFixture::test_success("{}", "1.5\n", 1.5, "1.5"));
     EXPECT_TRUE(TestFixture::test_success("{}", "1e5\n", 1e5, "1e5"));
     EXPECT_TRUE(TestFixture::test_success("{:a}", "0x1p3\n", 8.0, "0x1p3"));
@@ -364,11 +367,9 @@ TYPED_TEST_P(InteractiveSourceTest, Double)
 
 TYPED_TEST_P(InteractiveSourceTest, DoubleInfinityAndNan)
 {
-    // Known issue: `inf` and `nan` are read whole before they are compared
-    EXPECT_TRUE(TestFixture::test_success_with_lookahead(
-        "{}", "inf\n", HUGE_VAL, "inf", "inf\n", true));
-    EXPECT_TRUE(TestFixture::test_success_with_lookahead(
-        "{}", "infinity\n", HUGE_VAL, "infinity", "infinity\n"));
+    EXPECT_TRUE(TestFixture::test_success("{}", "inf\n", HUGE_VAL, "inf"));
+    EXPECT_TRUE(TestFixture::test_success_at_end("{}", "infinity\n", HUGE_VAL,
+                                                 "infinity"));
 
     const auto report = TestFixture::template run<double>("{}", "nan\n");
     ASSERT_TRUE(report.values);
@@ -379,17 +380,15 @@ TYPED_TEST_P(InteractiveSourceTest, DoubleInfinityAndNan)
 TYPED_TEST_P(InteractiveSourceTest, Bool)
 {
     EXPECT_TRUE(TestFixture::test_success_at_end("{}", "1\n", true, "1"));
-    // Known issue: `true` and `false` are read whole before they are compared
-    EXPECT_TRUE(TestFixture::test_success_with_lookahead("{}", "true\n", true,
-                                                         "true", "true\n"));
-    EXPECT_TRUE(TestFixture::test_success_with_lookahead("{}", "false\n", false,
-                                                         "false", "false\n"));
+    EXPECT_TRUE(TestFixture::test_success_at_end("{}", "true\n", true, "true"));
+    EXPECT_TRUE(
+        TestFixture::test_success_at_end("{}", "false\n", false, "false"));
     EXPECT_TRUE(TestFixture::template test_failure<bool>(
-        "{}", "no\n", scn::scan_error::invalid_scanned_value, "no\n", true));
+        "{}", "no\n", scn::scan_error::invalid_scanned_value, "n"));
     EXPECT_TRUE(TestFixture::template test_failure<bool>(
-        "{}", "tru\n", scn::scan_error::invalid_scanned_value, "tru\n", true));
+        "{}", "tru\n", scn::scan_error::invalid_scanned_value, "tru\n"));
     EXPECT_TRUE(TestFixture::template test_failure<bool>(
-        "{:s}", "1\n", scn::scan_error::invalid_scanned_value, "1\n", true));
+        "{:s}", "1\n", scn::scan_error::invalid_scanned_value, "1"));
     EXPECT_TRUE(TestFixture::test_success_at_end("{:i}", "1\n", true, "1"));
     EXPECT_TRUE(TestFixture::template test_failure<bool>(
         "{:i}", "true\n", scn::scan_error::invalid_scanned_value, "t"));
@@ -495,6 +494,33 @@ TYPED_TEST_P(InteractiveSourceTest, ClassicLocale)
 #endif
 }
 
+TYPED_TEST_P(InteractiveSourceTest, LocalizedBoolNames)
+{
+#if SCN_DISABLE_LOCALE
+    GTEST_SKIP() << "Locales disabled";
+#else   // SCN_DISABLE_LOCALE
+    const std::locale yes_no{
+        std::locale::classic(),
+        new yes_no_numpunct<typename TestFixture::char_type>};
+    // Stops at the first mismatch, instead of reading the whole name
+    EXPECT_TRUE(TestFixture::check_error(
+        TestFixture::template run_localized<bool>(yes_no, "{:L}", "x\n"),
+        scn::scan_error::invalid_scanned_value, "x"));
+    EXPECT_TRUE(TestFixture::check_error(
+        TestFixture::template run_localized<bool>(yes_no, "{:L}", "ny\n"),
+        scn::scan_error::invalid_scanned_value, "ny"));
+    EXPECT_TRUE(TestFixture::check_error(
+        TestFixture::template run_localized<bool>(yes_no, "{:L}", "ye\n"),
+        scn::scan_error::invalid_scanned_value, "ye\n"));
+    EXPECT_TRUE(TestFixture::check_success(
+        TestFixture::template run_localized<bool>(yes_no, "{:L}", "no\n"),
+        false, "no", "no"));
+    EXPECT_TRUE(TestFixture::check_success(
+        TestFixture::template run_localized<bool>(yes_no, "{:L}", "yes\n"),
+        true, "yes", "yes"));
+#endif  // SCN_DISABLE_LOCALE
+}
+
 TYPED_TEST_P(InteractiveSourceTest, Chrono)
 {
 #if SCN_DISABLE_CHRONO
@@ -542,4 +568,5 @@ REGISTER_TYPED_TEST_SUITE_P(InteractiveSourceTest,
                             TwoValues,
                             TrailingWhitespaceReadsPastInput,
                             ClassicLocale,
+                            LocalizedBoolNames,
                             Chrono);
