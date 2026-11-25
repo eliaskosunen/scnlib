@@ -28,6 +28,7 @@
 
 #if SCN_STD >= SCN_STD_20
 #include <ranges>
+#include <span>
 #endif
 
 namespace {
@@ -311,11 +312,14 @@ TEST(SourceTest, SourceIsInputRangeRvalue)
     EXPECT_DOUBLE_EQ(d, 3.14);
 }
 
+}  // namespace
+
 // Clang before 16 can't compile the views of libstdc++'s <ranges>,
 // even though __cpp_lib_ranges is defined
 #if SCN_STD >= SCN_STD_20 && defined(__cpp_lib_ranges) && \
     __cpp_lib_ranges >= 201911L &&                        \
     !(SCN_STDLIB_GLIBCXX && SCN_CLANG && SCN_CLANG < SCN_COMPILER(16, 0, 0))
+namespace {
 // These views have an `iterator_concept`, and either no `iterator_category`,
 // or a weaker one
 TEST(SourceTest, SourceIsIstreamView)
@@ -371,5 +375,26 @@ TEST(SourceTest, SourceIsFilterView)
     EXPECT_THAT(filter_result->values(), testing::FieldsAre(789, 12));
     EXPECT_TRUE(filter_result->range().begin() == filter_result->range().end());
 }
-#endif
+
+TEST(SourceTest, SourceIsRvalueReverseView)
+{
+    using namespace std::literals;
+    auto result = scn::scan<int>("123"sv | std::views::reverse, "{}");
+    ASSERT_THAT(result, Succeeded());
+    EXPECT_EQ(result->value(), 321);
+    EXPECT_TRUE(result->range().empty());
+}
+
+TEST(SourceTest, StringViewFromRvalueSpan)
+{
+    const char buffer[] = "abc def";
+    auto result = scn::scan<std::string_view>(
+        std::span<const char>{buffer, sizeof(buffer) - 1}, "{}");
+    ASSERT_THAT(result, Succeeded());
+    EXPECT_EQ(result->value(), "abc");
+    EXPECT_EQ(result->value().data(), buffer);
+    EXPECT_EQ(std::to_address(result->begin()), buffer + 3);
+}
+
 }  // namespace
+#endif  // Usable C++20 <ranges>

@@ -2265,8 +2265,18 @@ template <bool Expr>
 using requires_expr = std::enable_if_t<Expr, int>;
 }  // namespace detail
 
+// Follow `std::ranges::enable_borrowed_range`, so that an rvalue `std::span`,
+// or another type that opts into it, is a borrowed range here too.
+// `<string_view>` declares it, so this doesn't need to include `<ranges>`.
+#if SCN_STD >= SCN_STD_20 && defined(__cpp_lib_ranges) && \
+    __cpp_lib_ranges >= 201911L
+template <typename T>
+inline constexpr bool enable_borrowed_range =
+    std::ranges::enable_borrowed_range<T>;
+#else
 template <typename>
 inline constexpr bool enable_borrowed_range = false;
+#endif  // SCN_STD >= SCN_STD_20 && defined(__cpp_lib_ranges) && ...
 
 namespace detail {
 template <typename T>
@@ -2883,8 +2893,15 @@ inline constexpr bool sentinel_for =
     semiregular<S> && input_or_output_iterator<I> &&
     detail::weakly_equality_comparable_with<S, I>;
 
+#if SCN_STD >= SCN_STD_20 && defined(__cpp_lib_ranges) && \
+    __cpp_lib_ranges >= 201911L
+template <typename S, typename I>
+inline constexpr bool disable_sized_sentinel =
+    std::disable_sized_sentinel_for<S, I>;
+#else
 template <typename S, typename I>
 inline constexpr bool disable_sized_sentinel = false;
+#endif  // SCN_STD >= SCN_STD_20 && defined(__cpp_lib_ranges) && ...
 
 namespace detail {
 

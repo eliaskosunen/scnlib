@@ -143,6 +143,8 @@ scn::scan<...>(in, ...);
      With `SCN_DISABLE_STRTOD`, scanning such a type is a compile-time error.
    * For the locale, the decimal point in the input is replaced with the C locale's before calling `strtod`,
      instead of using `strtod_l` or temporarily setting the C locale with `setlocale` (which isn't thread-safe).
+ * In C++20, `scn::ranges::enable_borrowed_range` and `disable_sized_sentinel` now default to the standard traits,
+   so borrowed standard ranges, like `std::span`, can be scanned as rvalues without getting `scn::ranges::dangling`
  * fast_float is now only used if `float` is IEEE 754 binary32 and `double` is binary64.
    Otherwise (e.g., with a 32-bit `double`), it isn't included, so it doesn't break the build.
  * The configuration macros are now in a separate header, `<scn/macros.h>`
