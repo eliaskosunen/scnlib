@@ -16,6 +16,18 @@ if(SCN_MODULES)
     add_test(NAME scn_module_tests COMMAND scn_module_tests)
 endif()
 
+# This test doesn't use GTest, because GTest isn't built with `_GLIBCXX_DEBUG`,
+# and libstdc++'s debug mode isn't ABI-compatible with its normal mode.
+# The definition only has an effect with libstdc++.
+add_executable(scn_glibcxx_debug_test glibcxx_debug_test.cpp)
+target_link_libraries(
+    scn_glibcxx_debug_test
+    PRIVATE scn_sanitizers scn_coverage scn_internal
+)
+target_compile_definitions(scn_glibcxx_debug_test PRIVATE _GLIBCXX_DEBUG)
+make_scn_test_flags(scn_glibcxx_debug_test)
+add_test(NAME scn_glibcxx_debug_test COMMAND scn_glibcxx_debug_test)
+
 make_scn_test(scn_stdin_test ../main.cpp stdin_test.cpp)
 
 make_scn_test(scn_stdin_parameterized_test stdin_parameterized_test.cpp)

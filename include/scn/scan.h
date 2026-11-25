@@ -241,16 +241,6 @@ struct pointer_traits_generic_base {
 template <typename It, typename = void>
 struct wrapped_pointer_iterator;
 
-#ifdef _GLIBCXX_DEBUG
-template <typename Elem, typename Container>
-struct wrapped_pointer_iterator<__gnu_debug::_Safe_iterator<Elem*, Container>> {
-    SCN_FORCE_INLINE static constexpr auto to_address(
-        const __gnu_debug::_Safe_iterator<Elem*, Container>& it) noexcept
-    {
-        return it.base();
-    }
-};
-#endif
 #if SCN_STDLIB_GLIBCXX
 template <typename Elem, typename Container>
 struct wrapped_pointer_iterator<
@@ -304,6 +294,28 @@ struct wrapped_pointer_iterator<
 template <typename I>
 using apply_member_to_address =
     decltype(wrapped_pointer_iterator<I>::to_address(SCN_DECLVAL(const I&)));
+
+#if SCN_STDLIB_GLIBCXX && defined(_GLIBCXX_DEBUG)
+// In debug mode, libstdc++ wraps the iterators of its containers in
+// `_Safe_iterator`. The wrapped iterator is another wrapper
+// (e.g., `__normal_iterator` for `std::vector`). Both layers are unwrapped,
+// so that a debug-mode `std::vector` is still a contiguous range.
+//
+// `_Safe_iterator` has two template parameters before libstdc++ 9, and three
+// since then. The default argument of the third one isn't declared before a
+// debug-mode container header, so the specialization takes the parameters after
+// the first one as a pack.
+template <typename It, typename... Rest>
+struct wrapped_pointer_iterator<
+    __gnu_debug::_Safe_iterator<It, Rest...>,
+    std::enable_if_t<mp_valid_v<apply_member_to_address, It>>> {
+    SCN_FORCE_INLINE static constexpr auto to_address(
+        const __gnu_debug::_Safe_iterator<It, Rest...>& it) noexcept
+    {
+        return wrapped_pointer_iterator<It>::to_address(it.base());
+    }
+};
+#endif  // SCN_STDLIB_GLIBCXX && defined(_GLIBCXX_DEBUG)
 
 template <typename Iterator>
 struct pointer_traits<
