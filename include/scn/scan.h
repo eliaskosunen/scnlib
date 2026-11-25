@@ -6668,8 +6668,11 @@ public:
         if (!m_parent) {
             return m_position == 0;
         }
-        (void)read_at_position();
-        return m_position <= parent()->chars_available();
+        // A position right after the last unit read is within the source,
+        // whether or not more units come. Reading the unit at the position
+        // would wait for it on an interactive source, so the buffer is filled
+        // only up to the position.
+        return fill_until(m_position);
     }
 
     basic_scan_buffer<CharT>* parent()
@@ -6736,7 +6739,7 @@ public:
         }
 
         SCN_EXPECT(m_parent);
-        auto res = read_at_position();
+        auto res = fill_until(m_position + 1);
         SCN_ASSERT(res);
         return parent()->get_character_at(m_position);
     }
@@ -6756,8 +6759,6 @@ public:
 
     friend bool operator==(const iterator& lhs, const iterator& rhs)
     {
-        (void)lhs.read_at_position();
-        (void)rhs.read_at_position();
         return lhs.erased_data_ptr() == rhs.erased_data_ptr() &&
                lhs.m_position == rhs.m_position;
     }
@@ -6787,19 +6788,14 @@ public:
 private:
     friend class basic_scan_buffer<CharT>;
 
-    SCN_NODISCARD bool read_at_position() const
+    // Fills the parent buffer up to the first `n` units of the source.
+    // Returns `false` if the source ends before that.
+    SCN_NODISCARD bool fill_until(std::ptrdiff_t n) const
     {
-        if (!stores_parent()) {
-            SCN_EXPECT(m_begin);
-            return true;
-        }
-
+        SCN_EXPECT(stores_parent());
         SCN_EXPECT(m_parent);
-        while (m_position >= parent()->chars_available()) {
-            if (parent()->has_reached_end()) {
-                return false;
-            }
-            if (!const_cast<basic_scan_buffer<CharT>*>(parent())->fill()) {
+        while (n > m_parent->chars_available()) {
+            if (m_parent->has_reached_end() || !m_parent->fill()) {
                 return false;
             }
         }
@@ -6815,7 +6811,7 @@ private:
         if (!m_parent) {
             return true;
         }
-        return !read_at_position();
+        return !fill_until(m_position + 1);
     }
 
     const void* erased_data_ptr() const

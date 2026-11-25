@@ -237,6 +237,11 @@ scn::scan<...>(in, ...);
    since the `FILE` wasn't locked.
    Scanning from stdin is now serialized with a mutex.
  * Add compatibility with fast_float v7 and v8
+ * Fix scans from stdin and files waiting for more input than the value needs:
+   * A keyword or a prefix (`inf`, `nan`, `true`, or `0x`) was read in full before it was compared,
+     so `scn::input<double>("{}")` on `"1\n"` from a terminal waited for more input.
+   * A value that ends without a delimiter, like a `char` or a `std::tm` read with `{:%H:%M}`,
+     waited for one more code unit after it.
  * Character arrays (including string literals) as sources now end at the first null character,
    or at the end of the array if there's none. Previously, the last element was always dropped,
    even if it wasn't a null character, and the characters after an embedded null character were scanned.

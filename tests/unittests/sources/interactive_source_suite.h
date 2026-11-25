@@ -412,10 +412,8 @@ TYPED_TEST_P(InteractiveSourceTest, CodePoint)
     }
     else {
         EXPECT_TRUE(TestFixture::test_success_at_end("{}", "a\n", U'a', "a"));
-        // Known issue: comparing two scan buffer iterators reads one unit past
-        // a multi-unit code point
-        EXPECT_TRUE(TestFixture::test_success_with_lookahead(
-            "{}", "\xc3\xa4\n", U'\xe4', "\xc3\xa4", "\xc3\xa4\n"));
+        EXPECT_TRUE(TestFixture::test_success_at_end("{}", "\xc3\xa4\n",
+                                                     U'\xe4', "\xc3\xa4"));
     }
 }
 
@@ -453,10 +451,8 @@ TYPED_TEST_P(InteractiveSourceTest, StringUtf8)
         EXPECT_TRUE(TestFixture::test_success("{}", "\xc3\xa4\xc3\xb6\n",
                                               string{"\xc3\xa4\xc3\xb6"},
                                               "\xc3\xa4\xc3\xb6"));
-        // Known issue: comparing two scan buffer iterators reads one unit past
-        // a multi-unit code point
-        EXPECT_TRUE(TestFixture::test_success_with_lookahead(
-            "{:1}", "\xc3\xa4x", string{"\xc3\xa4"}, "\xc3\xa4", "\xc3\xa4x"));
+        EXPECT_TRUE(TestFixture::test_success_at_end(
+            "{:1}", "\xc3\xa4x", string{"\xc3\xa4"}, "\xc3\xa4"));
     }
 }
 
@@ -530,8 +526,6 @@ TYPED_TEST_P(InteractiveSourceTest, Chrono)
         GTEST_SKIP() << "Narrow only";
     }
     else {
-        // Known issue: checking the position that a custom scanner returns
-        // reads the unit at it
         const auto time =
             TestFixture::template run<std::tm>("{:%H:%M}", "12:34\n");
         if (time.values_reliable) {
@@ -539,14 +533,14 @@ TYPED_TEST_P(InteractiveSourceTest, Chrono)
             EXPECT_EQ(std::get<0>(*time.values).tm_hour, 12);
             EXPECT_EQ(std::get<0>(*time.values).tm_min, 34);
         }
-        EXPECT_TRUE(TestFixture::check_extent(time, "12:34", "12:34\n"));
+        EXPECT_TRUE(TestFixture::check_extent(time, "12:34", "12:34"));
 
         const auto year = TestFixture::template run<std::tm>("{:%Y}", "2024\n");
         if (year.values_reliable) {
             ASSERT_TRUE(year.values);
             EXPECT_EQ(std::get<0>(*year.values).tm_year, 124);
         }
-        EXPECT_TRUE(TestFixture::check_extent(year, "2024", "2024\n"));
+        EXPECT_TRUE(TestFixture::check_extent(year, "2024", "2024"));
     }
 #endif  // SCN_DISABLE_CHRONO
 }

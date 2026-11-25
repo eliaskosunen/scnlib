@@ -60,10 +60,9 @@ namespace {
 // To stop excusing a cause when it is fixed, delete its enumerator and the
 // condition in `known_cause`.
 enum known_cause_bit : unsigned {
-    // Comparing two buffer iterators reads at both positions
-    iterator_compare = 1,
-    // The check of the position a custom scanner returns reads one past it
-    scanner_position_check = 2,
+    // A UTF-8 sequence cut short by a unit that can't continue it, or by the
+    // end of the text, is read to the length that its first unit announces
+    truncated_sequence = 1,
 };
 
 // The value text can be incomplete (e.g., an escaped string without its
@@ -80,7 +79,21 @@ enum class whitespace_policy { rejected, allowed };
 // scan must not read past the units it consumes.
 enum class value_length { variable, fixed };
 
-template <typename... Ts>
+bool has_truncated_sequence(std::string_view text)
+{
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        const auto len =
+            scn::detail::code_point_length_by_starting_code_unit(text[i]);
+        for (std::size_t j = 1; j < len; ++j) {
+            if (i + j >= text.size() ||
+                scn::detail::is_code_point_start(text[i + j])) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 unsigned known_cause(std::string_view text)
 {
     static const bool disabled = [] {
@@ -93,15 +106,8 @@ unsigned known_cause(std::string_view text)
 
     unsigned causes = 0;
 
-    for (char ch : text) {
-        if (static_cast<unsigned char>(ch) >= 0x80) {
-            causes |= iterator_compare;
-            break;
-        }
-    }
-
-    if ((std::is_same_v<Ts, std::tm> || ...)) {
-        causes |= scanner_position_check;
+    if (has_truncated_sequence(text)) {
+        causes |= truncated_sequence;
     }
 
     return causes;
@@ -315,7 +321,7 @@ void check_text(std::string_view format,
 
     const bool check_trips =
         trip_check == trip_check_policy::always || baseline.ok;
-    const auto causes = known_cause<Ts...>(text);
+    const auto causes = known_cause(text);
 
     {
         tripwire_state<char> state{data};
