@@ -19,6 +19,10 @@
 
 #include <scn/scan.h>
 
+namespace {
+
+using namespace scn::test;
+
 TEST(ErrorTest, General)
 {
     const auto eof_error =
@@ -80,3 +84,4 @@ TEST(ErrorTest, ExpectedVoid)
     EXPECT_EQ(invalid_scanned_value_error.error(),
               scn::scan_error::invalid_scanned_value);
 }
+}  // namespace

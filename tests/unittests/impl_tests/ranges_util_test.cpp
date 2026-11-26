@@ -22,9 +22,13 @@
 #include <deque>
 #include <list>
 
-// Sized, but can't be assigned to a `const char*`.
-// Not in an anonymous namespace, so that clang doesn't warn about operators
-// that are only used in unevaluated contexts.
+// These types are in a named namespace instead of an anonymous one, because
+// Clang warns about members of anonymous-namespace types that are only used
+// in unevaluated contexts.
+namespace ranges_util_test {
+// Sentinel for a `const char*` range. It can't be assigned to a `const char*`,
+// but it supports `operator-` with one, so `ranges::advance` has to use the
+// distance to the sentinel instead of assigning the sentinel to the iterator.
 struct sized_end_sentinel {
     const char* end;
 
@@ -149,8 +153,14 @@ struct instance_counted_iterator {
 using instance_counted_common_iterator =
     scn::ranges::common_iterator<instance_counted_iterator,
                                  scn::ranges::default_sentinel_t>;
+}  // namespace ranges_util_test
 
 namespace {
+
+using namespace scn::test;
+
+using namespace ranges_util_test;
+
 struct pair_concat_storage_access
     : scn::ranges::detail::pair_concat_iterator_noncopyable_storage<
           instance_counted_iterator,
@@ -161,7 +171,6 @@ struct pair_concat_storage_access
 
     using pair_concat_iterator_noncopyable_storage::_is_first;
 };
-}  // namespace
 
 TEST(RangesUtilTest, DistanceEmpty)
 {
@@ -330,3 +339,4 @@ TEST(RangesUtilTest, PairConcatIteratorDefaultConstructed)
     }
     EXPECT_EQ(instance_counted_iterator::live, 0);
 }
+}  // namespace

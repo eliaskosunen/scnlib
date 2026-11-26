@@ -25,6 +25,10 @@
 #include <string_view>
 #include <vector>
 
+namespace {
+
+using namespace scn::test;
+
 using namespace std::string_literals;
 using namespace std::string_view_literals;
 
@@ -50,7 +54,6 @@ static_assert(scn::detail::is_code_point_start(L'a'));
 static_assert(scn::detail::is_code_point_start(static_cast<wchar_t>(0xdc00)) ==
               (sizeof(wchar_t) == 4));
 
-namespace {
 template <field_unit Unit, typename CharT>
 std::ptrdiff_t bounded_size(std::basic_string_view<CharT> input,
                             std::ptrdiff_t max)
@@ -59,7 +62,6 @@ std::ptrdiff_t bounded_size(std::basic_string_view<CharT> input,
                                              input.data() + input.size(), max) -
            input.data();
 }
-}  // namespace
 
 TEST(BoundedRangeTest, FindBoundedEndCodeUnits)
 {
@@ -178,9 +180,13 @@ TEST(BoundedRangeTest, CountFieldUnits)
     EXPECT_EQ(count(field_unit::code_point, ""), 0);
 }
 
-// Forward iterator over a string that records the furthest position read.
-// Not in an anonymous namespace, so that clang doesn't warn about operators
-// that are only used in unevaluated contexts.
+}  // namespace
+
+// These types are in a named namespace instead of an anonymous one, because
+// Clang warns about members of anonymous-namespace types that are only used
+// in unevaluated contexts.
+namespace bounded_range_test {
+// Forward iterator over a string that records the furthest position read
 class tracking_iterator {
 public:
     using value_type = char;
@@ -235,8 +241,11 @@ private:
     const char* m_ptr{nullptr};
     const char** m_furthest{nullptr};
 };
+}  // namespace bounded_range_test
 
 namespace {
+using bounded_range_test::tracking_iterator;
+
 template <field_unit Unit>
 auto make_tracked_range(std::string_view input,
                         const char** furthest,
@@ -248,7 +257,6 @@ auto make_tracked_range(std::string_view input,
         tracking_iterator{input.data() + input.size(), furthest}};
     return scn::impl::make_bounded_range<Unit>(range, max);
 }
-}  // namespace
 
 TEST(BoundedRangeTest, CodeUnitsStopWithoutPeeking)
 {
@@ -413,7 +421,6 @@ TEST(BoundedRangeTest, DecrementRoundTrips)
     }
 }
 
-namespace {
 template <typename CharT>
 void expect_iterator_end_matches_find_bounded_end(
     std::basic_string_view<CharT> input)
@@ -430,7 +437,6 @@ void expect_iterator_end_matches_find_bounded_end(
             << "max: " << max << ", input size: " << input.size();
     }
 }
-}  // namespace
 
 TEST(BoundedRangeTest, IteratorEndMatchesFindBoundedEnd)
 {
@@ -467,3 +473,4 @@ TEST(BoundedRangeTest, IteratorEndMatchesFindBoundedEnd)
     expect_iterator_end_matches_find_bounded_end(U"a\U0001F602b"sv);
     expect_iterator_end_matches_find_bounded_end(L"a\u00e4\U0001F602b"sv);
 }
+}  // namespace

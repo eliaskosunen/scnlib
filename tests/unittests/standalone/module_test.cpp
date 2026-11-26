@@ -25,6 +25,7 @@
 
 import scn;
 
+namespace {
 struct streamable {
     int i{};
 
@@ -33,9 +34,12 @@ struct streamable {
         return is >> val.i;
     }
 };
+}  // namespace
+
 template <>
 struct scn::scanner<streamable, char> : scn::istream_scanner {};
 
+namespace {
 // Names that should be usable through the module
 static_assert(
     std::is_same_v<scn::scan_args, scn::basic_scan_args<scn::scan_context>>);
@@ -78,6 +82,7 @@ std::size_t header_sizeof_scan_expected();
 std::size_t header_alignof_scan_expected();
 std::size_t header_sizeof_scan_result();
 std::size_t header_alignof_scan_result();
+}  // namespace
 
 int main()
 {

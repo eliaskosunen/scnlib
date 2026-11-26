@@ -21,8 +21,9 @@
 
 #include "../wrapped_gtest.h"
 
+namespace {
 template <typename T>
-static std::optional<T> read_scn()
+std::optional<T> read_scn()
 {
     auto r = scn::input<T>("{}");
     if (!r) {
@@ -98,3 +99,4 @@ TEST(Stdin, Test)
     EXPECT_THAT(read_scn<char>(), Optional('\n'));
     EXPECT_THAT(read_cin<char>(), Optional('e'));
 }
+}  // namespace

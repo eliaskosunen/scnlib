@@ -30,6 +30,10 @@
 #include <ranges>
 #endif
 
+namespace {
+
+using namespace scn::test;
+
 using ::testing::Test;
 
 static_assert(scn::detail::is_scannable_source<std::string>);
@@ -362,3 +366,4 @@ TEST(SourceTest, SourceIsFilterView)
     EXPECT_TRUE(filter_result->range().begin() == filter_result->range().end());
 }
 #endif
+}  // namespace

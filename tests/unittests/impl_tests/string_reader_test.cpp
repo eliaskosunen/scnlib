@@ -21,6 +21,10 @@
 
 #include <optional>
 
+namespace {
+
+using namespace scn::test;
+
 using namespace std::string_view_literals;
 
 TEST(StringReaderTranscodeTest, StringViewWithSameCharacterType)
@@ -453,3 +457,4 @@ TYPED_TEST(StringCharacterSetReaderTest, MultipleLiteralNonAsciiCharacters)
     EXPECT_NE(*ret, src.end());
     EXPECT_TRUE(this->check_value(val, "öä"));
 }
+}  // namespace

@@ -150,6 +150,7 @@ struct scn::scanner<decimal_point_probe> {
 };
 #endif
 
+namespace {
 using testing::FieldsAre;
 
 template <typename File, chunking_method Method>
@@ -950,3 +951,5 @@ TEST_F(InterruptedFileTest, DataAfterErrorIsNotJoined)
     EXPECT_NE(std::ferror(m_handle), 0);
 }
 #endif  // __GLIBC__
+
+}  // namespace

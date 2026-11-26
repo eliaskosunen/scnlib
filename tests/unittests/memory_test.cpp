@@ -19,6 +19,7 @@
 
 #include <scn/scan.h>
 
+namespace {
 TEST(ToAddressTest, Pointer)
 {
     auto i = 42;
@@ -45,3 +46,4 @@ TEST(ToAddressTest, StringViewIterator)
     EXPECT_EQ(p, sv.data());
     EXPECT_EQ(*p, '4');
 }
+}  // namespace

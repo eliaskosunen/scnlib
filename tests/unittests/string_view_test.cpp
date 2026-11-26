@@ -20,6 +20,10 @@
 
 #include "test_common.h"
 
+namespace {
+
+using namespace scn::test;
+
 TEST(StringViewTest, DefaultNarrowStringViewFromNarrowSource)
 {
     auto result = scn::scan<std::string_view>("abc def", "{}");
@@ -150,3 +154,4 @@ TEST(StringViewTest, EscapedPresentationRejected)
         scn::scan<std::string_view>("\"abc\"", scn::runtime_format("{:5?}")),
         FailedWith(scn::scan_error::invalid_format_string));
 }
+}  // namespace

@@ -55,10 +55,6 @@ std::string make_many_numbers(int count)
     return result;
 }
 
-}  // namespace
-
-using namespace std::string_literals;
-using testing::ElementsAre;
 using testing::FieldsAre;
 
 TEST(FileTest, NonReadableFile)
@@ -507,5 +503,7 @@ TEST_P(FileRealTest, RawFileInputLongerThanBuffer)
     }
     EXPECT_EQ(file.read_rest(), " end");
 }
+
+}  // namespace
 
 SCN_GCC_COMPAT_POP

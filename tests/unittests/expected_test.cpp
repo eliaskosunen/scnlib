@@ -22,6 +22,10 @@
 #include <any>
 #include <stdexcept>
 
+namespace {
+
+using namespace scn::test;
+
 #if SCN_GCC_COMPAT
 #define SCN_TEST_NOINLINE __attribute__((noinline))
 #elif SCN_MSVC
@@ -30,7 +34,6 @@
 #define SCN_TEST_NOINLINE
 #endif
 
-namespace {
 // Not trivially relocatable: points to itself
 struct self_referencing {
     self_referencing() : self(this) {}
@@ -172,7 +175,6 @@ constexpr bool is_fully_assignable_v =
     std::is_move_assignable_v<scn::expected<T, E>> &&
     is_assignable_from_error_v<T, E>;
 #endif
-}  // namespace
 
 // Regression test for [[clang::trivial_abi]] being applied to `expected` with
 // a non-trivially relocatable value type
@@ -544,3 +546,4 @@ TEST(ExpectedTest, DefaultConstructorNoexcept)
     static_assert(std::is_nothrow_default_constructible_v<
                   scn::expected<std::string, int>>);
 }
+}  // namespace

@@ -28,7 +28,10 @@
 #include <array>
 #include <sstream>
 
+namespace {
+
 using namespace scn::test;
+
 using testing::FieldsAre;
 
 TEST(IstreamSourceTest, Stringstream)
@@ -455,11 +458,9 @@ TEST(IstreamSourceTest, FailedStringstreamScanLosesNothing)
     EXPECT_EQ(rest, "12 x tail");
 }
 
-namespace {
 struct derived_stringstream : std::istringstream {
     using std::istringstream::istringstream;
 };
-}  // namespace
 
 TEST(IstreamSourceTest, DerivedStringstream)
 {
@@ -504,7 +505,6 @@ TEST(IstreamSourceTest, Spanstream)
 #endif
 
 #if SCN_POSIX
-namespace {
 // Whether the file descriptor of a `std::basic_filebuf` is accessible
 constexpr bool has_filebuf_descriptor =
 #if defined(__cpp_lib_fstream_native_handle) || defined(_LIBCPP_VERSION)
@@ -531,7 +531,6 @@ class derived_ifstream : public std::ifstream {
 public:
     using std::ifstream::ifstream;
 };
-}  // namespace
 
 TEST(IstreamSourceTest, SeekableFilebufRegularFile)
 {
@@ -689,5 +688,6 @@ TEST(IstreamSourceTest, MoveCarriesTheFilebuf)
     EXPECT_THAT(moved_from, FailedWith(scn::scan_error::invalid_source_state));
 }
 #endif  // SCN_POSIX
+}  // namespace
 
 #endif  // !SCN_DISABLE_IOSTREAM

@@ -19,6 +19,7 @@
 
 #include <scn/impl.h>
 
+namespace {
 TEST(StringViewWrapperTest, DefaultConstructible)
 {
     scn::impl::string_view_wrapper<char> svw{};
@@ -123,3 +124,4 @@ TEST(MakeContiguousBufferTest, RvalueStringIntoContiguousRangeFactory)
                                  scn::impl::contiguous_range_factory<char>>);
     EXPECT_EQ(buf.view(), "ghi");
 }
+}  // namespace

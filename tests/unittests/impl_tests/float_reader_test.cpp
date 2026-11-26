@@ -24,6 +24,8 @@
 #include <cmath>
 #include <iomanip>
 
+namespace {
+
 using namespace scn::test;
 
 template <typename CharT, typename FloatT>
@@ -410,3 +412,4 @@ INSTANTIATE_TYPED_TEST_SUITE_P(
     LocalizedFloatValueReaderTest,
     FloatValueReaderTest,
     float_test_suite_types<localized_value_reader_interface>);
+}  // namespace

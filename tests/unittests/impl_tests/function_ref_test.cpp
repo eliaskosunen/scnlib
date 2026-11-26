@@ -19,7 +19,8 @@
 
 #include <scn/impl.h>
 
-static int identity_fn(int a)
+namespace {
+int identity_fn(int a)
 {
     return a;
 }
@@ -34,3 +35,4 @@ TEST(FunctionRefTest, Test)
     int n = 42;
     EXPECT_EQ(scn::impl::function_ref<int()>([&]() { return n; })(), 42);
 }
+}  // namespace

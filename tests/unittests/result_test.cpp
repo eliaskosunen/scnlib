@@ -22,6 +22,10 @@
 #include <deque>
 #include <forward_list>
 
+namespace {
+
+using namespace scn::test;
+
 using ::testing::Test;
 
 template <typename It, typename S = It>
@@ -112,3 +116,4 @@ TEST(ResultTest, TuplePassthroughWithImplicitTypes)
     EXPECT_EQ(value, 42);
     EXPECT_THAT(result->range(), IsEmptyRange());
 }
+}  // namespace

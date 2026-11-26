@@ -19,6 +19,10 @@
 
 #include <scn/impl.h>
 
+namespace {
+
+using namespace scn::test;
+
 using namespace std::string_view_literals;
 
 struct classic_tag {};
@@ -119,3 +123,4 @@ TYPED_TEST(BoolReaderTest, DefaultNumericNonsense)
 
     ASSERT_THAT(ret, Failed());
 }
+}  // namespace

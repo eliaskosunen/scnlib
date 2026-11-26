@@ -88,7 +88,6 @@ void expect_escaped_error(std::string_view input,
             << input;
     }
 }
-}  // namespace
 
 TEST(StringTest, EscapedPresentationPlain)
 {
@@ -333,11 +332,12 @@ TEST(StringTest, SetDebugFormatInDerivedScanner)
     EXPECT_THAT(spaced, FailedWith(scn::scan_error::invalid_scanned_value));
 }
 
-// std::format's `?` for strings and characters is part of P2286
+// The `?` presentation of `std::format` for strings and characters comes from
+// P2286, so these tests need the library support for it.
 #if defined(__cpp_lib_format_ranges)
-namespace {
-// Without /utf-8, MSVC's std::format treats narrow strings as the ANSI code
-// page, and writes bytes that are invalid UTF-8 unescaped
+// Returns whether `std::format` escapes a byte that isn't valid UTF-8 on its
+// own. Without /utf-8, MSVC's `std::format` treats narrow strings as being in
+// the ANSI code page, and writes such bytes unescaped.
 bool std_format_escapes_invalid_utf8()
 {
     return std::format("{:?}", '\xff') == "'\\x{ff}'";
@@ -356,7 +356,6 @@ void expect_round_trip(const std::string& input)
     ASSERT_THAT(non_contiguous, Succeeded()) << formatted;
     EXPECT_EQ(non_contiguous->value(), input) << formatted;
 }
-}  // namespace
 
 TEST(StringTest, EscapedPresentationRoundTripsStdFormat)
 {
@@ -423,3 +422,4 @@ TEST(StringTest, EscapedPresentationCharRoundTripsStdFormat)
     }
 }
 #endif
+}  // namespace

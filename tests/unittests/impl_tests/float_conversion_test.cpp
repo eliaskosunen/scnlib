@@ -17,6 +17,7 @@
 
 #include "float_conversion_test.h"
 
+namespace {
 struct HighPrecisionDecimalTest : testing::Test {
     scn::impl::float_rounding_guard rounding_guard{};
 };
@@ -419,3 +420,4 @@ TEST(FloatConversionTest, NanPayloadSupport)
     EXPECT_EQ(supports_nan_payload<std::bfloat16_t>, expected);
 #endif
 }
+}  // namespace

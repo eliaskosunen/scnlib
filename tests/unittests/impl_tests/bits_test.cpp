@@ -19,6 +19,7 @@
 
 #include <scn/impl.h>
 
+namespace {
 TEST(BitsTest, CountTrailingZeroes)
 {
     EXPECT_EQ(scn::impl::count_trailing_zeroes(0b0001u), 0);
@@ -135,3 +136,4 @@ TEST(BitsTest, Uint128PolyfillComparison)
     EXPECT_TRUE(make(1, 4) < make(1, 5));
     EXPECT_TRUE(make(1, 5) >= make(1, 4));
 }
+}  // namespace

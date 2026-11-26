@@ -19,6 +19,8 @@
 
 #include <clocale>
 
+namespace {
+
 using namespace scn::test;
 
 template <bool Localized, typename CharT, typename FloatT>
@@ -41,7 +43,6 @@ INSTANTIATE_TYPED_TEST_SUITE_P(
     float_test_suite_types<make_localized_float_conversion_interface<
         convert_strtod_interface>::template type>);
 
-namespace {
 // Sets LC_NUMERIC to a locale with a comma as the decimal point,
 // and restores the previous one on destruction
 class comma_decimal_point_c_locale {
@@ -124,7 +125,6 @@ void test_strtod_with_comma_decimal_point()
         GTEST_SKIP() << "The strtod fallback isn't used for this type";
     }
 }
-}  // namespace
 
 // The strtod fallback uses the decimal point of the global C locale.
 // It's only enabled with SCN_FORCE_STRTOD_FALLBACK on regular platforms.
@@ -143,7 +143,6 @@ TEST(StrtodFallbackTest, CommaDecimalPointInCLocale)
     test_strtod_with_comma_decimal_point<wchar_t, long double>();
 }
 
-namespace {
 template <typename CharT, typename FloatT>
 void test_strtod_embedded_null()
 {
@@ -162,7 +161,6 @@ void test_strtod_embedded_null()
         GTEST_SKIP() << "The strtod fallback isn't used for this type";
     }
 }
-}  // namespace
 
 TEST(StrtodFallbackTest, EmbeddedNullIsNotACompleteRead)
 {
@@ -173,3 +171,4 @@ TEST(StrtodFallbackTest, EmbeddedNullIsNotACompleteRead)
     test_strtod_embedded_null<wchar_t, double>();
     test_strtod_embedded_null<wchar_t, long double>();
 }
+}  // namespace

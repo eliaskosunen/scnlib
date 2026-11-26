@@ -24,10 +24,13 @@
 #include <string>
 #include <utility>
 
+namespace {
+
+using namespace scn::test;
+
 // GCC 7 exceeds its maximum template instantiation depth with this many
 // arguments
 #if !SCN_GCC || SCN_GCC >= SCN_COMPILER(8, 0, 0)
-namespace {
 template <std::size_t N>
 constexpr auto make_repeated_ints_format()
 {
@@ -75,7 +78,6 @@ void check_many_arguments(std::index_sequence<I...>)
     ASSERT_THAT(missing, FailedWith(scn::scan_error::invalid_format_string))
         << n;
 }
-}  // namespace
 #endif
 
 TEST(ScanTest, MultipleValues)
@@ -417,3 +419,4 @@ TEST(ScanTest, BoolWidthWithIntegerPresentationAllowed)
     EXPECT_FALSE(with_precision->value());
     EXPECT_STREQ(with_precision->begin(), "1");
 }
+}  // namespace

@@ -19,6 +19,7 @@
 
 #include <scn/scan.h>
 
+namespace {
 using ::testing::Test;
 
 TEST(ArgsTest, ArgTypeMapping)
@@ -90,3 +91,4 @@ TEST(ArgsTest, ArgStore)
     EXPECT_EQ(std::get<0>(args_tuple), 42);
     EXPECT_DOUBLE_EQ(std::get<1>(args_tuple), 0.0);
 }
+}  // namespace

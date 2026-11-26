@@ -21,6 +21,10 @@
 
 #include <cwchar>
 
+namespace {
+
+using namespace scn::test;
+
 TEST(XCharTest, ScanWideInt)
 {
     auto result = scn::scan<int>(L"42", L"{}");
@@ -76,3 +80,4 @@ TEST(XCharTest, ScanValueWideWithDefault)
     ASSERT_THAT(result, Succeeded());
     EXPECT_EQ(result->value(), 777);
 }
+}  // namespace

@@ -22,6 +22,8 @@
 
 #if !SCN_DISABLE_IOSTREAM
 
+namespace {
+
 using namespace scn::test;
 
 struct has_istream_operator {
@@ -32,6 +34,8 @@ struct has_istream_operator {
         return is >> val.i;
     }
 };
+}  // namespace
+
 template <typename CharT>
 struct scn::scanner<has_istream_operator, CharT>
     : public scn::basic_istream_scanner<CharT> {};
@@ -114,6 +118,7 @@ struct scn::scanner<reads_decimal_point, CharT>
 
 #endif
 
+namespace {
 TEST(IstreamScannerTest, HasIstreamOperator)
 {
     auto result = scn::scan<has_istream_operator>("42", "{}");
@@ -190,5 +195,6 @@ TEST(IstreamScannerTest, NoLocaleKeepsDefault)
 }
 
 #endif
+}  // namespace
 
 #endif

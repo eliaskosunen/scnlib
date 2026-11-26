@@ -21,6 +21,7 @@
 
 #include <string_view>
 
+namespace {
 TEST(ParseContextTest, AdvanceTo)
 {
     const char storage[] = "abcdef";
@@ -52,3 +53,4 @@ TEST(ParseContextTest, AdvanceToOutOfRange)
     EXPECT_EQ(before.begin(), storage + 1);
     EXPECT_FALSE(before.get_error());
 }
+}  // namespace

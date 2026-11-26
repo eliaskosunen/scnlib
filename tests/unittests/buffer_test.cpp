@@ -21,6 +21,10 @@
 
 #include <deque>
 
+namespace {
+
+using namespace scn::test;
+
 using namespace std::string_view_literals;
 
 TEST(ScanBufferTest, StringView)
@@ -100,3 +104,4 @@ TEST(ScanBufferTest, EmptyStringView)
     EXPECT_EQ(buf.chars_available(), 0);
     EXPECT_EQ(buf.get().begin(), buf.get().end());
 }
+}  // namespace

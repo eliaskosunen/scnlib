@@ -30,6 +30,7 @@
 
 #include <vector>
 
+namespace {
 TEST(AllHeadersTest, Range)
 {
     auto result = scn::scan<std::vector<int>>("[123, 456]", "{}");
@@ -50,3 +51,4 @@ TEST(AllHeadersTest, RegexMatchesWithRanges)
     EXPECT_EQ(result->value().size(), 2u);
 }
 #endif
+}  // namespace

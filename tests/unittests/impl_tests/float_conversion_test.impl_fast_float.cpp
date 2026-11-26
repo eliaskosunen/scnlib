@@ -17,6 +17,7 @@
 
 #include "float_conversion_test.h"
 
+namespace {
 template <bool Localized, typename CharT, typename FloatT>
 struct convert_fast_float_interface
     : float_conversion_interface_base<
@@ -36,3 +37,4 @@ INSTANTIATE_TYPED_TEST_SUITE_P(
     FloatTestSuite,
     float_test_suite_types<make_localized_float_conversion_interface<
         convert_fast_float_interface>::template type>);
+}  // namespace

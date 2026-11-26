@@ -218,8 +218,6 @@ using traits_member_iterator = member_forward_iterator<0>;
 using overridden_iterator = member_forward_iterator<1>;
 }  // namespace polyfill_test
 
-using namespace polyfill_test;
-
 template <>
 struct std::iterator_traits<polyfill_test::specialized_iterator> {
     using value_type = char;
@@ -239,6 +237,9 @@ struct std::iterator_traits<polyfill_test::overridden_iterator> {
     using iterator_category = std::forward_iterator_tag;
     using iterator_concept = std::input_iterator_tag;
 };
+
+namespace {
+using namespace polyfill_test;
 
 TEST(RangesPolyfillTest, IterConceptFromMember)
 {
@@ -293,3 +294,4 @@ TEST(RangesPolyfillTest, StdCommonIterator)
     static_assert(scn::ranges::forward_range<range_type>);
 }
 #endif
+}  // namespace

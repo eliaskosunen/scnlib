@@ -28,6 +28,8 @@
 #include <string_view>
 #include <utility>
 
+namespace {
+
 using namespace scn::test;
 
 TEST(WidthPrecisionTest, DefaultWithInt)
@@ -448,3 +450,4 @@ TEST(WidthPrecisionTest, LocalizedFloat)
 }
 #endif
 #endif
+}  // namespace

@@ -242,7 +242,6 @@ void test_unsigned_64bit_limits()
         }
     }
 }
-}  // namespace
 
 // Only the types instantiated in the compiled library can be used
 static_assert(can_call_scan_int<int>);
@@ -502,3 +501,4 @@ TEST(IntegerOverflowTest, NarrowerTypeLimits)
             scn::scan_error::value_negative_overflow);
     }
 }
+}  // namespace

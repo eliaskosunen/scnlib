@@ -19,6 +19,7 @@
 
 #include <scn/impl.h>
 
+namespace {
 using namespace std::string_view_literals;
 
 TEST(FindClassicSpaceNarrowFastTest, ShortInput)
@@ -174,3 +175,4 @@ TEST(FindClassicNonspaceNarrowFastTest, EmojiInput)
             scn::impl::find_classic_nonspace_narrow_fast(input.substr(4))),
         input.data() + 5);
 }
+}  // namespace

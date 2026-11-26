@@ -30,7 +30,6 @@ std::string get_file_contents(const std::string& sourcefile)
     ss << fstr.rdbuf();
     return ss.str();
 }
-}  // namespace
 
 using namespace std::string_view_literals;
 
@@ -135,3 +134,4 @@ TEST(TranscodeTest, Utf16SurrogatePair)
     scn::impl::transcode_to_string(utf16, to8);
     EXPECT_EQ(to8, utf8);
 }
+}  // namespace

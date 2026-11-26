@@ -21,6 +21,10 @@
 
 #include <array>
 
+namespace {
+
+using namespace scn::test;
+
 using namespace std::string_view_literals;
 
 TEST(UnicodeTest, Utf8CpLength)
@@ -150,3 +154,4 @@ TEST(UnicodeTest, ScanUtf8Surrogate)
     auto result = scn::scan<std::string>("\xed\xa0\x80", "{}");
     EXPECT_THAT(result, FailedWith(scn::scan_error::invalid_scanned_value));
 }
+}  // namespace

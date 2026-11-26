@@ -21,9 +21,13 @@
 
 #include <deque>
 
+namespace {
+
+using namespace scn::test;
+
 using namespace std::string_view_literals;
 
-static auto make_non_contiguous_buffer_range(std::string_view in)
+auto make_non_contiguous_buffer_range(std::string_view in)
 {
     static std::deque<char> mem;
     mem.clear();
@@ -354,3 +358,4 @@ TEST(ReadWhileClassicSpace, MultiByteSplitAcrossChunksNonContiguous)
     EXPECT_EQ(scn::ranges::distance(buf.get().begin(), it),
               static_cast<std::ptrdiff_t>(src.size() - 1));
 }
+}  // namespace

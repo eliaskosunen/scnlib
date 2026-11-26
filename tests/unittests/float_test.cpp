@@ -30,6 +30,8 @@
 #include <optional>
 #include <string_view>
 
+namespace {
+
 using namespace scn::test;
 
 TEST(FloatTest, FloatWithSuffix)
@@ -327,3 +329,4 @@ TEST(FloatTest, ErrorMessagesAreTheSameForEveryBackend)
     check("1e-999999999", scn::scan_error::value_positive_underflow);
     check("0x1p-999999999", scn::scan_error::value_positive_underflow);
 }
+}  // namespace

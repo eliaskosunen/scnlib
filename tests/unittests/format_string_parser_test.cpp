@@ -19,6 +19,7 @@
 
 #include <scn/scan.h>
 
+namespace {
 TEST(FormatStringParserTest, DefaultConstructedSpecs)
 {
     auto specs = scn::detail::format_specs{};
@@ -45,6 +46,7 @@ TEST(FormatStringParserTest, ParsePresentationType)
     EXPECT_EQ(scn::detail::parse_presentation_type('z'),
               scn::detail::presentation_type::none);
 }
+}  // namespace
 
 namespace scn {
 SCN_BEGIN_NAMESPACE
@@ -60,6 +62,7 @@ static inline bool operator==(const format_specs& a, const format_specs& b)
 SCN_END_NAMESPACE
 }  // namespace scn
 
+namespace {
 struct mock_specs_setter : public scn::detail::specs_setter {
     constexpr mock_specs_setter(scn::detail::format_specs& specs) noexcept
         : scn::detail::specs_setter(specs)
@@ -103,3 +106,4 @@ TEST_F(FormatStringParserFormatSpecsTest, EmptySpecs)
     EXPECT_EQ(specs, scn::detail::format_specs{});
     EXPECT_EQ(handler.latest_error, nullptr);
 }
+}  // namespace

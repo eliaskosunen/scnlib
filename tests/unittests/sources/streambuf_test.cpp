@@ -28,7 +28,10 @@
 #include <array>
 #include <limits>
 
+namespace {
+
 using namespace scn::test;
+
 using testing::FieldsAre;
 
 TEST(StreambufTest, NullStreambuf)
@@ -230,5 +233,6 @@ TEST(StreambufTest, StreambufWithoutBulkReads)
     EXPECT_EQ(a, 12);
     EXPECT_EQ(b, 34);
 }
+}  // namespace
 
 #endif  // !SCN_DISABLE_IOSTREAM

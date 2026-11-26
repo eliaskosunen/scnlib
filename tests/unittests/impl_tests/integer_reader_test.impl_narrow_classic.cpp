@@ -17,6 +17,7 @@
 
 #include "integer_reader_test.h"
 
+namespace {
 using TypeList =
     ::testing::Types<int_reader_wrapper<false, char, signed char>,
                      int_reader_wrapper<false, char, short>,
@@ -35,3 +36,4 @@ SCN_CLANG_IGNORE("-Wgnu-zero-variadic-macro-arguments")
 INSTANTIATE_TYPED_TEST_SUITE_P(NarrowClassic, IntValueReaderTest, TypeList);
 
 SCN_CLANG_POP
+}  // namespace

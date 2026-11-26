@@ -21,6 +21,10 @@
 
 #include <deque>
 
+namespace {
+
+using namespace scn::test;
+
 TEST(InputMapTest, Deque)
 {
     auto str = make_non_contiguous("foobar");
@@ -50,3 +54,4 @@ TEST(InputMapTest, File)
     auto buf = scn::detail::make_scan_buffer(file);
     static_assert(std::is_same_v<decltype(buf), scn::detail::scan_file_buffer>);
 }
+}  // namespace
