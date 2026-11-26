@@ -340,7 +340,7 @@ struct float_classification {
         return exponent_zero && !fraction_zero();
     }
 
-    [[nodiscard]]
+    [[nodiscard]] [[maybe_unused]]
     bool is_normal() const
     {
         return !exponent_zero && !exponent_all_ones;

@@ -15,6 +15,8 @@
 // This file is a part of scnlib:
 //     https://github.com/eliaskosunen/scnlib
 
+#pragma once
+
 #include "../float_test_suite.h"
 #include "reader_test_common.h"
 
