@@ -903,9 +903,22 @@ jobs:
           - key: exceptions
             flags: "-DSCN_USE_EXCEPTIONS=OFF"
             enable_tests: 1
+          # Clang checks the disabled types more strictly than GCC
+          - key: clang-ints
+            cxx: clang++-18
+            flags: "-DSCN_DISABLE_TYPE_SCHAR=ON -DSCN_DISABLE_TYPE_SHORT=ON -DSCN_DISABLE_TYPE_INT=ON -DSCN_DISABLE_TYPE_LONG=ON -DSCN_DISABLE_TYPE_LONG_LONG=ON -DSCN_DISABLE_TYPE_INT128=ON -DSCN_DISABLE_TYPE_UCHAR=ON -DSCN_DISABLE_TYPE_USHORT=ON -DSCN_DISABLE_TYPE_UINT=ON -DSCN_DISABLE_TYPE_ULONG=ON -DSCN_DISABLE_TYPE_ULONG_LONG=ON -DSCN_DISABLE_TYPE_UINT128=ON"
+            enable_tests: 0 # The tests use the integer types
+          - key: clang-int128
+            cxx: clang++-18
+            flags: "-DSCN_DISABLE_TYPE_INT128=ON -DSCN_DISABLE_TYPE_UINT128=ON"
+            enable_tests: 1
+          - key: clang-float-all
+            cxx: clang++-18
+            flags: "-DSCN_DISABLE_TYPE_FLOAT=ON -DSCN_DISABLE_TYPE_DOUBLE=ON -DSCN_DISABLE_TYPE_LONG_DOUBLE=ON -DSCN_DISABLE_TYPE_FLOAT16=ON -DSCN_DISABLE_TYPE_FLOAT32=ON -DSCN_DISABLE_TYPE_FLOAT64=ON -DSCN_DISABLE_TYPE_FLOAT128=ON -DSCN_DISABLE_TYPE_BFLOAT16=ON"
+            enable_tests: 0 # The tests use the floating-point types
 
     env:
-      CXX: g++-14
+      CXX: ${{ matrix.cxx || 'g++-14' }}
       CMAKE_CXX_STANDARD: 17
       CMAKE_C_COMPILER_LAUNCHER: ccache
       CMAKE_CXX_COMPILER_LAUNCHER: ccache

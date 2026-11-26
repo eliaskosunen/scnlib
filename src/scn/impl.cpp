@@ -555,6 +555,14 @@ SCN_PUBLIC scan_error handle_error(scan_error e)
 // Floating-point reader implementation
 /////////////////////////////////////////////////////////////////
 
+#if SCN_IS_FLOAT_SCANNABLE || SCN_IS_DOUBLE_SCANNABLE || \
+    SCN_IS_LONG_DOUBLE_SCANNABLE ||                      \
+    (SCN_HAS_STD_F16 && !SCN_DISABLE_TYPE_FLOAT16) ||    \
+    (SCN_HAS_STD_F32 && !SCN_DISABLE_TYPE_FLOAT32) ||    \
+    (SCN_HAS_STD_F64 && !SCN_DISABLE_TYPE_FLOAT64) ||    \
+    (SCN_HAS_STD_F128 && !SCN_DISABLE_TYPE_FLOAT128) ||  \
+    (SCN_HAS_STD_BF16 && !SCN_DISABLE_TYPE_BFLOAT16)
+
 namespace impl::float_conversion {
 
 namespace {
@@ -1629,9 +1637,27 @@ SCN_DEFINE_FAST_FLOAT_CONVERT(std::bfloat16_t)
 
 }  // namespace impl::float_conversion
 
+#endif  // any floating-point type enabled
+
 /////////////////////////////////////////////////////////////////
 // Integer reader implementation
 /////////////////////////////////////////////////////////////////
+
+// With every integer type disabled, this section is compiled but never used, so
+// Clang's warnings about unused code are turned off for it
+#if SCN_DISABLE_TYPE_SCHAR && SCN_DISABLE_TYPE_SHORT &&      \
+    SCN_DISABLE_TYPE_INT && SCN_DISABLE_TYPE_LONG &&         \
+    SCN_DISABLE_TYPE_LONG_LONG && SCN_DISABLE_TYPE_INT128 && \
+    SCN_DISABLE_TYPE_UCHAR && SCN_DISABLE_TYPE_USHORT &&     \
+    SCN_DISABLE_TYPE_UINT && SCN_DISABLE_TYPE_ULONG &&       \
+    SCN_DISABLE_TYPE_ULONG_LONG && SCN_DISABLE_TYPE_UINT128
+#define SCN_IMPL_NO_INTEGER_TYPES 1
+SCN_CLANG_PUSH
+SCN_CLANG_IGNORE("-Wunused-template")
+SCN_CLANG_IGNORE("-Wunneeded-member-function")
+SCN_CLANG_IGNORE("-Wunneeded-internal-declaration")
+SCN_CLANG_IGNORE("-Wunused-macros")
+#endif  // SCN_DISABLE_TYPE_SCHAR && ...
 
 namespace impl {
 
@@ -1895,6 +1921,7 @@ auto parse_int128(std::basic_string_view<CharT> input,
     return begin;
 }
 
+#if !SCN_DISABLE_TYPE_INT128
 template <typename CharT>
 auto parse_regular_integer(std::basic_string_view<CharT> input,
                            int128& val,
@@ -1903,7 +1930,9 @@ auto parse_regular_integer(std::basic_string_view<CharT> input,
 {
     return parse_int128(input, val, base, is_negative);
 }
+#endif
 
+#if !SCN_DISABLE_TYPE_UINT128
 template <typename CharT>
 auto parse_regular_integer(std::basic_string_view<CharT> input,
                            uint128& val,
@@ -1914,6 +1943,7 @@ auto parse_regular_integer(std::basic_string_view<CharT> input,
     return parse_int128(input, val, base, is_negative);
 }
 #endif
+#endif  // SCN_HAS_INT128
 
 }  // namespace
 
@@ -2103,6 +2133,11 @@ SCN_DEFINE_INTEGER_READER_TEMPLATE(wchar_t, uint128)
 
 #undef SCN_DEFINE_INTEGER_READER_TEMPLATE
 }  // namespace impl
+
+#ifdef SCN_IMPL_NO_INTEGER_TYPES
+SCN_CLANG_POP
+#undef SCN_IMPL_NO_INTEGER_TYPES
+#endif
 
 /////////////////////////////////////////////////////////////////
 // vscan implementation

@@ -12876,6 +12876,10 @@ auto vscan_localized_generic(
     }
     return make_vscan_result(SCN_FWD(range), buffer, *result);
 #else
+    SCN_UNUSED(loc);
+    SCN_UNUSED(range);
+    SCN_UNUSED(format);
+    SCN_UNUSED(args);
     static_assert(dependent_false<Locale>::value,
                   "Can't use scan(locale, ...) with SCN_DISABLE_LOCALE on");
 
