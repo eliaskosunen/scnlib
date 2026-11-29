@@ -39,7 +39,7 @@ struct custom_type {
     int a{}, b{};
 };
 
-#ifdef __GLIBC__
+#if SCN_TEST_HAS_FOPENCOOKIE
 // A file that returns EOF or an error once in the middle of its contents,
 // like a terminal receiving Ctrl-D
 struct interrupted_contents {
@@ -91,7 +91,7 @@ protected:
     interrupted_contents m_state;
     std::FILE* m_handle{nullptr};
 };
-#endif  // __GLIBC__
+#endif  // SCN_TEST_HAS_FOPENCOOKIE
 
 }  // namespace
 

@@ -112,6 +112,14 @@ if(MSVC)
                 $<IF:$<CXX_COMPILER_ID:MSVC>,/wd4996,-Wno-deprecated-declarations>
     )
 endif()
+# glibc and musl have fopencookie, which InterruptedFileTest uses to make a FILE
+# that is interrupted in the middle
+include(CheckCXXSymbolExists)
+check_cxx_symbol_exists(fopencookie "cstdio" SCN_TEST_HAS_FOPENCOOKIE)
+target_compile_definitions(
+    scn_impl_tests
+    PRIVATE SCN_TEST_HAS_FOPENCOOKIE=$<BOOL:${SCN_TEST_HAS_FOPENCOOKIE}>
+)
 add_test(NAME scn_impl_tests COMMAND scn_impl_tests)
 
 # pragma ignores seem to not always work for overflowing literals
