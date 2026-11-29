@@ -21,6 +21,8 @@
 
 #include <scn/impl.h>
 
+using scn::test::Succeeded;
+
 SCN_CLANG_PUSH
 SCN_CLANG_IGNORE("-Wheader-hygiene")
 

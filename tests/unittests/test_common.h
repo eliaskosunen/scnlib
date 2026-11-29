@@ -209,6 +209,7 @@ void PrintTo(const scan_expected<T>& e, std::ostream* os)
 SCN_END_NAMESPACE
 }  // namespace scn
 
+namespace scn::test {
 MATCHER(Succeeded, negation ? "has an error" : "has a value")
 {
     return arg.has_value();
@@ -332,3 +333,4 @@ inline void expect_error(std::string_view input,
         scn::scan<T>(loc..., source, scn::runtime_format(format));
     EXPECT_THAT(noncontiguous, FailedWith(expected)) << format << " " << input;
 }
+}  // namespace scn::test
