@@ -18,7 +18,6 @@
 #include "test_common.h"
 
 #include <scn/scan.h>
-#include <scn/xchar.h>
 
 #if !SCN_DISABLE_CHRONO
 

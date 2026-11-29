@@ -29,7 +29,8 @@
 #include <ranges>
 #endif
 
-// Not in an anonymous namespace, to avoid warnings about unused members
+// This namespace is not anonymous, because Clang warns about members of a type
+// in an anonymous namespace that are only used in unevaluated contexts.
 namespace polyfill_test {
 struct minimal_input_iterator {
     using iterator_concept = std::input_iterator_tag;

@@ -507,7 +507,7 @@ TEST(IstreamSourceTest, Spanstream)
 #if SCN_POSIX
 // Whether the file descriptor of a `std::basic_filebuf` is accessible
 constexpr bool has_filebuf_descriptor =
-#if defined(__cpp_lib_fstream_native_handle) || defined(_LIBCPP_VERSION)
+#if defined(__cpp_lib_fstream_native_handle) || SCN_STDLIB_LIBCPP
     true;
 #else
     false;

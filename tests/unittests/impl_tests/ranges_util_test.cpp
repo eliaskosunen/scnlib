@@ -60,8 +60,6 @@ struct sized_end_sentinel {
 
 // Bidirectional iterator over a null-terminated string. It counts live
 // instances to catch bitwise copies.
-// Not in an anonymous namespace, so that clang doesn't warn about operators
-// that are only used in unevaluated contexts.
 struct instance_counted_iterator {
     using value_type = char;
     using difference_type = std::ptrdiff_t;

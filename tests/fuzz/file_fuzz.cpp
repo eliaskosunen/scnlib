@@ -109,8 +109,8 @@ template <typename Source>
 std::string do_run_all(Source& source, std::string_view expected)
 {
     // `c` copies the code units verbatim, even if the encoding is invalid.
-    // The precision is larger than max_input_bytes, so that the scan reaches
-    // the end of the file.
+    // The precision is larger than `default_max_input_bytes`,
+    // so that the scan reaches the end of the file.
     auto res = scn::scan<std::string>(source, "{:.8192c}");
     if (!res) {
         if (res.error().code() == scn::scan_error::end_of_input &&

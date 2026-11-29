@@ -33,7 +33,7 @@ std::optional<T> read_scn()
 }
 
 template <typename T>
-static std::optional<T> read_scanf()
+std::optional<T> read_scanf()
 {
     if constexpr (std::is_same_v<T, int>) {
         int i{};
@@ -63,7 +63,7 @@ static std::optional<T> read_scanf()
 }
 
 template <typename T>
-static std::optional<T> read_cin()
+std::optional<T> read_cin()
 {
     T i{};
     if (!(std::cin >> i)) {
