@@ -366,7 +366,7 @@ TEST(FileTest, SyncWithNullHandleAndNothingUnsynced)
     EXPECT_TRUE(file.sync());
 }
 
-#if SCN_POSIX
+#if SCN_POSIX || SCN_WINDOWS
 // A pipe is not seekable, so the characters that `ungetc` can't take back
 // stay unsynced. How many that is depends on the C library.
 TEST(FileTest, SyncWithNonSeekableFile)
@@ -375,7 +375,7 @@ TEST(FileTest, SyncWithNonSeekableFile)
     const std::string unsynced(5000, 'b');
     pipe_with_contents pipe{input};
     ASSERT_TRUE(pipe.valid());
-    const unique_file read_end{::fdopen(pipe.release_read_fd(), "r")};
+    const unique_file read_end = open_read_end(pipe.release_read_fd());
     ASSERT_NE(read_end, nullptr);
 
     scn::scan_file file{read_end.get()};
@@ -388,7 +388,7 @@ TEST(FileTest, SyncWithNonSeekableFile)
     // What stays in `unsynced()` precedes what was given back
     EXPECT_EQ(std::string{file.unsynced()} + rest, unsynced + input);
 }
-#endif
+#endif  // SCN_POSIX || SCN_WINDOWS
 
 TEST(FileTest, ResultSource)
 {

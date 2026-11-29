@@ -39,6 +39,9 @@
 
 #if SCN_POSIX
 #include <unistd.h>
+#elif SCN_WINDOWS
+#include <fcntl.h>
+#include <io.h>
 #endif
 
 namespace scn::test {
@@ -197,7 +200,7 @@ private:
     unique_file m_file;
 };
 
-#if SCN_POSIX
+#if SCN_POSIX || SCN_WINDOWS
 // A pipe with the contents already written and the write end closed.
 // The read end can be opened with `path()`, or taken with `release_read_fd()`.
 class pipe_with_contents {
@@ -205,25 +208,30 @@ public:
     explicit pipe_with_contents(std::string_view contents)
     {
         int pipe_fds[2];
+#if SCN_WINDOWS
+        const auto buffer_size = static_cast<unsigned>(
+            std::max(contents.size(), std::size_t{65536}));
+        if (::_pipe(pipe_fds, buffer_size, _O_BINARY) != 0) {
+            return;
+        }
+#else   // SCN_WINDOWS
         if (::pipe(pipe_fds) != 0) {
             return;
         }
+#endif  // SCN_WINDOWS
         m_read_fd = pipe_fds[0];
         // Nothing reads from the pipe yet, so the write would block if the
         // contents didn't fit in the pipe's buffer (16 KiB on macOS).
-        if (::write(pipe_fds[1], contents.data(), contents.size()) !=
-            static_cast<::ssize_t>(contents.size())) {
-            ::close(m_read_fd);
-            m_read_fd = -1;
+        if (write_fd(pipe_fds[1], contents) !=
+            static_cast<std::ptrdiff_t>(contents.size())) {
+            close_fd(m_read_fd);
         }
-        ::close(pipe_fds[1]);
+        close_fd(pipe_fds[1]);
     }
 
     ~pipe_with_contents()
     {
-        if (m_read_fd != -1) {
-            ::close(m_read_fd);
-        }
+        close_fd(m_read_fd);
     }
 
     pipe_with_contents(const pipe_with_contents&) = delete;
@@ -231,12 +239,14 @@ public:
     pipe_with_contents& operator=(const pipe_with_contents&) = delete;
     pipe_with_contents& operator=(pipe_with_contents&&) = delete;
 
+#if SCN_POSIX
     // The path of the read end under `/dev/fd`, for opening it
     // with a `std::basic_ifstream`.
     std::string path() const
     {
         return "/dev/fd/" + std::to_string(m_read_fd);
     }
+#endif
 
     bool valid() const
     {
@@ -250,8 +260,41 @@ public:
     }
 
 private:
+    static std::ptrdiff_t write_fd(int fd, std::string_view contents)
+    {
+#if SCN_WINDOWS
+        return ::_write(fd, contents.data(),
+                        static_cast<unsigned>(contents.size()));
+#else
+        return ::write(fd, contents.data(), contents.size());
+#endif
+    }
+
+    static void close_fd(int& fd)
+    {
+        if (fd != -1) {
+#if SCN_WINDOWS
+            ::_close(fd);
+#else
+            ::close(fd);
+#endif
+            fd = -1;
+        }
+    }
+
     int m_read_fd{-1};
 };
+
+// Takes ownership of `fd`.
+// Null if it can't be opened.
+inline unique_file open_read_end(int fd)
+{
+#if SCN_WINDOWS
+    return unique_file{::_fdopen(fd, "rb")};
+#else
+    return unique_file{::fdopen(fd, "r")};
 #endif
+}
+#endif  // SCN_POSIX || SCN_WINDOWS
 
 }  // namespace scn::test
