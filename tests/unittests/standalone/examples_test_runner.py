@@ -1,49 +1,24 @@
 #!/usr/bin/env python3
 
-import fnmatch
-import os
-import sys
+import shutil
 import subprocess
+import sys
+
+directory = sys.argv[1]
 
 
-def find_file(pattern, path):
-    for root, dirs, files in os.walk(path):
-        for name in files:
-            if fnmatch.fnmatch(name, pattern):
-                return os.path.join(root, name)
-    raise RuntimeError(f"Couldn't find pattern '{pattern}' in {path}")
-
-
-exe_suffix = ".exe" if os.name == "nt" else ""
-cmd_args = sys.argv[1:]
-if len(cmd_args) != 1:
-    raise RuntimeError(
-        f"Expected a single command-line argument, containing path to example binaries, got {cmd_args} instead"
-    )
-examples_root_dir = os.path.normpath(cmd_args[0])
-examples_bin = find_file(f"scn_example*{exe_suffix}", examples_root_dir)
-examples_dir = os.path.dirname(examples_bin)
-
-
-def do_check(i, input, expected_output):
-    path = os.path.join(examples_dir, f"scn_example_{i}{exe_suffix}")
-    print(f"Invoking {path}")
-    result = subprocess.run(
-        [path], shell=True, input=input, capture_output=True, text=True
-    )
-    if result.returncode != 0:
-        print(f"scn_example_{i} stdout:\n{result.stdout}\nstderr:\n{result.stderr}")
-        result.check_returncode()
-    if result.stdout != expected_output:
-        raise RuntimeError(
-            f"scn_example_{i} failed with incorrect output:\n{result.stdout}\nExpected:\n{expected_output}"
+def check(number, stdin_text, expected):
+    executable = shutil.which(f"scn_example_{number}", path=directory)
+    # Both with and without a trailing newline
+    for text in (stdin_text, stdin_text + "\n"):
+        result = subprocess.run(
+            [executable], check=False, input=text, capture_output=True, text=True
         )
-    print(f"scn_example_{i} successful")
-
-
-def check(i, input, expected_output):
-    do_check(i, input, expected_output)
-    do_check(i, input + "\n", expected_output)
+        if result.returncode != 0 or result.stdout != expected:
+            sys.exit(
+                f"example {number} failed ({result.returncode}):\n{result.stdout}\n"
+                f"expected:\n{expected}\n{result.stderr}"
+            )
 
 
 check(1, "42", "What's your favorite number? 42, interesting\n")

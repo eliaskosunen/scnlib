@@ -36,7 +36,7 @@ std::string to_hex(std::string_view val)
             oss << ' ';
         }
         oss << std::hex << std::setw(2) << std::setfill('0')
-            << static_cast<int>(ch);
+            << static_cast<int>(static_cast<unsigned char>(ch));
         first = false;
     }
     return oss.str();
