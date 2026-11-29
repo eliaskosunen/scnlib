@@ -372,9 +372,6 @@ SCN_FORCE_INLINE constexpr auto to_address(Ptr&& p) noexcept
 // <expected> implementation
 /////////////////////////////////////////////////////////////////
 
-SCN_GCC_PUSH
-SCN_GCC_IGNORE("-Wnoexcept")
-
 // The following implementation of expected is based on TartanLlama/expected,
 // but is heavily modified.
 //
@@ -2049,28 +2046,28 @@ public:
 
     template <typename F>
     constexpr auto and_then(F&& f) & noexcept(
-        noexcept(detail::and_then_impl(SCN_DECLVAL(expected&), SCN_FWD(f))))
+        noexcept(detail::and_then_impl(std::declval<expected&>(), SCN_FWD(f))))
         -> decltype(detail::and_then_impl(*this, SCN_FWD(f)))
     {
         return detail::and_then_impl(*this, SCN_FWD(f));
     }
     template <typename F>
     constexpr auto and_then(F&& f) const& noexcept(noexcept(
-        detail::and_then_impl(SCN_DECLVAL(const expected&), SCN_FWD(f))))
+        detail::and_then_impl(std::declval<const expected&>(), SCN_FWD(f))))
         -> decltype(detail::and_then_impl(*this, SCN_FWD(f)))
     {
         return detail::and_then_impl(*this, SCN_FWD(f));
     }
     template <typename F>
     constexpr auto and_then(F&& f) && noexcept(
-        noexcept(detail::and_then_impl(SCN_DECLVAL(expected&&), SCN_FWD(f))))
+        noexcept(detail::and_then_impl(std::declval<expected&&>(), SCN_FWD(f))))
         -> decltype(detail::and_then_impl(*this, SCN_FWD(f)))
     {
         return detail::and_then_impl(SCN_MOVE(*this), SCN_FWD(f));
     }
     template <typename F>
     constexpr auto and_then(F&& f) const&& noexcept(noexcept(
-        detail::and_then_impl(SCN_DECLVAL(const expected&&), SCN_FWD(f))))
+        detail::and_then_impl(std::declval<const expected&&>(), SCN_FWD(f))))
         -> decltype(detail::and_then_impl(*this, SCN_FWD(f)))
     {
         return detail::and_then_impl(SCN_MOVE(*this), SCN_FWD(f));
@@ -2078,28 +2075,28 @@ public:
 
     template <typename F>
     constexpr auto or_else(F&& f) & noexcept(
-        noexcept(detail::or_else_impl(SCN_DECLVAL(expected&), SCN_FWD(f))))
+        noexcept(detail::or_else_impl(std::declval<expected&>(), SCN_FWD(f))))
         -> decltype(detail::or_else_impl(*this, SCN_FWD(f)))
     {
         return detail::or_else_impl(*this, SCN_FWD(f));
     }
     template <typename F>
     constexpr auto or_else(F&& f) const& noexcept(noexcept(
-        detail::or_else_impl(SCN_DECLVAL(const expected&), SCN_FWD(f))))
+        detail::or_else_impl(std::declval<const expected&>(), SCN_FWD(f))))
         -> decltype(detail::or_else_impl(*this, SCN_FWD(f)))
     {
         return detail::or_else_impl(*this, SCN_FWD(f));
     }
     template <typename F>
     constexpr auto or_else(F&& f) && noexcept(
-        noexcept(detail::or_else_impl(SCN_DECLVAL(expected&&), SCN_FWD(f))))
+        noexcept(detail::or_else_impl(std::declval<expected&&>(), SCN_FWD(f))))
         -> decltype(detail::or_else_impl(*this, SCN_FWD(f)))
     {
         return detail::or_else_impl(SCN_MOVE(*this), SCN_FWD(f));
     }
     template <typename F>
     constexpr auto or_else(F&& f) const&& noexcept(noexcept(
-        detail::or_else_impl(SCN_DECLVAL(const expected&&), SCN_FWD(f))))
+        detail::or_else_impl(std::declval<const expected&&>(), SCN_FWD(f))))
         -> decltype(detail::or_else_impl(*this, SCN_FWD(f)))
     {
         return detail::or_else_impl(SCN_MOVE(*this), SCN_FWD(f));
@@ -3274,6 +3271,13 @@ void size(T&&) = delete;
 template <typename T>
 void size(T&) = delete;
 
+// libstdc++ doesn't mark `size() const` of `std::ranges::transform_view` and
+// `reverse_view` as `noexcept`. GCC can tell that they don't throw, so with
+// `-Wnoexcept`, it warns when a conditional `noexcept` in `fn` is false because
+// of them. Only libstdc++ could fix that, so the warning is off here.
+SCN_GCC_PUSH
+SCN_GCC_IGNORE("-Wnoexcept")
+
 struct fn {
 private:
     template <typename T, std::size_t N>
@@ -3336,6 +3340,8 @@ public:
         return fn::impl(SCN_FWD(t), priority_tag<3>{});
     }
 };
+
+SCN_GCC_POP
 
 }  // namespace detail::size_
 
@@ -3604,7 +3610,8 @@ private:
 
 public:
     template <typename R = D>
-    SCN_NODISCARD constexpr auto empty()
+    SCN_NODISCARD constexpr auto empty() noexcept(noexcept(
+        ranges::begin(std::declval<R&>()) == ranges::end(std::declval<R&>())))
         -> std::enable_if_t<forward_range<R>, bool>
     {
         return ranges::begin(derived()) == ranges::end(derived());
@@ -3612,7 +3619,9 @@ public:
 
     template <typename R = D>
     SCN_NODISCARD constexpr auto empty() const
-        -> std::enable_if_t<forward_range<const R>, bool>
+        noexcept(noexcept(ranges::begin(std::declval<const R&>()) ==
+                          ranges::end(std::declval<const R&>())))
+            -> std::enable_if_t<forward_range<const R>, bool>
     {
         return ranges::begin(derived()) == ranges::end(derived());
     }
@@ -3633,7 +3642,7 @@ public:
 
     template <typename R = D,
               typename = std::enable_if_t<contiguous_iterator<iterator_t<R>>>>
-    constexpr auto data()
+    constexpr auto data() noexcept(noexcept(ranges::begin(std::declval<R&>())))
     {
         return detail::to_address(ranges::begin(derived()));
     }
@@ -3642,6 +3651,7 @@ public:
               typename = std::enable_if_t<
                   range<const R> && contiguous_iterator<iterator_t<const R>>>>
     constexpr auto data() const
+        noexcept(noexcept(ranges::begin(std::declval<const R&>())))
     {
         return detail::to_address(ranges::begin(derived()));
     }
@@ -3650,7 +3660,8 @@ public:
               typename = std::enable_if_t<
                   forward_range<R> &&
                   sized_sentinel_for<sentinel_t<R>, iterator_t<R>>>>
-    constexpr auto size()
+    constexpr auto size() noexcept(noexcept(ranges::end(std::declval<R&>()) -
+                                            ranges::begin(std::declval<R&>())))
     {
         return ranges::end(derived()) - ranges::begin(derived());
     }
@@ -3660,6 +3671,8 @@ public:
                   forward_range<const R> &&
                   sized_sentinel_for<sentinel_t<const R>, iterator_t<const R>>>>
     constexpr auto size() const
+        noexcept(noexcept(ranges::end(std::declval<const R&>()) -
+                          ranges::begin(std::declval<const R&>())))
     {
         return ranges::end(derived()) - ranges::begin(derived());
     }
@@ -3870,10 +3883,12 @@ public:
     }
 
     constexpr iterator_t<R> begin() const
+        noexcept(noexcept(ranges::begin(std::declval<R&>())))
     {
         return ranges::begin(*m_range);
     }
     constexpr sentinel_t<R> end() const
+        noexcept(noexcept(ranges::end(std::declval<R&>())))
     {
         return ranges::end(*m_range);
     }
@@ -3881,18 +3896,21 @@ public:
     template <typename T = R,
               typename = decltype(ranges::empty(SCN_DECLVAL(const T&)))>
     constexpr bool empty() const
+        noexcept(noexcept(ranges::empty(std::declval<T&>())))
     {
         return ranges::empty(*m_range);
     }
 
     template <typename T = R, std::enable_if_t<sized_range<T>>* = nullptr>
     constexpr auto size() const
+        noexcept(noexcept(ranges::size(std::declval<T&>())))
     {
         return ranges::size(*m_range);
     }
 
     template <typename T = R, std::enable_if_t<contiguous_range<T>>* = nullptr>
     constexpr auto data() const
+        noexcept(noexcept(ranges::data(std::declval<T&>())))
     {
         return ranges::data(*m_range);
     }
@@ -3965,59 +3983,66 @@ public:
     }
 
     template <typename T = R>
-    constexpr iterator_t<T> begin()
+    constexpr iterator_t<T> begin() noexcept(
+        noexcept(ranges::begin(std::declval<T&>())))
     {
         return ranges::begin(base_type::m_range);
     }
     template <typename T = R, std::enable_if_t<range<const T>>* = nullptr>
     constexpr iterator_t<const T> begin() const
+        noexcept(noexcept(ranges::begin(std::declval<const T&>())))
     {
         return ranges::begin(base_type::m_range);
     }
 
     template <typename T = R>
-    constexpr sentinel_t<T> end()
+    constexpr sentinel_t<T> end() noexcept(
+        noexcept(ranges::end(std::declval<T&>())))
     {
         return ranges::end(base_type::m_range);
     }
     template <typename T = R, std::enable_if_t<range<const T>>* = nullptr>
     constexpr sentinel_t<const T> end() const
+        noexcept(noexcept(ranges::end(std::declval<const T&>())))
     {
         return ranges::end(base_type::m_range);
     }
 
     template <typename T = R,
               typename = decltype(ranges::empty(SCN_DECLVAL(T&)))>
-    constexpr bool empty()
+    constexpr bool empty() noexcept(noexcept(ranges::empty(std::declval<T&>())))
     {
         return ranges::empty(base_type::m_range);
     }
     template <typename T = R,
               typename = decltype(ranges::empty(SCN_DECLVAL(const T&)))>
     constexpr bool empty() const
+        noexcept(noexcept(ranges::empty(std::declval<const T&>())))
     {
         return ranges::empty(base_type::m_range);
     }
 
     template <typename T = R, std::enable_if_t<sized_range<T>>* = nullptr>
-    constexpr auto size()
+    constexpr auto size() noexcept(noexcept(ranges::size(std::declval<T&>())))
     {
         return ranges::size(base_type::m_range);
     }
     template <typename T = R, std::enable_if_t<sized_range<const T>>* = nullptr>
     constexpr auto size() const
+        noexcept(noexcept(ranges::size(std::declval<const T&>())))
     {
         return ranges::size(base_type::m_range);
     }
 
     template <typename T = R, std::enable_if_t<contiguous_range<T>>* = nullptr>
-    constexpr auto data()
+    constexpr auto data() noexcept(noexcept(ranges::data(std::declval<T&>())))
     {
         return ranges::data(base_type::m_range);
     }
     template <typename T = R,
               std::enable_if_t<contiguous_range<const T>>* = nullptr>
     constexpr auto data() const
+        noexcept(noexcept(ranges::data(std::declval<const T&>())))
     {
         return ranges::data(base_type::m_range);
     }
@@ -4512,7 +4537,11 @@ public:
     {
     }
 
-    constexpr explicit common_view(V r) : m_base(SCN_MOVE(r)) {}
+    constexpr explicit common_view(V r) noexcept(
+        std::is_nothrow_move_constructible_v<V>)
+        : m_base(SCN_MOVE(r))
+    {
+    }
 
     template <typename T = V,
               std::enable_if_t<std::is_copy_constructible_v<T>>* = nullptr>
@@ -4579,12 +4608,13 @@ public:
     }
 
     template <typename T = V, std::enable_if_t<sized_range<T>>* = nullptr>
-    constexpr auto size()
+    constexpr auto size() noexcept(noexcept(ranges::size(std::declval<T&>())))
     {
         return ranges::size(m_base);
     }
     template <typename T = V, std::enable_if_t<sized_range<const T>>* = nullptr>
     constexpr auto size() const
+        noexcept(noexcept(ranges::size(std::declval<const T&>())))
     {
         return ranges::size(m_base);
     }
@@ -4669,8 +4699,9 @@ struct to_input_view_iterator_base;
 template <typename BaseIterator>
 struct to_input_view_iterator_base<BaseIterator, true> {
     to_input_view_iterator_base() = default;
-    explicit constexpr to_input_view_iterator_base(BaseIterator current)
-        : m_current(SCN_MOVE(current))
+    explicit constexpr to_input_view_iterator_base(BaseIterator it) noexcept(
+        std::is_nothrow_move_constructible_v<BaseIterator>)
+        : m_current(SCN_MOVE(it))
     {
     }
 
@@ -4679,8 +4710,9 @@ struct to_input_view_iterator_base<BaseIterator, true> {
 
 template <typename BaseIterator>
 struct to_input_view_iterator_base<BaseIterator, false> {
-    explicit constexpr to_input_view_iterator_base(BaseIterator current)
-        : m_current(SCN_MOVE(current))
+    explicit constexpr to_input_view_iterator_base(BaseIterator it) noexcept(
+        std::is_nothrow_move_constructible_v<BaseIterator>)
+        : m_current(SCN_MOVE(it))
     {
     }
 
@@ -4707,7 +4739,8 @@ class to_input_view : private detail::to_input_view_base<V>,
         using base_type =
             detail::to_input_view_iterator_base<iterator_t<parent_type>>;
 
-        constexpr explicit iterator(iterator_t<parent_type> current)
+        constexpr explicit iterator(iterator_t<parent_type> current) noexcept(
+            std::is_nothrow_move_constructible_v<iterator_t<parent_type>>)
             : base_type(SCN_MOVE(current))
         {
         }
@@ -4823,35 +4856,39 @@ public:
 
     template <typename U = V,
               std::enable_if_t<!detail::simple_view<U>>* = nullptr>
-    constexpr auto begin()
+    constexpr auto begin() noexcept(noexcept(iterator<false>{
+        ranges::begin(std::declval<U&>())}))
     {
         return iterator<false>{ranges::begin(base_type::m_base)};
     }
     template <typename U = V, std::enable_if_t<range<const U>>* = nullptr>
-    constexpr auto begin() const
+    constexpr auto begin() const noexcept(noexcept(iterator<true>{
+        ranges::begin(std::declval<const U&>())}))
     {
         return iterator<true>{ranges::begin(base_type::m_base)};
     }
 
     template <typename U = V,
               std::enable_if_t<!detail::simple_view<U>>* = nullptr>
-    constexpr auto end()
+    constexpr auto end() noexcept(noexcept(ranges::end(std::declval<U&>())))
     {
         return ranges::end(base_type::m_base);
     }
     template <typename U = V, std::enable_if_t<range<const U>>* = nullptr>
     constexpr auto end() const
+        noexcept(noexcept(ranges::end(std::declval<const U&>())))
     {
         return ranges::end(base_type::m_base);
     }
 
     template <typename U = V, std::enable_if_t<sized_range<U>>* = nullptr>
-    constexpr auto size()
+    constexpr auto size() noexcept(noexcept(ranges::size(std::declval<U&>())))
     {
         return ranges::size(base_type::m_base);
     }
     template <typename U = V, std::enable_if_t<sized_range<const U>>* = nullptr>
     constexpr auto size() const
+        noexcept(noexcept(ranges::size(std::declval<const U&>())))
     {
         return ranges::size(base_type::m_base);
     }
@@ -5337,7 +5374,7 @@ public:
               typename S = Second,
               std::enable_if_t<!detail::simple_view<F> &&
                                !detail::simple_view<S>>* = nullptr>
-    auto end()
+    auto end() noexcept(!common_range<Second>)
     {
         if constexpr (common_range<Second>) {
             return iterator<false>{detail::pair_concat_second_tag{}, this,
@@ -5354,7 +5391,7 @@ public:
         std::enable_if_t<range<const F> && range<const S> &&
                          std::is_same_v<range_value_t<const F>,
                                         range_value_t<const S>>>* = nullptr>
-    auto end() const
+    auto end() const noexcept(!common_range<Second>)
     {
         if constexpr (common_range<Second>) {
             return iterator<true>{detail::pair_concat_second_tag{}, this,
@@ -5368,7 +5405,8 @@ public:
     template <typename F = First,
               typename S = Second,
               std::enable_if_t<sized_range<F> && sized_range<S>>* = nullptr>
-    auto size()
+    auto size() noexcept(noexcept(ranges::size(std::declval<F&>()) +
+                                  ranges::size(std::declval<S&>())))
     {
         return ranges::size(m_first) + ranges::size(m_second);
     }
@@ -5377,7 +5415,8 @@ public:
               typename S = Second,
               std::enable_if_t<sized_range<const F> && sized_range<const S>>* =
                   nullptr>
-    auto size() const
+    auto size() const noexcept(noexcept(ranges::size(std::declval<const F&>()) +
+                                        ranges::size(std::declval<const S&>())))
     {
         return ranges::size(m_first) + ranges::size(m_second);
     }
@@ -5578,8 +5617,6 @@ template <typename CharT, typename Traits>
 inline constexpr bool
     enable_borrowed_range<std::basic_string_view<CharT, Traits>> = true;
 }
-
-SCN_GCC_POP  // -Wnoexcept (for the entirety of the expected and ranges impls)
 
 /////////////////////////////////////////////////////////////////
 // Small generic algorithms
@@ -12906,9 +12943,6 @@ auto vscan_value_generic(Range&& range,
 }
 }  // namespace detail
 
-SCN_GCC_PUSH
-SCN_GCC_IGNORE("-Wnoexcept")
-
 /**
  * Perform actual scanning from `source`, according to `format`, into the
  * type-erased arguments at `args`. Called by `scan`.
@@ -13075,8 +13109,6 @@ extern template SCN_PUBLIC auto scan_int_impl(std::string_view source,
 #endif  // SCN_HAS_INT128
 
 }  // namespace detail
-
-SCN_GCC_POP  // -Wnoexcept
 
 /////////////////////////////////////////////////////////////////
 // scan

@@ -956,7 +956,7 @@ inline constexpr scan_expected<void> make_scan_error_from_parse_error(
 inline constexpr auto map_parse_error_to_scan_error(scan_error::code_t code,
                                                     const char* msg)
 {
-    return [code, msg](parse_error err) {
+    return [code, msg](parse_error err) noexcept {
         SCN_EXPECT(err != parse_error::good);
         return make_scan_error_from_parse_error(err, code, msg).error();
     };

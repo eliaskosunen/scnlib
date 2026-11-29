@@ -18,12 +18,6 @@
 // The differential source suite over a `std::string_view`, other ranges,
 // streams, and files.
 
-// GCC with -Wnoexcept warns about `owning_view<std::string>::size()` when the
-// result range of a copyable input range is scanned
-#if defined(__GNUC__) && !defined(__clang__)
-#pragma GCC diagnostic ignored "-Wnoexcept"
-#endif
-
 // `cfile_raw_source` scans a raw `std::FILE*`, which is deprecated.
 // `scn/fwd.h` comes first, because it defines the macros that silence the
 // deprecation warning.

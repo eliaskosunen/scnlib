@@ -320,6 +320,7 @@ scn::scan<...>(in, ...);
  * `scn::scan_error::to_errc()` now returns `std::errc::invalid_argument` for `max_error` instead of being undefined behavior.
    `scn::basic_scan_parse_context::advance_to()` now reports an error for an iterator outside of the format string,
    which fails the scan when a custom scanner's `parse` returns one.
+ * Fix `scn::expected::and_then` and `or_else` never being `noexcept`
  * Runtime format strings mixing automatic and manual argument indexing (like `"{} {0}"`) are now rejected,
    like format strings checked at compile time
  * Fix scanning ranges with wide characters failing to compile,
