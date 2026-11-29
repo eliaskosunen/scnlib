@@ -488,7 +488,7 @@ int count_trailing_zeroes(T val)
             return static_cast<int>(ret);
         }
         ::_BitScanForward(&ret, static_cast<std::uint32_t>(val >> 32));
-        return static_cast<int>(ret);
+        return static_cast<int>(ret) + 32;
     }
     else {
         DWORD ret{};

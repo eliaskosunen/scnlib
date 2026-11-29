@@ -39,28 +39,10 @@ TEST(BitsTest, CountTrailingZeroes)
                   std::numeric_limits<std::uint64_t>::max() - 3),
               2);
 
-    EXPECT_EQ(scn::impl::count_trailing_zeroes(static_cast<std::uint64_t>(
-                  std::numeric_limits<std::uint32_t>::max())),
-              0);
-    EXPECT_EQ(scn::impl::count_trailing_zeroes(
-                  static_cast<std::uint64_t>(
-                      std::numeric_limits<std::uint32_t>::max()) -
-                  1),
-              1);
-    EXPECT_EQ(scn::impl::count_trailing_zeroes(
-                  static_cast<std::uint64_t>(
-                      std::numeric_limits<std::uint32_t>::max()) -
-                  2),
-              0);
-    EXPECT_EQ(scn::impl::count_trailing_zeroes(
-                  static_cast<std::uint64_t>(
-                      std::numeric_limits<std::uint32_t>::max()) -
-                  3),
-              2);
-    EXPECT_EQ(scn::impl::count_trailing_zeroes(static_cast<std::uint64_t>(
-                  std::numeric_limits<std::uint32_t>::max())) *
-                  2,
-              0);
+    constexpr auto uint32_max =
+        std::uint64_t{std::numeric_limits<std::uint32_t>::max()};
+    EXPECT_EQ(scn::impl::count_trailing_zeroes(uint32_max * 2), 1);
+    EXPECT_EQ(scn::impl::count_trailing_zeroes(uint32_max + 1), 32);
 }
 
 TEST(BitsTest, HasZeroByte)

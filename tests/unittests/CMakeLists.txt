@@ -118,7 +118,9 @@ include(CheckCXXSymbolExists)
 check_cxx_symbol_exists(fopencookie "cstdio" SCN_TEST_HAS_FOPENCOOKIE)
 target_compile_definitions(
     scn_impl_tests
-    PRIVATE SCN_TEST_HAS_FOPENCOOKIE=$<BOOL:${SCN_TEST_HAS_FOPENCOOKIE}>
+    PRIVATE
+        SCN_TEST_HAS_FOPENCOOKIE=$<BOOL:${SCN_TEST_HAS_FOPENCOOKIE}>
+        SCN_TEST_UNICODE_TXT="${PROJECT_SOURCE_DIR}/benchmark/runtime/string/unicode.txt"
 )
 add_test(NAME scn_impl_tests COMMAND scn_impl_tests)
 

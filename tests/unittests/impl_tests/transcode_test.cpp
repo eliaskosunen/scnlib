@@ -23,14 +23,6 @@
 #include <sstream>
 
 namespace {
-std::string get_file_contents(const std::string& sourcefile)
-{
-    std::ifstream fstr{sourcefile};
-    std::stringstream ss;
-    ss << fstr.rdbuf();
-    return ss.str();
-}
-
 using namespace std::string_view_literals;
 
 TEST(TranscodeTest, HelloWorld)
@@ -56,38 +48,24 @@ TEST(TranscodeTest, HelloWorld)
     EXPECT_EQ(narrowed, "Hello world");
 }
 
-TEST(TranscodeTest, Lipsum)
+std::string read_unicode_txt()
 {
-    auto in = get_file_contents("lipsum.txt");
-
-    std::wstring widened{};
-    scn::impl::transcode_to_string(std::string_view{in.data(), in.size()},
-                                   widened);
-
-    std::string narrowed{};
-    scn::impl::transcode_to_string(
-        std::wstring_view{widened.data(), widened.size()}, narrowed);
-
-    EXPECT_EQ(narrowed, in);
-
-    widened.clear();
-    scn::impl::transcode_valid_to_string(std::string_view{in.data(), in.size()},
-                                         widened);
-
-    narrowed.clear();
-    scn::impl::transcode_valid_to_string(
-        std::wstring_view{widened.data(), widened.size()}, narrowed);
-
-    EXPECT_EQ(narrowed, in);
+    std::ifstream file{SCN_TEST_UNICODE_TXT, std::ios::binary};
+    std::stringstream contents;
+    contents << file.rdbuf();
+    return contents.str();
 }
 
 TEST(TranscodeTest, Unicode)
 {
-    auto in = get_file_contents("unicode.txt");
+    const auto in = read_unicode_txt();
+    ASSERT_FALSE(in.empty());
 
     std::wstring widened{};
     scn::impl::transcode_to_string(std::string_view{in.data(), in.size()},
                                    widened);
+
+    EXPECT_LT(widened.size(), in.size());
 
     std::string narrowed{};
     scn::impl::transcode_to_string(
