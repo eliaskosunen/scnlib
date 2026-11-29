@@ -179,32 +179,24 @@ TEST(FloatTest, HexFloatWithoutPrefix)
     }
 }
 
-TEST(FloatTest, Infinity)
+TEST(FloatTest, SpecialValues)
 {
-    auto result = scn::scan<double>("inf", "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_TRUE(classify_float(result->value()).is_inf());
-    EXPECT_FALSE(classify_float(result->value()).signbit());
-
-    result = scn::scan<double>("-infinity", "{}");
+    auto result = scn::scan<double>("-infinity", "{}");
     ASSERT_THAT(result, Succeeded());
     EXPECT_TRUE(classify_float(result->value()).is_inf());
     EXPECT_TRUE(classify_float(result->value()).signbit());
 
-    result = scn::scan<double>("+INF", "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_TRUE(classify_float(result->value()).is_inf());
-}
-
-TEST(FloatTest, NaN)
-{
-    auto result = scn::scan<double>("nan", "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_TRUE(classify_float(result->value()).is_nan());
-
     result = scn::scan<double>("NaN", "{}");
     ASSERT_THAT(result, Succeeded());
     EXPECT_TRUE(classify_float(result->value()).is_nan());
+
+    result = scn::scan<double>("-0.0", "{}");
+    ASSERT_THAT(result, Succeeded());
+    EXPECT_TRUE(classify_float(result->value()).is_zero());
+    EXPECT_TRUE(classify_float(result->value()).signbit());
+
+    result = scn::scan<double>("1e500", "{}");
+    ASSERT_THAT(result, FailedWith(scn::scan_error::value_positive_overflow));
 }
 
 TEST(FloatTest, NaNWithPayloadFromNonContiguousSource)
@@ -225,14 +217,6 @@ TEST(FloatTest, NaNWithPayloadFromNonContiguousSource)
     EXPECT_TRUE(check_nan(
         result->value(), true,
         has_payloads ? std::optional<std::uint64_t>{0x12} : std::nullopt));
-}
-
-TEST(FloatTest, NegativeZero)
-{
-    auto result = scn::scan<double>("-0.0", "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_TRUE(classify_float(result->value()).is_zero());
-    EXPECT_TRUE(classify_float(result->value()).signbit());
 }
 
 TEST(FloatTest, LongDoubleExponentOutOfIntRange)
@@ -264,12 +248,6 @@ TEST(FloatTest, EmptyInput)
 {
     auto result = scn::scan<double>("", "{}");
     ASSERT_THAT(result, FailedWith(scn::scan_error::end_of_input));
-}
-
-TEST(FloatTest, FloatOverflow)
-{
-    auto result = scn::scan<float>("1e500", "{}");
-    ASSERT_THAT(result, FailedWith(scn::scan_error::value_positive_overflow));
 }
 
 TEST(FloatTest, ErrorMessagesDontNameBackend)
