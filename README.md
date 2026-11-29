@@ -395,9 +395,9 @@ saves the results as JSON, and renders the charts and tables from the JSON
 (see `scripts/benchmark.py --help`):
 
 ```sh
-$ python3 -m venv venv && venv/bin/pip install -r scripts/benchmark-requirements.txt
+$ python3 -m venv .venv && .venv/bin/pip install -r scripts/benchmark-requirements.txt
 # Set the CPU frequency governor to "performance" first, and pick an idle CPU
-$ venv/bin/python scripts/benchmark.py all --cpu 3
+$ .venv/bin/python scripts/benchmark.py all --cpu 3
 ```
 
 To run a single benchmark binary yourself, enable the CMake variable `SCN_BENCHMARKS`.
@@ -599,11 +599,13 @@ It needs GNU `/usr/bin/time`.
 C++, Python, CMake, and shell files are formatted with pinned formatter versions,
 and CI checks the formatting.
 
+`scripts/format.py` finds them in the repository's `.venv` without activating it,
+and falls back to `PATH`:
+
 ```sh
 # Install the formatters
 $ python3 -m venv .venv
 $ .venv/bin/pip install -r scripts/format-requirements.txt
-$ export PATH="$PWD/.venv/bin:$PATH"
 
 $ python3 scripts/format.py           # format the staged files
 $ python3 scripts/format.py --check   # check them without changing anything

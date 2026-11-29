@@ -12,6 +12,7 @@ import subprocess
 import sys
 from argparse import ArgumentParser
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 # Keep the versions in sync with scripts/format-requirements.txt
 EXPECTED_VERSIONS = {
@@ -30,6 +31,9 @@ TOOL_ENVIRONMENT_VARIABLES = {
 
 # Vendored third-party files, kept as-is to stay diffable against upstream
 EXCLUDED_PATTERNS = ("cmake/icm_*.cmake",)
+
+VENV_BIN = Path(__file__).resolve().parent.parent / ".venv"
+VENV_BIN /= "Scripts" if os.name == "nt" else "bin"
 
 INSTALL_HINT = (
     "Install the pinned formatters into a virtual environment with:\n"
@@ -87,7 +91,10 @@ def selected_paths(args):
 def find_tool(tool):
     variable = TOOL_ENVIRONMENT_VARIABLES[tool]
     requested = os.environ.get(variable, tool)
-    executable = shutil.which(requested)
+    # Look in the repository's virtual environment first, so that the pinned
+    # formatter versions are used even when the commit hook runs without the
+    # environment activated, or with another one.
+    executable = shutil.which(requested, path=VENV_BIN) or shutil.which(requested)
     expected = EXPECTED_VERSIONS[tool]
     if executable is None:
         return None, (
