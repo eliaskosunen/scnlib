@@ -42,14 +42,13 @@ CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`)((?:[^\n]|\n(?![ \t]*\n))+?)(?<!`)\1(?!`
 LINK_TEXT = re.compile(r"\[([^\[\]`\n]*)\]\(")
 
 
-def map_outside(pattern, text, outside, inside=lambda s: s):
-    """Apply `outside` to the parts of `text` that `pattern` doesn't match,
-    and `inside` to the matches."""
+def map_outside(pattern, text, outside):
+    """Apply `outside` to the parts of `text` that `pattern` doesn't match."""
     result = []
     end = 0
     for match in pattern.finditer(text):
         result.append(outside(text[end : match.start()]))
-        result.append(inside(match.group(0)))
+        result.append(match.group(0))
         end = match.end()
     result.append(outside(text[end:]))
     return "".join(result)
@@ -87,7 +86,8 @@ def generate(source, destination, *, changelog=False):
 
 
 def main():
-    shutil.rmtree(OUTPUT, ignore_errors=True)
+    if OUTPUT.exists():
+        shutil.rmtree(OUTPUT)
     generate(ROOT / "CHANGELOG.md", OUTPUT / "CHANGELOG.md", changelog=True)
     for page in sorted((DOCS / "pages").glob("*.md")):
         generate(page, OUTPUT / "pages" / page.name)

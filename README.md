@@ -617,6 +617,9 @@ $ git config core.hooksPath .githooks
 $ git config blame.ignoreRevsFile .git-blame-ignore-revs
 ```
 
+To release a new version, `scripts/version.py 4.1.0` sets the version number
+in `CMakeLists.txt`, `include/scn/macros.h`, and `docs/pages/mainpage.md`.
+
 ## Acknowledgements
 
 The contents of this library are heavily influenced by {fmt} and its derivative
