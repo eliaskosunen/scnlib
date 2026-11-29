@@ -96,7 +96,7 @@ TEST(StreambufTest, StreambufWithoutPutbackFailedScan)
     ASSERT_THAT(result, FailedWith(scn::scan_error::invalid_scanned_value));
     EXPECT_FALSE(wrapper.unsynced().empty());
     EXPECT_FALSE(wrapper.stream().has_value());
-    EXPECT_EQ(unscanned(wrapper, buf), "12 x tail");
+    EXPECT_EQ(read_rest(wrapper, buf), "12 x tail");
 }
 
 // The streambuf can put back only one character, so the rest of what a failed
@@ -124,7 +124,7 @@ TEST(StreambufTest, SeekableStreambufWithLimitedPutbackFailedScan)
 #if !SCN_WINDOWS
         EXPECT_TRUE(wrapper.unsynced().empty()) << data;
 #endif
-        EXPECT_EQ(unscanned(wrapper, buf), data);
+        EXPECT_EQ(read_rest(wrapper, buf), data);
     }
 }
 
@@ -136,7 +136,7 @@ TEST(StreambufTest, NonSeekableStreambufWithLimitedPutbackFailedScan)
     auto result = scn::scan<int, int>(wrapper, "{} {}");
     ASSERT_THAT(result, FailedWith(scn::scan_error::end_of_input));
     EXPECT_EQ(wrapper.unsynced(), "1");
-    EXPECT_EQ(rest_of(buf), "2");
+    EXPECT_EQ(read_rest(buf), "2");
 }
 
 // A seek that doesn't end up where it should is undone, and the wrapper keeps
@@ -155,7 +155,7 @@ TEST(StreambufTest, LyingSeekableStreambufWithLimitedPutbackFailedScan)
         ASSERT_THAT(result, FailedWith(scn::scan_error::end_of_input));
         // The same characters as with a streambuf that can't seek
         EXPECT_EQ(wrapper.unsynced(), "111111");
-        EXPECT_EQ(rest_of(buf), "1");
+        EXPECT_EQ(read_rest(buf), "1");
     }
 }
 
@@ -192,7 +192,7 @@ TEST(StreambufTest, WideStreambufWithVariableWidthEncoding)
     ASSERT_THAT(result, FailedWith(scn::scan_error::end_of_input));
     EXPECT_EQ(buf.seekoff_calls, 0);
     EXPECT_EQ(wrapper.unsynced(), L"1");
-    EXPECT_EQ(rest_of(buf), L"2");
+    EXPECT_EQ(read_rest(buf), L"2");
 }
 
 TEST(StreambufTest, WideStreambufWithFixedWidthEncoding)
@@ -207,7 +207,7 @@ TEST(StreambufTest, WideStreambufWithFixedWidthEncoding)
 #if !SCN_WINDOWS
     EXPECT_TRUE(wrapper.unsynced().empty());
 #endif
-    EXPECT_EQ(unscanned(wrapper, buf), L"12");
+    EXPECT_EQ(read_rest(wrapper, buf), L"12");
 }
 
 TEST(StreambufTest, StreambufOverpromisingAvailableCharacters)

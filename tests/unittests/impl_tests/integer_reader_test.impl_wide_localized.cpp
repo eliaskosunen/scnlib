@@ -20,7 +20,7 @@
 #if !SCN_DISABLE_LOCALE
 
 namespace {
-using TypeList =
+using IntReaderTypes =
     ::testing::Types<int_reader_wrapper<true, wchar_t, signed char>,
                      int_reader_wrapper<true, wchar_t, short>,
                      int_reader_wrapper<true, wchar_t, int>,
@@ -35,7 +35,9 @@ using TypeList =
 SCN_CLANG_PUSH
 SCN_CLANG_IGNORE("-Wgnu-zero-variadic-macro-arguments")
 
-INSTANTIATE_TYPED_TEST_SUITE_P(WideLocalized, IntValueReaderTest, TypeList);
+INSTANTIATE_TYPED_TEST_SUITE_P(WideLocalized,
+                               IntValueReaderTest,
+                               IntReaderTypes);
 
 SCN_CLANG_POP
 }  // namespace

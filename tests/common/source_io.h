@@ -30,6 +30,7 @@
 #include <ios>
 #include <istream>
 #include <memory>
+#include <streambuf>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -126,22 +127,40 @@ inline std::string read_rest(std::FILE* file)
     return result;
 }
 
-// Reads the rest of the stream from its streambuf directly, ignoring the
-// state of the stream, like `std::istreambuf_iterator`.
+// Reads the rest of the stream buffer.
 template <typename CharT>
-std::basic_string<CharT> read_rest(std::basic_istream<CharT>& stream)
+std::basic_string<CharT> read_rest(std::basic_streambuf<CharT>& buffer)
 {
     // Not constructing the string from an `istreambuf_iterator` range, because
     // that triggers a bogus `-Wnull-dereference` in libstdc++ with some GCC
     // versions (GCC bug 105580).
-    using traits = typename std::basic_istream<CharT>::traits_type;
-    auto& buffer = *stream.rdbuf();
+    using traits = std::char_traits<CharT>;
     std::basic_string<CharT> rest;
     for (auto ch = buffer.sbumpc(); !traits::eq_int_type(ch, traits::eof());
          ch = buffer.sbumpc()) {
         rest.push_back(traits::to_char_type(ch));
     }
     return rest;
+}
+
+// Reads the rest of the stream from its streambuf directly, ignoring the
+// state of the stream, like `std::istreambuf_iterator`.
+template <typename CharT>
+std::basic_string<CharT> read_rest(std::basic_istream<CharT>& stream)
+{
+    return read_rest(*stream.rdbuf());
+}
+
+template <typename Range>
+auto collect(Range&& range)
+{
+    using char_type = std::decay_t<decltype(*scn::ranges::begin(range))>;
+    std::basic_string<char_type> result;
+    for (auto it = scn::ranges::begin(range); it != scn::ranges::end(range);
+         ++it) {
+        result.push_back(*it);
+    }
+    return result;
 }
 
 // A temporary file with the given contents, read with a stdio buffer of the

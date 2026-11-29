@@ -289,7 +289,7 @@ TEST(IstreamSourceTest, SyncGivesTheUnsyncedCharactersBack)
     EXPECT_TRUE(wrapper.unsynced().empty());
     ASSERT_TRUE(wrapper.stream().has_value());
     EXPECT_EQ(*wrapper.stream(), &stream);
-    EXPECT_EQ(rest_of(buf), "12 x tail");
+    EXPECT_EQ(read_rest(buf), "12 x tail");
 }
 
 TEST(IstreamSourceTest, SyncPartially)
@@ -307,7 +307,7 @@ TEST(IstreamSourceTest, SyncPartially)
     EXPECT_FALSE(wrapper.sync());
     EXPECT_EQ(wrapper.unsynced().size(), n_unsynced - 1);
     EXPECT_FALSE(wrapper.stream().has_value());
-    EXPECT_EQ(unscanned(wrapper, buf), "12 x tail");
+    EXPECT_EQ(read_rest(wrapper, buf), "12 x tail");
 }
 
 TEST(IstreamSourceTest, ReleaseUnsynced)
@@ -326,7 +326,7 @@ TEST(IstreamSourceTest, ReleaseUnsynced)
     EXPECT_TRUE(wrapper.unsynced().empty());
     ASSERT_TRUE(wrapper.stream().has_value());
     EXPECT_EQ(*wrapper.stream(), &stream);
-    EXPECT_EQ(unsynced + rest_of(buf), "12 x tail");
+    EXPECT_EQ(unsynced + read_rest(buf), "12 x tail");
 }
 
 TEST(IstreamSourceTest, MovedFromWrapperHasNoStream)
@@ -410,7 +410,7 @@ TEST(IstreamSourceTest, WideWrapperSync)
     EXPECT_FALSE(wrapper.sync());
     EXPECT_EQ(wrapper.unsynced(), L"1");
     EXPECT_EQ(wrapper.release_unsynced(), L"1");
-    EXPECT_EQ(rest_of(buf), L"2");
+    EXPECT_EQ(read_rest(buf), L"2");
 }
 
 TEST(IstreamSourceTest, WrapperResultSource)

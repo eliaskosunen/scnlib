@@ -205,7 +205,7 @@ protected:
     std::optional<typename T::source_string_type> widened_source{std::nullopt};
 };
 
-using type_list =
+using StringReaderTypes =
     testing::Types<test_type_pack<char, char, string_tag>,
                    test_type_pack<char, char, string_view_tag>,
                    test_type_pack<char, wchar_t, string_tag>,
@@ -217,7 +217,7 @@ using type_list =
 SCN_CLANG_PUSH
 SCN_CLANG_IGNORE("-Wgnu-zero-variadic-macro-arguments")
 
-TYPED_TEST_SUITE(StringWordReaderTest, type_list);
+TYPED_TEST_SUITE(StringWordReaderTest, StringReaderTypes);
 
 SCN_CLANG_POP
 
@@ -409,7 +409,7 @@ protected:
 SCN_CLANG_PUSH
 SCN_CLANG_IGNORE("-Wgnu-zero-variadic-macro-arguments")
 
-TYPED_TEST_SUITE(StringCharacterSetReaderTest, type_list);
+TYPED_TEST_SUITE(StringCharacterSetReaderTest, StringReaderTypes);
 
 SCN_CLANG_POP
 

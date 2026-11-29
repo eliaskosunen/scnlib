@@ -396,9 +396,9 @@ TEST(CharTest, EscapedPresentationChar)
         EXPECT_THAT(result->range(), IsEmptyRange()) << input;
 
         auto source = make_non_contiguous(input);
-        auto noncontiguous = scn::scan<char>(source, "{:?}");
-        ASSERT_THAT(noncontiguous, Succeeded()) << input;
-        EXPECT_EQ(noncontiguous->value(), expected) << input;
+        auto non_contiguous = scn::scan<char>(source, "{:?}");
+        ASSERT_THAT(non_contiguous, Succeeded()) << input;
+        EXPECT_EQ(non_contiguous->value(), expected) << input;
     }
 }
 

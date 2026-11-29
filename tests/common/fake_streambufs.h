@@ -21,6 +21,8 @@
 
 #if !SCN_DISABLE_IOSTREAM
 
+#include "source_io.h"
+
 #include <algorithm>
 #include <cstddef>
 #include <cwchar>
@@ -281,25 +283,13 @@ private:
     int m_encoding;
 };
 
-template <typename CharT>
-std::basic_string<CharT> rest_of(std::basic_streambuf<CharT>& buf)
-{
-    std::basic_string<CharT> result;
-    using traits = std::char_traits<CharT>;
-    for (auto ch = buf.sbumpc(); !traits::eq_int_type(ch, traits::eof());
-         ch = buf.sbumpc()) {
-        result.push_back(traits::to_char_type(ch));
-    }
-    return result;
-}
-
 // The characters that haven't been scanned: the unsynced ones in the wrapper,
 // and the rest of the stream buffer
 template <typename CharT>
-std::basic_string<CharT> unscanned(scn::basic_scan_istream<CharT>& wrapper,
+std::basic_string<CharT> read_rest(scn::basic_scan_istream<CharT>& wrapper,
                                    std::basic_streambuf<CharT>& buf)
 {
-    return std::basic_string<CharT>{wrapper.unsynced()} + rest_of(buf);
+    return std::basic_string<CharT>{wrapper.unsynced()} + read_rest(buf);
 }
 }  // namespace scn::test
 

@@ -21,6 +21,7 @@
 
 #include <scn/scan.h>
 
+#include "../common/source_io.h"
 #include "../common/widen.h"
 
 #include <cstdlib>
@@ -268,18 +269,6 @@ inline std::string make_temporary_path(std::string_view name)
            std::string{name};
 }
 
-template <typename Range>
-auto collect(Range&& range)
-{
-    using char_type = std::decay_t<decltype(*scn::ranges::begin(range))>;
-    std::basic_string<char_type> result;
-    for (auto it = scn::ranges::begin(range); it != scn::ranges::end(range);
-         ++it) {
-        result.push_back(*it);
-    }
-    return result;
-}
-
 // Like EXPECT_THAT, for helpers that return an assertion result
 template <typename T, typename Matcher>
 testing::AssertionResult check_that(const T& value, const Matcher& matcher)
@@ -310,11 +299,11 @@ inline void expect_value(std::string_view input,
         << format << " " << input;
 
     auto source = make_non_contiguous(input);
-    auto noncontiguous =
+    auto non_contiguous =
         scn::scan<T>(loc..., source, scn::runtime_format(format));
-    ASSERT_THAT(noncontiguous, Succeeded()) << format << " " << input;
-    EXPECT_EQ(noncontiguous->value(), expected) << format << " " << input;
-    EXPECT_EQ(std::string(noncontiguous->begin(), noncontiguous->end()),
+    ASSERT_THAT(non_contiguous, Succeeded()) << format << " " << input;
+    EXPECT_EQ(non_contiguous->value(), expected) << format << " " << input;
+    EXPECT_EQ(std::string(non_contiguous->begin(), non_contiguous->end()),
               expected_rest)
         << format << " " << input;
 }
@@ -329,8 +318,8 @@ inline void expect_error(std::string_view input,
     EXPECT_THAT(contiguous, FailedWith(expected)) << format << " " << input;
 
     auto source = make_non_contiguous(input);
-    auto noncontiguous =
+    auto non_contiguous =
         scn::scan<T>(loc..., source, scn::runtime_format(format));
-    EXPECT_THAT(noncontiguous, FailedWith(expected)) << format << " " << input;
+    EXPECT_THAT(non_contiguous, FailedWith(expected)) << format << " " << input;
 }
 }  // namespace scn::test

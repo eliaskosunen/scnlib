@@ -47,12 +47,12 @@ protected:
     }
 };
 
-using type_list = testing::Types<classic_tag, localized_tag>;
+using BoolReaderTypes = testing::Types<classic_tag, localized_tag>;
 
 SCN_CLANG_PUSH
 SCN_CLANG_IGNORE("-Wgnu-zero-variadic-macro-arguments")
 
-TYPED_TEST_SUITE(BoolReaderTest, type_list);
+TYPED_TEST_SUITE(BoolReaderTest, BoolReaderTypes);
 
 SCN_CLANG_POP
 
