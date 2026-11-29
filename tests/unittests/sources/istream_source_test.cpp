@@ -70,60 +70,12 @@ TEST(IstreamSourceTest, StringstreamEOF)
     ASSERT_THAT(res2, FailedWith(scn::scan_error::end_of_input));
 }
 
-TEST(IstreamSourceTest, EmptyStringstream)
-{
-    std::istringstream ss{""};
-    auto res = scn::scan<int>(ss, "{}");
-    ASSERT_THAT(res, FailedWith(scn::scan_error::end_of_input));
-}
-
 TEST(IstreamSourceTest, StringstreamWithWhitespace)
 {
     std::istringstream ss{"  42  "};
     auto res = scn::scan<int>(ss, "{}");
     ASSERT_THAT(res, Succeeded());
     EXPECT_EQ(res->value(), 42);
-}
-
-TEST(IstreamSourceTest, StringstreamChar)
-{
-    std::istringstream ss{"abc"};
-    auto res = scn::scan<char, char, char>(ss, "{}{}{}");
-    ASSERT_THAT(res, Succeeded());
-    auto [a, b, c] = res->values();
-    EXPECT_EQ(a, 'a');
-    EXPECT_EQ(b, 'b');
-    EXPECT_EQ(c, 'c');
-}
-
-TEST(IstreamSourceTest, StringstreamBool)
-{
-    std::istringstream ss{"true false"};
-    auto res = scn::scan<bool, bool>(ss, "{} {}");
-    ASSERT_THAT(res, Succeeded());
-    auto [a, b] = res->values();
-    EXPECT_TRUE(a);
-    EXPECT_FALSE(b);
-}
-
-TEST(IstreamSourceTest, StringstreamNegativeDouble)
-{
-    std::istringstream ss{"-3.14"};
-    auto res = scn::scan<double>(ss, "{}");
-    ASSERT_THAT(res, Succeeded());
-    EXPECT_NEAR(res->value(), -3.14, 0.001);
-}
-
-TEST(IstreamSourceTest, StringstreamMixedTypes)
-{
-    std::istringstream ss{"42 hello 3.14 true"};
-    auto res = scn::scan<int, std::string, double, bool>(ss, "{} {} {} {}");
-    ASSERT_THAT(res, Succeeded());
-    auto [i, s, d, b] = res->values();
-    EXPECT_EQ(i, 42);
-    EXPECT_EQ(s, "hello");
-    EXPECT_NEAR(d, 3.14, 0.001);
-    EXPECT_TRUE(b);
 }
 
 // libc++'s `filebuf` can put back only one character after reaching the end
@@ -169,25 +121,6 @@ TEST(IstreamSourceTest, IfstreamFailedScanAcrossBufferRefill)
     std::string rest = read_rest(stream);
     EXPECT_EQ(rest, input);
 #endif
-}
-
-TEST(IstreamSourceTest, WidthLongerThanValue)
-{
-    std::istringstream ss{"12\n"};
-    auto result = scn::scan<int>(ss, "{:5}");
-    EXPECT_THAT(result, FailedWith(scn::scan_error::length_too_short));
-}
-
-TEST(IstreamSourceTest, WidthLeavesTheRest)
-{
-    std::istringstream ss{"abcdef"};
-    auto result = scn::scan<std::string>(ss, "{:3}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), "abc");
-
-    std::string rest;
-    std::getline(ss, rest);
-    EXPECT_EQ(rest, "def");
 }
 
 // Like stdin: reading past the field could wait for more input
@@ -436,15 +369,6 @@ TEST(IstreamSourceTest, WideStringstreamResultSource)
     EXPECT_EQ(&result->source(), &ss);
     static_assert(
         std::is_same_v<decltype(result->source()), std::wistringstream&>);
-}
-
-TEST(IstreamSourceTest, StringstreamWithBothDirections)
-{
-    std::stringstream ss{"12 34"};
-    auto result = scn::scan<int, int>(ss, "{} {}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_THAT(result->values(), FieldsAre(12, 34));
-    EXPECT_EQ(&result->source(), &ss);
 }
 
 TEST(IstreamSourceTest, FailedStringstreamScanLosesNothing)

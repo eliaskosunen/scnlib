@@ -168,7 +168,7 @@ TEST(FormatStringTest, TooManyArgsInFormatStringRuntime)
     auto result = scn::scan<int>("42 43", scn::runtime_format("{} {}"));
     EXPECT_THAT(result, FailedWith(scn::scan_error::invalid_format_string));
 }
-TEST(FormatStringTest, TooManyArgsInArgListCompileTime)
+TEST(FormatStringTest, TooManyArgsInArgListRuntime)
 {
     auto result = scn::scan<int, int>("42", scn::runtime_format("{}"));
     EXPECT_THAT(result, Failed());

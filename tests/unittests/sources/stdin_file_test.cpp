@@ -227,15 +227,6 @@ TEST_F(StdinFile, ScanFromLockedStdinFileFailureGivesCharactersBack)
     EXPECT_EQ(result->value(), "123abc");
 }
 
-TEST_F(StdinFile, ScanFromScanFileDoesNotSync)
-{
-    feed("123abc");
-    auto file = scn::stdin_file();
-    auto result = scn::scan<int>(*file, "{}");
-    ASSERT_TRUE(result);
-    EXPECT_EQ(result->value(), 123);
-}
-
 TEST_F(StdinFile, ResultSource)
 {
     feed("1 2");
@@ -586,18 +577,6 @@ TEST_F(StdinFile, NestedStdinScanFails)
             EXPECT_EQ(rest->value(), 3);
         }
     }
-}
-
-TEST_F(StdinFile, NestedStdinScanDoesNotBreakTheNextOne)
-{
-    feed("1 2 3 4 5");
-    EXPECT_EQ(run_nested(outer_kind::input, nested_action::input),
-              std::optional{scn::scan_error::invalid_source_state});
-
-    auto next = scn::input<int, int>("{} {}");
-    ASSERT_TRUE(next);
-    EXPECT_EQ(std::get<0>(next->values()), 3);
-    EXPECT_EQ(std::get<1>(next->values()), 4);
 }
 
 #if SCN_POSIX

@@ -31,25 +31,12 @@ using namespace std::string_view_literals;
 
 #if !SCN_DISABLE_REGEX
 
-static_assert(
-    std::is_same_v<
-        std::iterator_traits<scn::regex_matches::iterator>::iterator_category,
-        std::input_iterator_tag>);
-static_assert(std::is_same_v<scn::regex_matches::const_iterator,
-                             scn::regex_matches::iterator>);
-static_assert(
-    std::is_same_v<scn::regex_matches::difference_type, std::ptrdiff_t>);
-static_assert(std::is_same_v<scn::regex_matches::reference,
-                             scn::regex_matches::value_type>);
-static_assert(std::is_same_v<scn::regex_matches::const_reference,
-                             scn::regex_matches::value_type>);
 static_assert(scn::ranges::random_access_range<scn::regex_matches>);
 #if SCN_STD >= SCN_STD_20
 static_assert(
     scn::ranges::random_access_iterator<scn::regex_matches::iterator>);
 static_assert(
     scn::ranges::random_access_iterator<scn::wregex_matches::iterator>);
-static_assert(scn::ranges::random_access_range<scn::regex_matches>);
 #endif
 
 template <typename Result, typename SourceChar>

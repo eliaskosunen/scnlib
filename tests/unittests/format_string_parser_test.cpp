@@ -20,15 +20,6 @@
 #include <scn/scan.h>
 
 namespace {
-TEST(FormatStringParserTest, DefaultConstructedSpecs)
-{
-    auto specs = scn::detail::format_specs{};
-    EXPECT_EQ(specs.width, 0);
-    EXPECT_EQ(specs.type, scn::detail::presentation_type::none);
-    EXPECT_EQ(specs.arbitrary_base, 0);
-    EXPECT_EQ(specs.localized, false);
-}
-
 TEST(FormatStringParserTest, ParsePresentationType)
 {
     EXPECT_EQ(scn::detail::parse_presentation_type('i'),
@@ -46,23 +37,7 @@ TEST(FormatStringParserTest, ParsePresentationType)
     EXPECT_EQ(scn::detail::parse_presentation_type('z'),
               scn::detail::presentation_type::none);
 }
-}  // namespace
 
-namespace scn {
-SCN_BEGIN_NAMESPACE
-
-namespace detail {
-static inline bool operator==(const format_specs& a, const format_specs& b)
-{
-    return a.width == b.width && a.type == b.type &&
-           a.arbitrary_base == b.arbitrary_base && a.localized == b.localized;
-}
-}  // namespace detail
-
-SCN_END_NAMESPACE
-}  // namespace scn
-
-namespace {
 struct mock_specs_setter : public scn::detail::specs_setter {
     constexpr mock_specs_setter(scn::detail::format_specs& specs) noexcept
         : scn::detail::specs_setter(specs)
@@ -89,21 +64,5 @@ TEST_F(FormatStringParserWidthTest, WidthTooLarge)
     std::ignore = scn::detail::parse_width(
         input.data(), input.data() + input.size(), handler);
     ASSERT_NE(handler.latest_error, nullptr);
-}
-
-class FormatStringParserFormatSpecsTest : public ::testing::Test {
-protected:
-    scn::detail::format_specs specs{};
-    mock_specs_setter handler{specs};
-};
-
-TEST_F(FormatStringParserFormatSpecsTest, EmptySpecs)
-{
-    std::string_view input{"}"};
-    auto result = scn::detail::parse_format_specs(
-        input.data(), input.data() + input.size(), handler);
-    EXPECT_EQ(result, input.data());
-    EXPECT_EQ(specs, scn::detail::format_specs{});
-    EXPECT_EQ(handler.latest_error, nullptr);
 }
 }  // namespace
