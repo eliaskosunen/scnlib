@@ -7119,9 +7119,13 @@ public:
         return m_increment_pending;
     }
 
-    std::basic_string<char_type>& get_prelude()
+    // The code units the scan read from the range but didn't consume, except
+    // for the latest one if the iterator is still at it.
+    // An input-only range can't take them back, so the scan result reads them
+    // first, like the unsynced characters of a `scan_file`.
+    std::basic_string<char_type>& get_unsynced()
     {
-        return m_prelude;
+        return m_unsynced;
     }
 
 private:
@@ -7156,10 +7160,10 @@ private:
     {
         // The scan result starts with the code units after `position`. Those
         // that the iterator has already passed can't be read from the range
-        // again, so they're kept in `m_prelude`.
+        // again, so they're kept in `m_unsynced`.
         // The latest element read is different: the iterator stays at it until
         // the next fill. If the scan didn't consume it, the result reads it
-        // from the range, so it's left out of `m_prelude`. If the scan
+        // from the range, so it's left out of `m_unsynced`. If the scan
         // consumed it, `m_increment_pending` stays set, and the result
         // increments the iterator past it on its first `begin()`.
         auto unsynced_end = this->chars_available();
@@ -7171,14 +7175,14 @@ private:
             current_view = {};
         }
         if (position < unsynced_end) {
-            detail::set_unsynced_after_sync(m_prelude, position, unsynced_end,
+            detail::set_unsynced_after_sync(m_unsynced, position, unsynced_end,
                                             current_view,
                                             this->m_putback_buffer);
         }
         return true;
     }
 
-    std::basic_string<char_type> m_prelude{};
+    std::basic_string<char_type> m_unsynced{};
     Range m_range;
     std::optional<iterator> m_cursor{};
     char_type m_latest{};
@@ -9516,7 +9520,7 @@ auto make_vscan_result(SourceRange&& source, Buffer& buffer, std::ptrdiff_t)
     using result_type = ranges::pair_concat_view<head_type, tail_type>;
 
     return result_type{
-        head_type{SCN_MOVE(buffer.get_prelude())},
+        head_type{SCN_MOVE(buffer.get_unsynced())},
         tail_type{{SCN_MOVE(buffer.get_iterator()), ranges::end(source)},
                   buffer.has_pending_increment() ? 1 : 0}};
 }
@@ -9542,11 +9546,11 @@ auto make_vscan_result(SourceRange&& source, Buffer& buffer, std::ptrdiff_t)
         }
         auto& s = source._get_first();
         s.base().erase(s.begin(), it);
-        s.base().insert(0, buffer.get_prelude());
+        s.base().insert(0, buffer.get_unsynced());
         return result_type{SCN_MOVE(s), SCN_MOVE(source._get_second())};
     }
 
-    return result_type{head_type{SCN_MOVE(buffer.get_prelude())},
+    return result_type{head_type{SCN_MOVE(buffer.get_unsynced())},
                        tail_type{{SCN_MOVE(buffer.get_iterator()._get_second()),
                                   ranges::end(source._get_second())},
                                  buffer.has_pending_increment() ? 1 : 0}};
