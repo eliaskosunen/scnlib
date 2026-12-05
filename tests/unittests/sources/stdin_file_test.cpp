@@ -74,7 +74,8 @@ private:
         if (!m_input) {
             return;
         }
-        // On Windows, the file can't be removed while it's open as stdin.
+        // Reopen stdin on the null device, because Windows can't remove a file
+        // that is open as stdin.
         // `stdin` stays out of the gtest macro: glibc defines it as a macro
         // that expands to itself, which Clang flags inside another macro.
         std::FILE* const reopened = std::freopen(null_device(), "rb", stdin);
@@ -115,8 +116,8 @@ TEST_F(StdinFile, FailedInputGivesCharactersBack)
     EXPECT_EQ(result->value(), "123abc");
 }
 
-// Longer than what a C library is guaranteed to take back with ungetc.
-// If some characters can't be given back, they stay in the scan_file,
+// The word is longer than what a C library is guaranteed to take back with
+// `ungetc`. Characters that can't be given back stay in the `scan_file`,
 // and the next input reads them first.
 TEST_F(StdinFile, FailedInputWithLongReadAhead)
 {
@@ -139,7 +140,7 @@ TEST_F(StdinFile, UnsyncedCharactersCanBeReleased)
 
     auto file = scn::stdin_file();
     if (file->unsynced().empty()) {
-        // Everything was given back to the FILE
+        // Everything was given back to the FILE, so there is nothing to release
         EXPECT_TRUE(file->release_unsynced().empty());
         return;
     }
@@ -269,7 +270,8 @@ TEST_F(StdinFile, InputOnAnotherThreadWaitsForTheLock)
             }
             done = true;
         }};
-        // The thread can only finish if the lock isn't working
+        // This thread holds the lock on stdin, so the other thread must wait.
+        // It can only finish here if the lock isn't working.
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
         EXPECT_FALSE(done);
     }
@@ -279,7 +281,8 @@ TEST_F(StdinFile, InputOnAnotherThreadWaitsForTheLock)
 }
 
 #if !SCN_DISABLE_IOSTREAM
-// Holds what is written to it until it is synced, like a buffered stream
+// Holds what is written to it until it is synced, and then writes it to
+// `stdout`, like a buffered stream
 class holding_streambuf : public std::streambuf {
 protected:
     int_type overflow(int_type ch) override
@@ -364,8 +367,9 @@ private:
 #endif  // SCN_POSIX
 
 #if SCN_POSIX && !SCN_DISABLE_IOSTREAM
-// The prompt must flush std::cout itself. With the streams synchronized with
-// stdio, cout would be unbuffered, so this test replaces its buffer.
+// The prompt must flush `std::cout` itself. With the streams synchronized with
+// stdio, `cout` would be unbuffered, so this test replaces its buffer with one
+// that holds the output.
 TEST_F(StdinFile, PromptWritesAfterCout)
 {
     feed("42");
@@ -417,7 +421,8 @@ TEST_F(StdinFile, MovingTheScanFileOutBreaksInput)
                       scn::scan_error::invalid_source_state);
         }
 
-        // Restore it for the other tests
+        // Give the `scan_file` back to the lock for the scan below and for
+        // the other tests
         *lock = std::move(taken);
     }
 
@@ -426,7 +431,7 @@ TEST_F(StdinFile, MovingTheScanFileOutBreaksInput)
     EXPECT_EQ(result->value(), 1);
 }
 
-// Scanner that runs a scan from stdin inside the scan it is a part of
+// A scanner that runs a scan of stdin from inside the scan it is a part of
 struct nested_probe {};
 
 enum class nested_action {
@@ -531,7 +536,8 @@ constexpr outer_kind all_outer_kinds[] = {outer_kind::input, outer_kind::locked,
                                           outer_kind::scan_file_itself,
                                           outer_kind::raw_file};
 
-// Reads 1, runs the nested action, reads 2
+// Scans "{} {} {}" from stdin as `kind`, where the second field runs the nested
+// action. Returns the error of the nested scan, if it failed.
 std::optional<scn::scan_error::code_t> run_nested(outer_kind kind,
                                                   nested_action action)
 {
@@ -599,7 +605,8 @@ TEST_F(StdinFile, NestedStdinScanFails)
             EXPECT_EQ(run_nested(kind, action),
                       std::optional{scn::scan_error::invalid_source_state});
 
-            // The outer scan has used 1 and 2, the nested one nothing
+            // The outer scan consumed 1 and 2, and the refused nested scan
+            // consumed nothing, so 3 is next
             auto rest = scn::input<int>("{}");
             ASSERT_TRUE(rest);
             EXPECT_EQ(rest->value(), 3);

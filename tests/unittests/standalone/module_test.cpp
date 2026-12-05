@@ -41,7 +41,8 @@ template <>
 struct scn::scanner<streamable, char> : scn::istream_scanner {};
 
 namespace {
-// Names that should be usable through the module
+// These only compile if the module exports the names, and each alias refers to
+// the expected type.
 static_assert(
     std::is_same_v<scn::scan_args, scn::basic_scan_args<scn::scan_context>>);
 static_assert(
@@ -78,8 +79,8 @@ static_assert(std::is_same_v<decltype(scn::ranges::default_sentinel),
                              const scn::ranges::default_sentinel_t>);
 }  // namespace
 
-// Defined in module_test_layout.cpp, which uses the headers instead of the
-// module, like the compiled library does
+// Defined in module_test_layout.cpp, which includes the headers instead of
+// importing the module, as the compiled library does
 std::size_t header_sizeof_scan_expected();
 std::size_t header_alignof_scan_expected();
 std::size_t header_sizeof_scan_result();
@@ -204,7 +205,9 @@ int main()
         return 1;
     }
 
-    // Compile-only: running it would wait for stdin
+    // Never called, since running it would wait for stdin.
+    // It only checks that the module exports `stdin_file`
+    // and `locked_stdin_file`.
     [[maybe_unused]] auto stdin_file_is_exported = [] {
         scn::locked_stdin_file locked = scn::stdin_file();
         return locked->unsynced().empty();

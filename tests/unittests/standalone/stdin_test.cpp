@@ -74,6 +74,9 @@ std::optional<T> read_cin()
 
 using testing::Optional;
 
+// Alternates between `scn::input`, `std::scanf`, and `std::cin` on the same
+// stdin. Each must read from where the previous one stopped, so none of them
+// may consume characters it didn't return.
 TEST(Stdin, Test)
 {
     using namespace std::string_literals;

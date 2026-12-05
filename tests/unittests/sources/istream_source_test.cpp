@@ -78,7 +78,9 @@ TEST(IstreamSourceTest, StringstreamWithWhitespace)
     EXPECT_EQ(res->value(), 42);
 }
 
-// libc++'s `filebuf` can put back only one character after reaching the end
+// The scan reads to the end of the file and fails. libc++'s `filebuf` can put
+// back only one character after reaching the end, so the rest has to be
+// restored by seeking back.
 TEST(IstreamSourceTest, IfstreamFailedScanAtEnd)
 {
 #if SCN_WINDOWS
@@ -98,8 +100,8 @@ TEST(IstreamSourceTest, IfstreamFailedScanAtEnd)
 #endif
 }
 
-// A scan that fails after reading across several refills of the tiny `filebuf`
-// buffer has to put back characters across a refill
+// The scan fails after reading across several refills of the tiny `filebuf`
+// buffer, so it has to put back characters from before the latest refill
 TEST(IstreamSourceTest, IfstreamFailedScanAcrossBufferRefill)
 {
 #if SCN_WINDOWS
@@ -123,7 +125,8 @@ TEST(IstreamSourceTest, IfstreamFailedScanAcrossBufferRefill)
 #endif
 }
 
-// Like stdin: reading past the field could wait for more input
+// A width ends the field, and the scan must not read past it, because that
+// could wait for more input from an interactive source such as stdin
 TEST(IstreamSourceTest, WidthDoesntReadPastTheField)
 {
     for (auto fmt : {"{:3}", "{:.3}", "{:3c}"}) {
@@ -136,7 +139,8 @@ TEST(IstreamSourceTest, WidthDoesntReadPastTheField)
         EXPECT_EQ(buf.furthest_read(), 2u) << fmt;
     }
 
-    // U+00E4 is two bytes
+    // U+00E4 is two bytes in UTF-8, but counts as one character toward the
+    // width, so the field ends after the third byte
     tracking_streambuf buf{"a\xc3\xa4zz"};
     std::istream stream{&buf};
     scn::scan_istream wrapper{stream};
@@ -212,7 +216,8 @@ TEST(IstreamSourceTest, SyncGivesTheUnsyncedCharactersBack)
     const std::string unsynced{wrapper.unsynced()};
     ASSERT_FALSE(unsynced.empty());
 
-    // Nothing can be put back yet
+    // The streambuf doesn't allow putting back yet, so syncing fails and the
+    // characters stay unsynced
     EXPECT_FALSE(wrapper.sync());
     EXPECT_EQ(wrapper.unsynced(), unsynced);
     EXPECT_FALSE(wrapper.stream().has_value());
@@ -235,7 +240,8 @@ TEST(IstreamSourceTest, SyncPartially)
     const auto n_unsynced = wrapper.unsynced().size();
     ASSERT_GE(n_unsynced, 2u);
 
-    // The characters that were read last are put back first
+    // With room for only one character, the character that was read last is
+    // put back, and the earlier ones stay unsynced
     buf.putback_budget = 1;
     EXPECT_FALSE(wrapper.sync());
     EXPECT_EQ(wrapper.unsynced().size(), n_unsynced - 1);
@@ -287,7 +293,8 @@ TEST(IstreamSourceTest, MovedFromWrapperHasNoStream)
 
     auto result = scn::scan<int>(wrapper, "{}");
     EXPECT_THAT(result, FailedWith(scn::scan_error::invalid_source_state));
-    // Nothing to give back
+    // The moved-from wrapper has no unsynced characters to give back,
+    // so syncing succeeds
     EXPECT_TRUE(wrapper.sync());
 }
 
@@ -356,7 +363,8 @@ TEST(IstreamSourceTest, WrapperResultSource)
     static_assert(
         std::is_same_v<decltype(result->source()), scn::scan_istream&>);
 
-    // The result type doesn't depend on the value category
+    // `vscan_result` is the same for a wrapper passed as an lvalue and
+    // as an rvalue
     static_assert(std::is_same_v<scn::vscan_result<scn::scan_istream&>,
                                  scn::vscan_result<scn::scan_istream>>);
 }
@@ -397,13 +405,14 @@ TEST(IstreamSourceTest, DerivedStringstream)
         std::is_same_v<decltype(result->source()), derived_stringstream&>);
 }
 
-// The stream is read through the string stream's own buffer
+// A string stream is read through its own `std::stringbuf`, even when the
+// buffer of its `std::istream` base class has been replaced
 TEST(IstreamSourceTest, StringstreamWithReplacedBuffer)
 {
     std::istringstream ss{"12 34"};
     std::istringstream other{"56 78"};
-    // Replaces the buffer seen by the `std::istream` base class,
-    // but `ss.rdbuf()` is still the `std::stringbuf`
+    // Replaces only the buffer seen by the `std::istream` base class.
+    // `ss.rdbuf()` is still the `std::stringbuf`.
     ss.std::ios::rdbuf(other.rdbuf());
     auto result = scn::scan<int, int>(ss, "{} {}");
     ASSERT_THAT(result, Succeeded());
@@ -610,7 +619,8 @@ TEST(IstreamSourceTest, DerivedIfstreamIsReadThroughItsFilebuf)
     ASSERT_TRUE(result);
     EXPECT_EQ(result->value(), 12);
 
-    // Without the filebuf, the replaced stream buffer is read
+    // A wrapper over the plain `std::istream` can't see the filebuf, so it
+    // reads the replaced stream buffer
     scn::scan_istream plain{static_cast<std::istream&>(stream)};
     auto plain_result = scn::scan<int>(plain, "{}");
     ASSERT_TRUE(plain_result);

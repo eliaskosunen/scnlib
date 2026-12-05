@@ -202,8 +202,9 @@ TEST(SourceTest, SourceIsSizedBidirectionalRange)
     EXPECT_EQ(s, "abcdefghijklmnopqrstuvwxyz");
 }
 
-// The buffer for a std::deque reads 16 characters at a time:
-// U+2028 LINE SEPARATOR (3 bytes) may be split between two of them
+// The buffer for a std::deque reads 16 characters at a time.
+// U+2028 LINE SEPARATOR (3 bytes) may be split between two chunks, and must
+// still be recognized as whitespace.
 TEST(SourceTest, MultibyteWhitespaceAcrossBufferChunks)
 {
     for (std::size_t spaces = 10; spaces <= 18; ++spaces) {

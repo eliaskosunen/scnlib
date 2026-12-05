@@ -15,9 +15,10 @@
 // This file is a part of scnlib:
 //     https://github.com/eliaskosunen/scnlib
 
-// Reports the layout of types when included through the headers, as in the
-// compiled library. module_test.cpp compares it to the layout seen through
-// `import scn;`.
+// Reports the sizes and alignments of types as seen through the headers, which
+// is how the compiled library sees them. module_test.cpp compares them with the
+// ones seen through `import scn;`, to catch a type that has a different layout
+// in the module than in the library.
 
 #include <scn/scan.h>
 
