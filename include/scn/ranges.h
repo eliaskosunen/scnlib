@@ -305,6 +305,11 @@ protected:
         SCN_TRY(it, detail::scan_str(ctx.range(), this->m_opening_bracket));
         ctx.advance_to(it);
 
+        // A container given as an initial value is replaced, like a string.
+        // This also makes `max_size()` the number of elements this scan may
+        // add.
+        range.clear();
+
         using diff_type = ranges::range_difference_t<Range>;
         for (diff_type i = 0; i < detail::range_max_size(range); ++i) {
             if (auto e = detail::scan_str(ctx.range(), this->m_closing_bracket);

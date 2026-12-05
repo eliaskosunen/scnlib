@@ -165,6 +165,8 @@ scn::scan<...>(in, ...);
  * When scanning a `year_month_day` or a `time_point`, a weekday given together with a full date must now match the date.
    A weekday and a day of the month can now be used together. Previously, that was a format string error.
  * With clang-cl, `SCN_MODULES` requires CMake 4.4 or newer, and the Ninja generator
+ * `<scn/ranges.h>` (experimental): scanning into a container that already has elements now replaces them,
+   instead of appending to them. The container needs a `clear()` member function.
 
 ### Features
 

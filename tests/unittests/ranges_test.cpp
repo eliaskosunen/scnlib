@@ -661,6 +661,10 @@ struct bounded_vector {
         ASSERT_LT(elements.size(), static_cast<std::size_t>(max_size()));
         elements.push_back(value);
     }
+    void clear()
+    {
+        elements.clear();
+    }
 
     std::vector<int> elements;
 };
@@ -680,6 +684,10 @@ struct reference_returning_vector {
     int& push_back(int value)
     {
         return elements.emplace_back(value);
+    }
+    void clear()
+    {
+        elements.clear();
     }
 
     std::vector<int> elements;
@@ -704,5 +712,29 @@ TEST(RangesTest, MaxSizeIsHonored)
     EXPECT_THAT(result->value().elements, testing::ElementsAre(1, 2, 3));
 
     EXPECT_THAT(scn::scan<bounded_vector>("[1, 2, 3, 4]", "{}"), Failed());
+}
+
+TEST(RangesTest, InitialValueContainerIsReplaced)
+{
+    auto result = scn::scan<std::vector<int>>("[1, 2, 3]", "{}",
+                                              std::tuple{std::vector{7, 8}});
+    ASSERT_THAT(result, Succeeded());
+    EXPECT_THAT(std::get<0>(result->values()), testing::ElementsAre(1, 2, 3));
+}
+
+TEST(RangesTest, ScanValueInitialContainerIsReplaced)
+{
+    auto result =
+        scn::scan_value<std::vector<int>>("[1, 2]", std::vector<int>{7, 8, 9});
+    ASSERT_THAT(result, Succeeded());
+    EXPECT_THAT(result->value(), testing::ElementsAre(1, 2));
+}
+
+TEST(RangesTest, MaxSizeLimitsOnlyTheScannedElements)
+{
+    auto result =
+        scn::scan_value<bounded_vector>("[1, 2]", bounded_vector{{7, 8}});
+    ASSERT_THAT(result, Succeeded());
+    EXPECT_THAT(result->value().elements, testing::ElementsAre(1, 2));
 }
 }  // namespace
