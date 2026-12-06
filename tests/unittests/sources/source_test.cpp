@@ -19,11 +19,8 @@
 
 #include <scn/scan.h>
 
-#include <cstring>
-#include <deque>
 #include <list>
 #include <sstream>
-#include <string>
 #include <vector>
 
 #if SCN_STD >= SCN_STD_20

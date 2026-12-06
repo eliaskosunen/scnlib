@@ -17,9 +17,9 @@
 
 #include <scn/scan.h>
 
-#include <iostream>
-
 #include "../wrapped_gtest.h"
+
+#include <iostream>
 
 namespace {
 template <typename T>

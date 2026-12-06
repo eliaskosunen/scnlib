@@ -23,7 +23,6 @@
 #include <scn/scan.h>
 
 #include <cstddef>
-#include <string_view>
 
 using expected_type = scn::scan_expected<std::ptrdiff_t>;
 using result_type = decltype(scn::scan<int>(std::string_view{}, "{}"));
