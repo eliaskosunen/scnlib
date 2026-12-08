@@ -5730,8 +5730,8 @@ public:
         /// (between 0 and the smallest subnormal float)
         value_negative_underflow,
 
-        /// Source type used can't be used to scan this value
-        /// (e.g., `string_view` from a non-contiguous and non-borrowed source)
+        /// The source can't be used to scan this value
+        /// (e.g., a regex from a non-contiguous source with the re2 backend)
         insufficient_source,
 
         max_error
