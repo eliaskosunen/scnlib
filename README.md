@@ -610,6 +610,7 @@ $ .venv/bin/pip install -r scripts/format-requirements.txt
 $ python3 scripts/format.py           # format the staged files
 $ python3 scripts/format.py --check   # check them without changing anything
 $ python3 scripts/format.py --all     # format every tracked file
+$ python3 scripts/format.py --changed # format the uncommitted and untracked files
 
 # Check the formatting before every commit
 $ git config core.hooksPath .githooks

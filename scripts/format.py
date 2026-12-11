@@ -63,6 +63,9 @@ def run_git(*arguments):
 def selected_paths(args):
     if args.all:
         output = run_git("ls-files", "-z")
+    elif args.changed:
+        output = run_git("diff", "HEAD", "--name-only", "-z", "--diff-filter=ACMR")
+        output += run_git("ls-files", "--others", "--exclude-standard", "-z")
     elif args.rev is None:
         output = run_git("diff", "--cached", "--name-only", "-z", "--diff-filter=ACMR")
     else:
@@ -114,14 +117,19 @@ def main():
     )
     parser.add_argument("--all", action="store_true", help="process all tracked files")
     parser.add_argument(
+        "--changed",
+        action="store_true",
+        help="process files with uncommitted changes, staged or not, and untracked files",
+    )
+    parser.add_argument(
         "rev",
         nargs="?",
         help="process files changed by a commit, or in a range (A..B) "
         "(default: staged files)",
     )
     args = parser.parse_args()
-    if args.all and args.rev:
-        parser.error("--all and REV are mutually exclusive")
+    if [args.all, args.changed, args.rev is not None].count(True) > 1:
+        parser.error("--all, --changed and REV are mutually exclusive")
 
     os.chdir(run_git("rev-parse", "--show-toplevel").decode().strip())
 
@@ -130,7 +138,7 @@ def main():
     # A check without a revision (the commit hook) reads the staged content,
     # because that is what the commit would contain, and it may differ
     # from the working tree.
-    from_index = args.check and not args.all and args.rev is None
+    from_index = args.check and not (args.all or args.changed) and args.rev is None
     with ThreadPoolExecutor() as pool:
         outcomes = pool.map(
             lambda path: format_file(path, executables, from_index), paths
