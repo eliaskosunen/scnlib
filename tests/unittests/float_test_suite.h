@@ -588,182 +588,128 @@ protected:
                         return check_floating_eq(expected, parsed);
                     });
     }
+
+    static testing::AssertionResult test_success(double expected,
+                                                 std::string_view input)
+    {
+        return test_success(
+            {static_cast<typename base::float_type>(expected), input});
+    }
 };
 
 TYPED_TEST_SUITE_P(FloatTestSuite);
 
 TYPED_TEST_P(FloatTestSuite, Zero)
 {
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(0.0), "0.0"}));
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(0.0), "0"}));
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(0.0), "0."}));
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(0.0), ".0"}));
+    EXPECT_TRUE(TestFixture::test_success(0.0, "0.0"));
+    EXPECT_TRUE(TestFixture::test_success(0.0, "0"));
+    EXPECT_TRUE(TestFixture::test_success(0.0, "0."));
+    EXPECT_TRUE(TestFixture::test_success(0.0, ".0"));
 }
 
 TYPED_TEST_P(FloatTestSuite, ZeroWithZeroExponent)
 {
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(0.0), "0.0e0"}));
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(0.0), "0e0"}));
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(0.0), "0.e0"}));
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(0.0), ".0e0"}));
+    EXPECT_TRUE(TestFixture::test_success(0.0, "0.0e0"));
+    EXPECT_TRUE(TestFixture::test_success(0.0, "0e0"));
+    EXPECT_TRUE(TestFixture::test_success(0.0, "0.e0"));
+    EXPECT_TRUE(TestFixture::test_success(0.0, ".0e0"));
 
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(0.0), "0.0e+0"}));
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(0.0), "0e+0"}));
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(0.0), "0.e+0"}));
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(0.0), ".0e+0"}));
+    EXPECT_TRUE(TestFixture::test_success(0.0, "0.0e+0"));
+    EXPECT_TRUE(TestFixture::test_success(0.0, "0e+0"));
+    EXPECT_TRUE(TestFixture::test_success(0.0, "0.e+0"));
+    EXPECT_TRUE(TestFixture::test_success(0.0, ".0e+0"));
 }
 
 TYPED_TEST_P(FloatTestSuite, ZeroWithOneExponent)
 {
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(0.0), "0.0e1"}));
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(0.0), "0e1"}));
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(0.0), "0.e1"}));
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(0.0), ".0e1"}));
+    EXPECT_TRUE(TestFixture::test_success(0.0, "0.0e1"));
+    EXPECT_TRUE(TestFixture::test_success(0.0, "0e1"));
+    EXPECT_TRUE(TestFixture::test_success(0.0, "0.e1"));
+    EXPECT_TRUE(TestFixture::test_success(0.0, ".0e1"));
 
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(0.0), "0.0e+1"}));
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(0.0), "0e+1"}));
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(0.0), "0.e+1"}));
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(0.0), ".0e+1"}));
+    EXPECT_TRUE(TestFixture::test_success(0.0, "0.0e+1"));
+    EXPECT_TRUE(TestFixture::test_success(0.0, "0e+1"));
+    EXPECT_TRUE(TestFixture::test_success(0.0, "0.e+1"));
+    EXPECT_TRUE(TestFixture::test_success(0.0, ".0e+1"));
 }
 
 TYPED_TEST_P(FloatTestSuite, NegativeZero)
 {
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(-0.0), "-0.0"}));
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(-0.0), "-0"}));
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(-0.0), "-0."}));
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(-0.0), "-.0"}));
+    EXPECT_TRUE(TestFixture::test_success(-0.0, "-0.0"));
+    EXPECT_TRUE(TestFixture::test_success(-0.0, "-0"));
+    EXPECT_TRUE(TestFixture::test_success(-0.0, "-0."));
+    EXPECT_TRUE(TestFixture::test_success(-0.0, "-.0"));
 }
 
 TYPED_TEST_P(FloatTestSuite, PositiveZero)
 {
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(0.0), "+0.0"}));
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(0.0), "+0"}));
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(0.0), "+0."}));
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(0.0), "+.0"}));
+    EXPECT_TRUE(TestFixture::test_success(0.0, "+0.0"));
+    EXPECT_TRUE(TestFixture::test_success(0.0, "+0"));
+    EXPECT_TRUE(TestFixture::test_success(0.0, "+0."));
+    EXPECT_TRUE(TestFixture::test_success(0.0, "+.0"));
 }
 
 TYPED_TEST_P(FloatTestSuite, One)
 {
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(1.0), "1.0"}));
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(1.0), "1"}));
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(1.0), "1."}));
+    EXPECT_TRUE(TestFixture::test_success(1.0, "1.0"));
+    EXPECT_TRUE(TestFixture::test_success(1.0, "1"));
+    EXPECT_TRUE(TestFixture::test_success(1.0, "1."));
 }
 
 TYPED_TEST_P(FloatTestSuite, OneWithExponent)
 {
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(1.0), "1.0e0"}));
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(1.0), "1e0"}));
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(1.0), "1.e0"}));
+    EXPECT_TRUE(TestFixture::test_success(1.0, "1.0e0"));
+    EXPECT_TRUE(TestFixture::test_success(1.0, "1e0"));
+    EXPECT_TRUE(TestFixture::test_success(1.0, "1.e0"));
 
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(1.0), "1.0e+0"}));
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(1.0), "1e+0"}));
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(1.0), "1.e+0"}));
+    EXPECT_TRUE(TestFixture::test_success(1.0, "1.0e+0"));
+    EXPECT_TRUE(TestFixture::test_success(1.0, "1e+0"));
+    EXPECT_TRUE(TestFixture::test_success(1.0, "1.e+0"));
 
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(1.0), "10.0e-1"}));
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(1.0), "0.1e+1"}));
+    EXPECT_TRUE(TestFixture::test_success(1.0, "10.0e-1"));
+    EXPECT_TRUE(TestFixture::test_success(1.0, "0.1e+1"));
 }
 
 TYPED_TEST_P(FloatTestSuite, NegativeOne)
 {
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(-1.0), "-1.0"}));
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(-1.0), "-1"}));
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(-1.0), "-1."}));
+    EXPECT_TRUE(TestFixture::test_success(-1.0, "-1.0"));
+    EXPECT_TRUE(TestFixture::test_success(-1.0, "-1"));
+    EXPECT_TRUE(TestFixture::test_success(-1.0, "-1."));
 }
 
 TYPED_TEST_P(FloatTestSuite, NegativeOneWithExponent)
 {
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(-1.0), "-1.0e0"}));
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(-1.0), "-1e0"}));
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(-1.0), "-1.e0"}));
+    EXPECT_TRUE(TestFixture::test_success(-1.0, "-1.0e0"));
+    EXPECT_TRUE(TestFixture::test_success(-1.0, "-1e0"));
+    EXPECT_TRUE(TestFixture::test_success(-1.0, "-1.e0"));
 
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(-1.0), "-1.0e+0"}));
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(-1.0), "-1e+0"}));
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(-1.0), "-1.e+0"}));
+    EXPECT_TRUE(TestFixture::test_success(-1.0, "-1.0e+0"));
+    EXPECT_TRUE(TestFixture::test_success(-1.0, "-1e+0"));
+    EXPECT_TRUE(TestFixture::test_success(-1.0, "-1.e+0"));
 
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(-1.0), "-10.0e-1"}));
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(-1.0), "-0.1e+1"}));
+    EXPECT_TRUE(TestFixture::test_success(-1.0, "-10.0e-1"));
+    EXPECT_TRUE(TestFixture::test_success(-1.0, "-0.1e+1"));
 }
 
 TYPED_TEST_P(FloatTestSuite, PositiveOne)
 {
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(1.0), "+1.0"}));
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(1.0), "+1"}));
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(1.0), "+1."}));
+    EXPECT_TRUE(TestFixture::test_success(1.0, "+1.0"));
+    EXPECT_TRUE(TestFixture::test_success(1.0, "+1"));
+    EXPECT_TRUE(TestFixture::test_success(1.0, "+1."));
 }
 
 TYPED_TEST_P(FloatTestSuite, PositiveOneWithExponent)
 {
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(1.0), "+1.0e0"}));
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(1.0), "+1e0"}));
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(1.0), "+1.e0"}));
+    EXPECT_TRUE(TestFixture::test_success(1.0, "+1.0e0"));
+    EXPECT_TRUE(TestFixture::test_success(1.0, "+1e0"));
+    EXPECT_TRUE(TestFixture::test_success(1.0, "+1.e0"));
 
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(1.0), "+1.0e+0"}));
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(1.0), "+1e+0"}));
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(1.0), "+1.e+0"}));
+    EXPECT_TRUE(TestFixture::test_success(1.0, "+1.0e+0"));
+    EXPECT_TRUE(TestFixture::test_success(1.0, "+1e+0"));
+    EXPECT_TRUE(TestFixture::test_success(1.0, "+1.e+0"));
 
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(1.0), "+10.0e-1"}));
-    EXPECT_TRUE(TestFixture::test_success(
-        {static_cast<typename TestFixture::float_type>(1.0), "+0.1e+1"}));
+    EXPECT_TRUE(TestFixture::test_success(1.0, "+10.0e-1"));
+    EXPECT_TRUE(TestFixture::test_success(1.0, "+0.1e+1"));
 }
 
 TYPED_TEST_P(FloatTestSuite, Pi)
