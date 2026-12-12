@@ -141,11 +141,19 @@ SCN_BEGIN_NAMESPACE
  * recognized but not implemented, and cause an error.
  *
  * With the `L` flag, the names (`%%a`, `%%b`) and the composite specifiers
- * `%%c`, `%%x`, `%%X`, and `%%r` follow the locale passed to `scn::scan`.
+ * `%%c`, `%%x`, `%%X`, and `%%r` are read with `std::time_get`, using the
+ * locale passed to `scn::scan`.
+ * The results are only as good as the standard library's support for
+ * localized time.
+ * For example, on musl every locale has the time data of the C locale.
+ * With libc++ and the MSVC STL, the names and the formats listed above are
+ * currently those of the C locale, whatever the locale is.
+ *
  * Together with `E` or `O` (e.g., `%.ES`), `L` also makes the decimal
  * separator of a fractional second follow the locale.
- * The `E` and `O` modifiers select the locale's alternative representation.
- * Except in `%%Ez` and `%%Oz`, they have an effect only together with `L`.
+ * Apart from that, the `E` and `O` modifiers have an effect only in `%%Ez`
+ * and `%%Oz`: the standard libraries ignore them, so eras and alternative
+ * digits aren't supported.
  *
  * \code{.cpp}
  * auto result = scn::scan<std::tm>("2024-03-04 12:30", "{:%F %R}");
