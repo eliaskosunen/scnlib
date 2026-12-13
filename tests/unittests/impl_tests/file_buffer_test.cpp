@@ -213,24 +213,29 @@ protected:
 
     // How far the file was read.
     // A buffered file is read in whole chunks.
-    void expect_reached(const std::string& expected) const
+    testing::AssertionResult check_reached(const std::string& expected) const
     {
         if constexpr (file_type::is_buffered) {
-            EXPECT_EQ(m_file->reached(), m_file->chunks_covering(expected));
+            return scn::test::check_that(
+                m_file->reached(),
+                testing::Eq(m_file->chunks_covering(expected)));
         }
         else {
-            EXPECT_EQ(m_file->reached(), expected);
+            return scn::test::check_that(m_file->reached(),
+                                         testing::Eq(expected));
         }
     }
     // What couldn't be put back into the file.
     // A buffered file needs to put back less, depending on the chunking.
-    void expect_unsynced(const std::string& expected) const
+    testing::AssertionResult check_unsynced(const std::string& expected) const
     {
         if constexpr (file_type::is_buffered) {
-            EXPECT_THAT(expected, testing::StartsWith(m_buffer->unsynced()));
+            return scn::test::check_that(
+                expected, testing::StartsWith(m_buffer->unsynced()));
         }
         else {
-            EXPECT_EQ(m_buffer->unsynced(), expected);
+            return scn::test::check_that(m_buffer->unsynced(),
+                                         testing::Eq(expected));
         }
     }
 
@@ -248,7 +253,7 @@ TYPED_TEST(FileTestP, OneChar)
     auto result = scn::scan<char>(range, "{}");
     ASSERT_THAT(result, Succeeded());
     EXPECT_EQ(result->value(), 'a');
-    this->expect_reached("a");
+    EXPECT_TRUE(this->check_reached("a"));
     EXPECT_EQ(this->get_file_remainder(), "bc\ndef");
     EXPECT_EQ(this->get_remainder(*result), "bc\ndef");
 }
@@ -259,7 +264,7 @@ TYPED_TEST(FileTestP, OneInteger)
     auto result = scn::scan<int>(range, "{}");
     ASSERT_THAT(result, Succeeded());
     EXPECT_EQ(result->value(), 123);
-    this->expect_reached("123\n");
+    EXPECT_TRUE(this->check_reached("123\n"));
     EXPECT_EQ(this->get_file_remainder(), "\n");
     EXPECT_EQ(this->get_remainder(*result), "\n");
 }
@@ -272,7 +277,7 @@ TYPED_TEST(FileTestP, TwoIntegers)
     auto [a, b] = result->values();
     EXPECT_EQ(a, 123);
     EXPECT_EQ(b, 456);
-    this->expect_reached("123\n456");
+    EXPECT_TRUE(this->check_reached("123\n456"));
     EXPECT_EQ(result->begin(), result->end());
     EXPECT_EQ(this->get_file_remainder(), "");
 }
@@ -286,7 +291,7 @@ TYPED_TEST(FileTestP, ThreeIntegers)
     EXPECT_EQ(a, 123);
     EXPECT_EQ(b, 456);
     EXPECT_EQ(c, 789);
-    this->expect_reached("123 456\n789");
+    EXPECT_TRUE(this->check_reached("123 456\n789"));
     EXPECT_EQ(result->begin(), result->end());
     EXPECT_EQ(this->get_file_remainder(), "");
 }
@@ -297,7 +302,7 @@ TYPED_TEST(FileTestP, LeftoverString)
     auto result = scn::scan<std::string>(range, "{}");
     ASSERT_THAT(result, Succeeded());
     EXPECT_EQ(result->value(), "abc");
-    this->expect_reached("abc\n");
+    EXPECT_TRUE(this->check_reached("abc\n"));
     EXPECT_EQ(this->get_file_remainder(), "\ndef");
     EXPECT_EQ(this->get_remainder(*result), "\ndef");
 }
@@ -307,7 +312,7 @@ TYPED_TEST(FileTestP, PutbackAll1)
     auto& range = this->get("abc");
     auto result = scn::scan<int>(range, "{}");
     ASSERT_THAT(result, Failed());
-    this->expect_reached("a");
+    EXPECT_TRUE(this->check_reached("a"));
     EXPECT_EQ(this->get_file_remainder(), "abc");
 }
 
@@ -316,7 +321,7 @@ TYPED_TEST(FileTestP, PutbackAll2)
     auto& range = this->get("123 abc");
     auto result = scn::scan<int, int>(range, "{} {}");
     ASSERT_THAT(result, Failed());
-    this->expect_reached("123 a");
+    EXPECT_TRUE(this->check_reached("123 a"));
     EXPECT_EQ(this->get_file_remainder(), "123 abc");
 }
 
@@ -325,7 +330,7 @@ TYPED_TEST(FileTestP, PutbackAll3)
     auto& range = this->get("123 456 abc\ndef");
     auto result = scn::scan<int, int, int>(range, "{} {} {}");
     ASSERT_THAT(result, Failed());
-    this->expect_reached("123 456 a");
+    EXPECT_TRUE(this->check_reached("123 456 a"));
     EXPECT_EQ(this->get_file_remainder(), "123 456 abc\ndef");
 }
 
@@ -335,7 +340,7 @@ TYPED_TEST(FileTestP, CustomType)
     auto result = scn::scan<custom_type>(range, "{}");
     ASSERT_THAT(result, Succeeded());
     EXPECT_THAT(result->value(), FieldsAre(123, 456));
-    this->expect_reached("123 456");
+    EXPECT_TRUE(this->check_reached("123 456"));
     EXPECT_EQ(result->begin(), result->end());
     EXPECT_EQ(this->get_file_remainder(), "");
 }
@@ -345,7 +350,7 @@ TYPED_TEST(FileTestP, CustomTypeFail1)
     auto& range = this->get("123 abc");
     auto result = scn::scan<custom_type>(range, "{}");
     ASSERT_THAT(result, Failed());
-    this->expect_reached("123 a");
+    EXPECT_TRUE(this->check_reached("123 a"));
     EXPECT_EQ(this->get_file_remainder(), "123 abc");
 }
 
@@ -354,7 +359,7 @@ TYPED_TEST(FileTestP, CustomTypeFail2)
     auto& range = this->get("abc def");
     auto result = scn::scan<custom_type>(range, "{}");
     ASSERT_THAT(result, Failed());
-    this->expect_reached("a");
+    EXPECT_TRUE(this->check_reached("a"));
     EXPECT_EQ(this->get_file_remainder(), "abc def");
 }
 
@@ -434,8 +439,8 @@ TYPED_TEST(FileTestP, PutbackFail1)
     auto result = scn::scan<int>(range, "{}");
     ASSERT_THAT(result, Succeeded());
     EXPECT_EQ(result->value(), 123);
-    this->expect_reached("123");
-    this->expect_unsynced("");
+    EXPECT_TRUE(this->check_reached("123"));
+    EXPECT_TRUE(this->check_unsynced(""));
     EXPECT_EQ(this->get_file_remainder(), "");
     EXPECT_EQ(this->get_remainder(*result), "");
 }
@@ -448,8 +453,8 @@ TYPED_TEST(FileTestP, PutbackFail2)
     auto result = scn::scan<int, int>(range, "{} {}");
     ASSERT_THAT(result, Succeeded());
     EXPECT_THAT(result->values(), FieldsAre(123, 456));
-    this->expect_reached("123\n456");
-    this->expect_unsynced("");
+    EXPECT_TRUE(this->check_reached("123\n456"));
+    EXPECT_TRUE(this->check_unsynced(""));
     EXPECT_EQ(this->get_file_remainder(), "");
     EXPECT_EQ(this->get_remainder(*result), "");
 }
@@ -461,8 +466,8 @@ TYPED_TEST(FileTestP, PutbackFailWithError1)
 
     auto result = scn::scan<int>(range, "{}");
     ASSERT_THAT(result, Failed());
-    this->expect_reached("a");
-    this->expect_unsynced("a");
+    EXPECT_TRUE(this->check_reached("a"));
+    EXPECT_TRUE(this->check_unsynced("a"));
     EXPECT_EQ(this->get_file_remainder(), "abc");
 }
 
@@ -473,8 +478,8 @@ TYPED_TEST(FileTestP, PutbackFailWithError2)
 
     auto result = scn::scan<int, int>(range, "{} {}");
     ASSERT_THAT(result, Failed());
-    this->expect_reached("123\na");
-    this->expect_unsynced("123\na");
+    EXPECT_TRUE(this->check_reached("123\na"));
+    EXPECT_TRUE(this->check_unsynced("123\na"));
     EXPECT_EQ(this->get_file_remainder(), "123\nabc");
 }
 
@@ -486,8 +491,8 @@ TYPED_TEST(FileTestP, PutbackFailWithCustomType)
     auto result = scn::scan<custom_type>(range, "{}");
     ASSERT_THAT(result, Succeeded());
     EXPECT_THAT(result->value(), FieldsAre(123, 456));
-    this->expect_reached("123 456");
-    this->expect_unsynced("");
+    EXPECT_TRUE(this->check_reached("123 456"));
+    EXPECT_TRUE(this->check_unsynced(""));
     EXPECT_EQ(this->get_file_remainder(), "");
     EXPECT_EQ(this->get_remainder(*result), "");
 }
@@ -499,8 +504,8 @@ TYPED_TEST(FileTestP, PutbackFailWithCustomTypeFail1)
 
     auto result = scn::scan<custom_type>(range, "{}");
     ASSERT_THAT(result, Failed());
-    this->expect_reached("123 a");
-    this->expect_unsynced("123 a");
+    EXPECT_TRUE(this->check_reached("123 a"));
+    EXPECT_TRUE(this->check_unsynced("123 a"));
     EXPECT_EQ(this->get_file_remainder(), "123 abc");
 }
 
@@ -511,8 +516,8 @@ TYPED_TEST(FileTestP, PutbackFailWithCustomTypeFail2)
 
     auto result = scn::scan<custom_type>(range, "{}");
     ASSERT_THAT(result, Failed());
-    this->expect_reached("a");
-    this->expect_unsynced("a");
+    EXPECT_TRUE(this->check_reached("a"));
+    EXPECT_TRUE(this->check_unsynced("a"));
     EXPECT_EQ(this->get_file_remainder(), "abc def");
 }
 
@@ -543,7 +548,7 @@ TYPED_TEST(FileTestP, ScanValue)
     auto result = scn::scan_value<int>(range);
     ASSERT_THAT(result, Succeeded());
     EXPECT_EQ(result->value(), 123);
-    this->expect_reached("123 ");
+    EXPECT_TRUE(this->check_reached("123 "));
     EXPECT_EQ(this->get_file_remainder(), " 456");
     EXPECT_EQ(this->get_remainder(*result), " 456");
 }
@@ -554,7 +559,7 @@ TYPED_TEST(FileTestP, ScanValueToEnd)
     auto result = scn::scan_value<int>(range);
     ASSERT_THAT(result, Succeeded());
     EXPECT_EQ(result->value(), 123);
-    this->expect_reached("123");
+    EXPECT_TRUE(this->check_reached("123"));
     EXPECT_EQ(this->get_file_remainder(), "");
 }
 
@@ -563,7 +568,7 @@ TYPED_TEST(FileTestP, ScanValueFail)
     auto& range = this->get("abc 123");
     auto result = scn::scan_value<int>(range);
     ASSERT_THAT(result, Failed());
-    this->expect_reached("a");
+    EXPECT_TRUE(this->check_reached("a"));
     EXPECT_EQ(this->get_file_remainder(), "abc 123");
 }
 
@@ -930,7 +935,7 @@ TEST(BufferedFileTest, NoReadOneAfterFailedRefillWithError)
     EXPECT_EQ(file.read_one_calls, 0);
 }
 
-#ifdef __GLIBC__
+#if SCN_TEST_HAS_FOPENCOOKIE
 TEST_F(InterruptedFileTest, DataAfterEofIsNotJoined)
 {
     open(/*fail_with_error=*/false);
@@ -951,6 +956,6 @@ TEST_F(InterruptedFileTest, DataAfterErrorIsNotJoined)
     ASSERT_THAT(result, FailedWith(scn::scan_error::invalid_source_state));
     EXPECT_NE(std::ferror(m_handle), 0);
 }
-#endif  // __GLIBC__
+#endif  // SCN_TEST_HAS_FOPENCOOKIE
 
 }  // namespace

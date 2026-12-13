@@ -34,40 +34,41 @@ using namespace scn::test;
 
 TEST(WidthPrecisionTest, DefaultWithInt)
 {
-    expect_value<int>("   42", "{}", 42, "");
+    EXPECT_TRUE(check_value<int>("   42", "{}", 42, ""));
 }
 
 TEST(WidthPrecisionTest, DefaultWithRightAlignedChar)
 {
-    expect_value<char>("   x", "{}", ' ', "  x");
+    EXPECT_TRUE(check_value<char>("   x", "{}", ' ', "  x"));
 }
 
 TEST(WidthPrecisionTest, DefaultWithLeftAlignedChar)
 {
-    expect_value<char>("x   ", "{}", 'x', "   ");
+    EXPECT_TRUE(check_value<char>("x   ", "{}", 'x', "   "));
 }
 
 // Skipped whitespace doesn't count toward the width
 TEST(WidthPrecisionTest, CustomWidthInt)
 {
-    expect_value<int>("    42", "{:2}", 42, "");
+    EXPECT_TRUE(check_value<int>("    42", "{:2}", 42, ""));
 }
 
 TEST(WidthPrecisionTest, CustomPrecInt)
 {
-    expect_value<int>("    42", "{:.6}", 42, "");
+    EXPECT_TRUE(check_value<int>("    42", "{:.6}", 42, ""));
 }
 
 TEST(WidthPrecisionTest, CustomWidthCustomPrecInt)
 {
-    expect_value<int>(" 42 ", "{:2.4}", 42, " ");
+    EXPECT_TRUE(check_value<int>(" 42 ", "{:2.4}", 42, " "));
 }
 
 // P1729 reads 42 here, with the whitespace counted toward the width.
 // Like `scanf`, scnlib doesn't count skipped whitespace.
 TEST(WidthPrecisionTest, WidthWithLeadingWhitespaceIsTooShort)
 {
-    expect_error<int>("    42", "{:6}", scn::scan_error::length_too_short);
+    EXPECT_TRUE(
+        check_error<int>("    42", "{:6}", scn::scan_error::length_too_short));
 }
 TEST(WidthPrecisionTest, PythonParse3)
 {
@@ -101,27 +102,27 @@ TEST(WidthPrecisionTest, PythonParse7)
 
 TEST(CustomPrecisionTest, Ascii)
 {
-    expect_value<std::string>("abc", "{:.2}", "ab", "c");
+    EXPECT_TRUE(check_value<std::string>("abc", "{:.2}", "ab", "c"));
 }
 
 TEST(CustomPrecisionTest, SingleWidthText)
 {
-    expect_value<std::string>("åäö", "{:.2}", "åä", "ö");
+    EXPECT_TRUE(check_value<std::string>("åäö", "{:.2}", "åä", "ö"));
 }
 
 TEST(CustomPrecisionTest, Emoji)
 {
-    expect_value<std::string>("😂ab", "{:.2}", "😂a", "b");
+    EXPECT_TRUE(check_value<std::string>("😂ab", "{:.2}", "😂a", "b"));
 }
 
 TEST(CustomPrecisionTest, Fuzz1)
 {
-    expect_value<std::string>("a😂", "{:.2}", "a😂", "");
+    EXPECT_TRUE(check_value<std::string>("a😂", "{:.2}", "a😂", ""));
 }
 
 TEST(CustomPrecisionTest, LeadingWhitespaceNotCounted)
 {
-    expect_value<int>("   42", "{:.2}", 42, "");
+    EXPECT_TRUE(check_value<int>("   42", "{:.2}", 42, ""));
 }
 
 TEST(WidthPrecisionTest, ExactWidthFields)
@@ -146,18 +147,20 @@ TEST(WidthPrecisionTest, ExactWidthFields)
 
 TEST(WidthPrecisionTest, WidthStopsALongerValue)
 {
-    expect_value<int>("12345678", "{:5}", 12345, "678");
+    EXPECT_TRUE(check_value<int>("12345678", "{:5}", 12345, "678"));
 }
 
 TEST(WidthPrecisionTest, ValueShorterThanWidth)
 {
-    expect_error<int>("12", "{:5}", scn::scan_error::length_too_short);
-    expect_error<int>("12,", "{:5}", scn::scan_error::length_too_short);
+    EXPECT_TRUE(
+        check_error<int>("12", "{:5}", scn::scan_error::length_too_short));
+    EXPECT_TRUE(
+        check_error<int>("12,", "{:5}", scn::scan_error::length_too_short));
 }
 
 TEST(WidthPrecisionTest, PrecisionStopsALongerValue)
 {
-    expect_value<int>("12345", "{:.4}", 1234, "5");
+    EXPECT_TRUE(check_value<int>("12345", "{:.4}", 1234, "5"));
 }
 
 TEST(WidthPrecisionTest, LeadingWhitespaceNotCounted)
@@ -168,8 +171,8 @@ TEST(WidthPrecisionTest, LeadingWhitespaceNotCounted)
 
 TEST(WidthPrecisionTest, StringCountsCodePoints)
 {
-    expect_value<std::string>("\xc3\xa4\xc3\xb6x", "{:2}", "\xc3\xa4\xc3\xb6",
-                              "x");
+    EXPECT_TRUE(check_value<std::string>("\xc3\xa4\xc3\xb6x", "{:2}",
+                                         "\xc3\xa4\xc3\xb6", "x"));
 
     auto sv = scn::scan<std::string_view>("\xc3\xa4\xc3\xb6", "{:.1}");
     ASSERT_THAT(sv, Succeeded());
@@ -197,8 +200,8 @@ TEST(WidthPrecisionTest, WideStringCountsNonBmpCodePoints)
 
 TEST(WidthPrecisionTest, NumbersCountCodeUnits)
 {
-    expect_value<int>("-0x1F", "{:4x}", -1, "F");
-    expect_value<int>("+12", "{:3}", 12, "");
+    EXPECT_TRUE(check_value<int>("-0x1F", "{:4x}", -1, "F"));
+    EXPECT_TRUE(check_value<int>("+12", "{:3}", 12, ""));
 }
 
 // A stray continuation byte counts as part of the code point before it,
@@ -206,78 +209,82 @@ TEST(WidthPrecisionTest, NumbersCountCodeUnits)
 // Either way, the string reader rejects the field.
 TEST(WidthPrecisionTest, InvalidEncodingInBoundedString)
 {
-    expect_error<std::string>(
+    EXPECT_TRUE(check_error<std::string>(
         "a\x80"
         "bc",
-        "{:.2}", scn::scan_error::invalid_scanned_value);
-    expect_error<std::string>(
+        "{:.2}", scn::scan_error::invalid_scanned_value));
+    EXPECT_TRUE(check_error<std::string>(
         "\xf8"
         "bc",
-        "{:.2}", scn::scan_error::invalid_scanned_value);
+        "{:.2}", scn::scan_error::invalid_scanned_value));
 }
 
 TEST(WidthPrecisionTest, CharacterSet)
 {
-    expect_value<std::string>("abcd", "{:3[a-z]}", "abc", "d");
-    expect_error<std::string>("ab   ", "{:5[a-z]}",
-                              scn::scan_error::length_too_short);
+    EXPECT_TRUE(check_value<std::string>("abcd", "{:3[a-z]}", "abc", "d"));
+    EXPECT_TRUE(check_error<std::string>("ab   ", "{:5[a-z]}",
+                                         scn::scan_error::length_too_short));
 }
 
 TEST(WidthPrecisionTest, EmptyInputWithBoundsIsEndOfInput)
 {
-    expect_error<std::string>("", "{:3[a-z]}", scn::scan_error::end_of_input);
-    expect_error<std::string>("", "{:.3c}", scn::scan_error::end_of_input);
-    expect_error<int>("   ", "{:3}", scn::scan_error::end_of_input);
+    EXPECT_TRUE(check_error<std::string>("", "{:3[a-z]}",
+                                         scn::scan_error::end_of_input));
+    EXPECT_TRUE(
+        check_error<std::string>("", "{:.3c}", scn::scan_error::end_of_input));
+    EXPECT_TRUE(check_error<int>("   ", "{:3}", scn::scan_error::end_of_input));
 }
 
 // `c` on strings counts code units
 TEST(WidthPrecisionTest, StringCharacters)
 {
-    expect_value<std::string>("abc def", "{:1c}", "a", "bc def");
-    expect_value<std::string>("abc def", "{:5c}", "abc d", "ef");
-    expect_value<std::string>("abc def", "{:.5c}", "abc d", "ef");
-    expect_value<std::string>("ab", "{:.5c}", "ab", "");
-    expect_value<std::string>("abc def", "{:2.5c}", "abc d", "ef");
-    expect_value<std::string>("abc", "{:2.5c}", "abc", "");
+    EXPECT_TRUE(check_value<std::string>("abc def", "{:1c}", "a", "bc def"));
+    EXPECT_TRUE(check_value<std::string>("abc def", "{:5c}", "abc d", "ef"));
+    EXPECT_TRUE(check_value<std::string>("abc def", "{:.5c}", "abc d", "ef"));
+    EXPECT_TRUE(check_value<std::string>("ab", "{:.5c}", "ab", ""));
+    EXPECT_TRUE(check_value<std::string>("abc def", "{:2.5c}", "abc d", "ef"));
+    EXPECT_TRUE(check_value<std::string>("abc", "{:2.5c}", "abc", ""));
 }
 
 TEST(WidthPrecisionTest, StringCharactersKeepWhitespace)
 {
-    expect_value<std::string>(" a b", "{:3c}", " a ", "b");
-    expect_value<std::string>("\n", "{:1c}", "\n", "");
+    EXPECT_TRUE(check_value<std::string>(" a b", "{:3c}", " a ", "b"));
+    EXPECT_TRUE(check_value<std::string>("\n", "{:1c}", "\n", ""));
 }
 
 TEST(WidthPrecisionTest, StringCharactersSplitCodePoints)
 {
-    expect_value<std::string>("\xc3\xa4", "{:1c}", "\xc3", "\xa4");
-    expect_value<std::string>(
-        "\xe4\xb8\x80"
-        "a",
-        "{:.2c}", "\xe4\xb8",
-        "\x80"
-        "a");
+    EXPECT_TRUE(check_value<std::string>("\xc3\xa4", "{:1c}", "\xc3", "\xa4"));
+    EXPECT_TRUE(
+        check_value<std::string>("\xe4\xb8\x80"
+                                 "a",
+                                 "{:.2c}", "\xe4\xb8",
+                                 "\x80"
+                                 "a"));
 }
 
 TEST(WidthPrecisionTest, StringCharactersDontValidate)
 {
-    expect_value<std::string>(
-        "a\xff"
-        "b",
-        "{:3c}",
-        "a\xff"
-        "b",
-        "");
-    expect_value<std::string>("\x80\x80", "{:1c}", "\x80", "\x80");
+    EXPECT_TRUE(
+        check_value<std::string>("a\xff"
+                                 "b",
+                                 "{:3c}",
+                                 "a\xff"
+                                 "b",
+                                 ""));
+    EXPECT_TRUE(check_value<std::string>("\x80\x80", "{:1c}", "\x80", "\x80"));
 }
 
 TEST(WidthPrecisionTest, StringCharactersShorterThanWidth)
 {
-    expect_error<std::string>("abc", "{:5c}",
-                              scn::scan_error::length_too_short);
-    expect_error<std::string>("a", "{:2.5c}",
-                              scn::scan_error::length_too_short);
-    expect_error<std::string>("", "{:1c}", scn::scan_error::end_of_input);
-    expect_error<std::string>("", "{:5c}", scn::scan_error::end_of_input);
+    EXPECT_TRUE(check_error<std::string>("abc", "{:5c}",
+                                         scn::scan_error::length_too_short));
+    EXPECT_TRUE(check_error<std::string>("a", "{:2.5c}",
+                                         scn::scan_error::length_too_short));
+    EXPECT_TRUE(
+        check_error<std::string>("", "{:1c}", scn::scan_error::end_of_input));
+    EXPECT_TRUE(
+        check_error<std::string>("", "{:5c}", scn::scan_error::end_of_input));
 }
 
 TEST(WidthPrecisionTest, StringViewCharacters)
@@ -305,43 +312,46 @@ TEST(WidthPrecisionTest, StringViewCharacters)
 // `U` on strings counts code points
 TEST(WidthPrecisionTest, StringUnicode)
 {
-    expect_value<std::string>("abc def", "{:1U}", "a", "bc def");
-    expect_value<std::string>("abc def", "{:5U}", "abc d", "ef");
-    expect_value<std::string>("abc def", "{:.5U}", "abc d", "ef");
-    expect_value<std::string>("ab", "{:.5U}", "ab", "");
-    expect_value<std::string>("abc def", "{:2.5U}", "abc d", "ef");
-    expect_value<std::string>("abc", "{:2.5U}", "abc", "");
-    expect_value<std::string>("abc", "{:3.5U}", "abc", "");
+    EXPECT_TRUE(check_value<std::string>("abc def", "{:1U}", "a", "bc def"));
+    EXPECT_TRUE(check_value<std::string>("abc def", "{:5U}", "abc d", "ef"));
+    EXPECT_TRUE(check_value<std::string>("abc def", "{:.5U}", "abc d", "ef"));
+    EXPECT_TRUE(check_value<std::string>("ab", "{:.5U}", "ab", ""));
+    EXPECT_TRUE(check_value<std::string>("abc def", "{:2.5U}", "abc d", "ef"));
+    EXPECT_TRUE(check_value<std::string>("abc", "{:2.5U}", "abc", ""));
+    EXPECT_TRUE(check_value<std::string>("abc", "{:3.5U}", "abc", ""));
 }
 
 TEST(WidthPrecisionTest, StringUnicodeKeepsWhitespace)
 {
-    expect_value<std::string>("\n", "{:1U}", "\n", "");
+    EXPECT_TRUE(check_value<std::string>("\n", "{:1U}", "\n", ""));
 }
 
 TEST(WidthPrecisionTest, StringUnicodeCountsCodePoints)
 {
-    expect_value<std::string>(
+    EXPECT_TRUE(check_value<std::string>(
         "\xc3\xa4\xe4\xb8\x96\xf0\x9f\x98\x80"
         "x",
-        "{:3U}", "\xc3\xa4\xe4\xb8\x96\xf0\x9f\x98\x80", "x");
-    expect_value<std::string>(
-        "\xc3\xa4\xe4\xb8\x96\xf0\x9f\x98\x80"
-        "x",
-        "{:.2U}", "\xc3\xa4\xe4\xb8\x96",
-        "\xf0\x9f\x98\x80"
-        "x");
+        "{:3U}", "\xc3\xa4\xe4\xb8\x96\xf0\x9f\x98\x80", "x"));
+    EXPECT_TRUE(
+        check_value<std::string>("\xc3\xa4\xe4\xb8\x96\xf0\x9f\x98\x80"
+                                 "x",
+                                 "{:.2U}", "\xc3\xa4\xe4\xb8\x96",
+                                 "\xf0\x9f\x98\x80"
+                                 "x"));
 }
 
 TEST(WidthPrecisionTest, StringUnicodeShorterThanWidth)
 {
-    expect_error<std::string>("abc", "{:5U}",
-                              scn::scan_error::length_too_short);
-    expect_error<std::string>("a", "{:2.5U}",
-                              scn::scan_error::length_too_short);
-    expect_error<std::string>("", "{:1U}", scn::scan_error::end_of_input);
-    expect_error<std::string>("", "{:5U}", scn::scan_error::end_of_input);
-    expect_error<std::string>("", "{:.5U}", scn::scan_error::end_of_input);
+    EXPECT_TRUE(check_error<std::string>("abc", "{:5U}",
+                                         scn::scan_error::length_too_short));
+    EXPECT_TRUE(check_error<std::string>("a", "{:2.5U}",
+                                         scn::scan_error::length_too_short));
+    EXPECT_TRUE(
+        check_error<std::string>("", "{:1U}", scn::scan_error::end_of_input));
+    EXPECT_TRUE(
+        check_error<std::string>("", "{:5U}", scn::scan_error::end_of_input));
+    EXPECT_TRUE(
+        check_error<std::string>("", "{:.5U}", scn::scan_error::end_of_input));
 }
 
 // Gives the same results as a character set
@@ -351,20 +361,21 @@ TEST(WidthPrecisionTest, StringUnicodeInvalidEncoding)
     const std::string_view input =
         "ab\xff"
         "cd";
-    expect_value<std::string>(input, "{:1.5U}", "ab",
-                              "\xff"
-                              "cd");
+    EXPECT_TRUE(check_value<std::string>(input, "{:1.5U}", "ab",
+                                         "\xff"
+                                         "cd"));
 
     // A truncated sequence is invalid too
-    expect_value<std::string>("a\xe4\xb8", "{:.5U}", "a", "\xe4\xb8");
-    expect_error<std::string>("\xe4\xb8", "{:.5U}",
-                              scn::scan_error::invalid_scanned_value);
+    EXPECT_TRUE(
+        check_value<std::string>("a\xe4\xb8", "{:.5U}", "a", "\xe4\xb8"));
+    EXPECT_TRUE(check_error<std::string>(
+        "\xe4\xb8", "{:.5U}", scn::scan_error::invalid_scanned_value));
 
     for (auto fmt : {"{:5[a-z]}", "{:.5[a-z]}"}) {
-        expect_error<std::string>(
+        EXPECT_TRUE(check_error<std::string>(
             "\xff"
             "cd",
-            fmt, scn::scan_error::invalid_scanned_value);
+            fmt, scn::scan_error::invalid_scanned_value));
     }
 }
 
@@ -406,14 +417,14 @@ TEST(WidthPrecisionTest, WideStringUnicode)
 // Precision on floats counts characters, not digits after the point
 TEST(WidthPrecisionTest, FloatPrecision)
 {
-    expect_value<double>("3.14", "{:.2f}", 3.0, "14");
+    EXPECT_TRUE(check_value<double>("3.14", "{:.2f}", 3.0, "14"));
 }
 
 TEST(WidthPrecisionTest, FloatExponentCutShort)
 {
-    expect_value<double>("1e5", "{:3e}", 100000.0, "");
-    expect_error<double>("1e5", "{:2e}",
-                         scn::scan_error::invalid_scanned_value);
+    EXPECT_TRUE(check_value<double>("1e5", "{:3e}", 100000.0, ""));
+    EXPECT_TRUE(check_error<double>("1e5", "{:2e}",
+                                    scn::scan_error::invalid_scanned_value));
 }
 #endif
 
@@ -423,8 +434,8 @@ TEST(WidthPrecisionTest, LocalizedInt)
 {
     const auto loc = make_grouping_locale<char>();
 
-    expect_value<int>("12,345", "{:5L}", 1234, "5", loc);
-    expect_value<int>("1,234", "{:.3L}", 12, "34", loc);
+    EXPECT_TRUE(check_value<int>("12,345", "{:5L}", 1234, "5", loc));
+    EXPECT_TRUE(check_value<int>("1,234", "{:.3L}", 12, "34", loc));
 }
 
 #if !SCN_DISABLE_TYPE_DOUBLE
@@ -432,8 +443,8 @@ TEST(WidthPrecisionTest, LocalizedFloat)
 {
     const auto loc = make_grouping_locale<char>();
 
-    expect_value<double>("1,234.5", "{:5L}", 1234.0, ".5", loc);
-    expect_value<double>("1,234.5", "{:.3L}", 12.0, "34.5", loc);
+    EXPECT_TRUE(check_value<double>("1,234.5", "{:5L}", 1234.0, ".5", loc));
+    EXPECT_TRUE(check_value<double>("1,234.5", "{:.3L}", 12.0, "34.5", loc));
 }
 #endif
 #endif

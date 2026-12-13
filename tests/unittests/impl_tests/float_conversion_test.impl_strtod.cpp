@@ -105,22 +105,29 @@ void test_strtod_with_comma_decimal_point()
             return value;
         };
 
-        const auto expect_value = [](const scn::scan_expected<FloatT>& result,
-                                     FloatT expected) {
-            ASSERT_THAT(result, Succeeded());
-            EXPECT_TRUE(check_floating_eq(*result, expected));
-        };
+        const auto check_converted =
+            [](const scn::scan_expected<FloatT>& result, FloatT expected) {
+                if (!result) {
+                    return testing::AssertionFailure()
+                           << "Conversion failed: "
+                           << testing::PrintToString(result.error());
+                }
+                return check_floating_eq(*result, expected);
+            };
 
         using scn::detail::presentation_type;
-        expect_value(convert(widen<CharT>("3.25"), presentation_type::none),
-                     FloatT{3.25});
-        expect_value(convert(widen<CharT>("-3.25e1"), presentation_type::none),
-                     FloatT{-32.5});
-        expect_value(convert(widen<CharT>("0x1.8p1"), presentation_type::none),
-                     FloatT{3.0});
-        expect_value(
+        EXPECT_TRUE(check_converted(
+            convert(widen<CharT>("3.25"), presentation_type::none),
+            FloatT{3.25}));
+        EXPECT_TRUE(check_converted(
+            convert(widen<CharT>("-3.25e1"), presentation_type::none),
+            FloatT{-32.5}));
+        EXPECT_TRUE(check_converted(
+            convert(widen<CharT>("0x1.8p1"), presentation_type::none),
+            FloatT{3.0}));
+        EXPECT_TRUE(check_converted(
             convert(widen<CharT>("1.8p1"), presentation_type::float_hex),
-            FloatT{3.0});
+            FloatT{3.0}));
     }
     else {
         GTEST_SKIP() << "The strtod fallback isn't used for this type";

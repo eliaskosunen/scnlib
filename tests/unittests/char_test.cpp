@@ -32,7 +32,7 @@ namespace {
 using namespace scn::test;
 
 template <typename CharT>
-void expect_integer_presentation_matches_signedness()
+testing::AssertionResult check_integer_presentation_matches_signedness()
 {
     // `limits` gives the range of the integer type with the same signedness
     // and width as the character type
@@ -41,25 +41,60 @@ void expect_integer_presentation_matches_signedness()
     const auto min = static_cast<long long>(limits::min());
 
     auto max_result = scn::scan<CharT>(std::to_string(max), "{:d}");
-    ASSERT_THAT(max_result, Succeeded());
-    EXPECT_EQ(max_result->value(), limits::max());
+    if (!max_result) {
+        return testing::AssertionFailure()
+               << "Scan of the maximum failed: "
+               << testing::PrintToString(max_result.error());
+    }
+    if (auto result =
+            check_that(max_result->value(), testing::Eq(limits::max()));
+        !result) {
+        return result << "\n  Scanning the maximum";
+    }
 
     auto min_result = scn::scan<CharT>(std::to_string(min), "{:d}");
-    ASSERT_THAT(min_result, Succeeded());
-    EXPECT_EQ(min_result->value(), limits::min());
+    if (!min_result) {
+        return testing::AssertionFailure()
+               << "Scan of the minimum failed: "
+               << testing::PrintToString(min_result.error());
+    }
+    if (auto result =
+            check_that(min_result->value(), testing::Eq(limits::min()));
+        !result) {
+        return result << "\n  Scanning the minimum";
+    }
 
-    EXPECT_THAT(scn::scan<CharT>(std::to_string(max + 1), "{:d}"),
-                FailedWith(scn::scan_error::value_positive_overflow));
-    EXPECT_THAT(scn::scan<CharT>(std::to_string(min - 1), "{:d}"), Failed());
+    if (auto result =
+            check_that(scn::scan<CharT>(std::to_string(max + 1), "{:d}"),
+                       FailedWith(scn::scan_error::value_positive_overflow));
+        !result) {
+        return result << "\n  Scanning one above the maximum";
+    }
+    if (auto result = check_that(
+            scn::scan<CharT>(std::to_string(min - 1), "{:d}"), Failed());
+        !result) {
+        return result << "\n  Scanning one below the minimum";
+    }
 
     auto minus_one = scn::scan<CharT>("-1", "{:d}");
     if constexpr (std::is_signed_v<CharT>) {
-        ASSERT_THAT(minus_one, Succeeded());
-        EXPECT_EQ(minus_one->value(), static_cast<CharT>(-1));
+        if (!minus_one) {
+            return testing::AssertionFailure()
+                   << "Scan of -1 failed: "
+                   << testing::PrintToString(minus_one.error());
+        }
+        if (auto result = check_that(minus_one->value(),
+                                     testing::Eq(static_cast<CharT>(-1)));
+            !result) {
+            return result << "\n  Scanning -1";
+        }
     }
     else {
-        EXPECT_THAT(minus_one, Failed());
+        if (auto result = check_that(minus_one, Failed()); !result) {
+            return result << "\n  Scanning -1";
+        }
     }
+    return testing::AssertionSuccess();
 }
 
 TEST(CharTest, FirstCharacter)
@@ -239,7 +274,7 @@ TEST(CharTest, CharRejectsArbitraryBasePresentation)
 
 TEST(CharTest, CharIntegerPresentationUsesSignednessOfChar)
 {
-    expect_integer_presentation_matches_signedness<char>();
+    EXPECT_TRUE(check_integer_presentation_matches_signedness<char>());
 
     auto result = scn::scan<char>("200", "{:d}");
     EXPECT_EQ(static_cast<bool>(result), !std::is_signed_v<char>);
@@ -247,7 +282,7 @@ TEST(CharTest, CharIntegerPresentationUsesSignednessOfChar)
 
 TEST(CharTest, WcharIntegerPresentationUsesSignednessOfWchar)
 {
-    expect_integer_presentation_matches_signedness<wchar_t>();
+    EXPECT_TRUE(check_integer_presentation_matches_signedness<wchar_t>());
 
     // Doesn't fit in a signed 16-bit integer
     auto result = scn::scan<wchar_t>("40000", "{:d}");

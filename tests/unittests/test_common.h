@@ -283,43 +283,83 @@ testing::AssertionResult check_that(const T& value, const Matcher& matcher)
            << listener.str();
 }
 
+namespace detail {
+template <typename T, typename Source, typename... Locale>
+testing::AssertionResult check_value_from(Source&& source,
+                                          std::string_view format,
+                                          const T& expected,
+                                          std::string_view expected_rest,
+                                          const Locale&... loc)
+{
+    auto result = scn::scan<T>(loc..., source, scn::runtime_format(format));
+    if (!result) {
+        return testing::AssertionFailure()
+               << "Scan failed: " << testing::PrintToString(result.error());
+    }
+    if (auto value_result = check_that(result->value(), testing::Eq(expected));
+        !value_result) {
+        return value_result;
+    }
+    return check_that(std::string(result->begin(), result->end()),
+                      testing::Eq(expected_rest));
+}
+
+template <typename T, typename Source, typename... Locale>
+testing::AssertionResult check_error_from(Source&& source,
+                                          std::string_view format,
+                                          scn::scan_error::code_t expected,
+                                          const Locale&... loc)
+{
+    return check_that(scn::scan<T>(loc..., source, scn::runtime_format(format)),
+                      FailedWith(expected));
+}
+}  // namespace detail
+
 // Checks that a contiguous and a non-contiguous source give the same result
 template <typename T, typename... Locale>
-inline void expect_value(std::string_view input,
-                         std::string_view format,
-                         const T& expected,
-                         std::string_view expected_rest,
-                         const Locale&... loc)
+testing::AssertionResult check_value(std::string_view input,
+                                     std::string_view format,
+                                     const T& expected,
+                                     std::string_view expected_rest,
+                                     const Locale&... loc)
 {
-    auto contiguous = scn::scan<T>(loc..., input, scn::runtime_format(format));
-    ASSERT_THAT(contiguous, Succeeded()) << format << " " << input;
-    EXPECT_EQ(contiguous->value(), expected) << format << " " << input;
-    EXPECT_EQ(std::string(contiguous->begin(), contiguous->end()),
-              expected_rest)
-        << format << " " << input;
+    if (auto result = detail::check_value_from<T>(input, format, expected,
+                                                  expected_rest, loc...);
+        !result) {
+        return result << "\n  Format: " << format << ", input: " << input
+                      << ", contiguous source";
+    }
 
     auto source = make_non_contiguous(input);
-    auto non_contiguous =
-        scn::scan<T>(loc..., source, scn::runtime_format(format));
-    ASSERT_THAT(non_contiguous, Succeeded()) << format << " " << input;
-    EXPECT_EQ(non_contiguous->value(), expected) << format << " " << input;
-    EXPECT_EQ(std::string(non_contiguous->begin(), non_contiguous->end()),
-              expected_rest)
-        << format << " " << input;
+    if (auto result = detail::check_value_from<T>(source, format, expected,
+                                                  expected_rest, loc...);
+        !result) {
+        return result << "\n  Format: " << format << ", input: " << input
+                      << ", non-contiguous source";
+    }
+    return testing::AssertionSuccess();
 }
 
 template <typename T, typename... Locale>
-inline void expect_error(std::string_view input,
-                         std::string_view format,
-                         scn::scan_error::code_t expected,
-                         const Locale&... loc)
+testing::AssertionResult check_error(std::string_view input,
+                                     std::string_view format,
+                                     scn::scan_error::code_t expected,
+                                     const Locale&... loc)
 {
-    auto contiguous = scn::scan<T>(loc..., input, scn::runtime_format(format));
-    EXPECT_THAT(contiguous, FailedWith(expected)) << format << " " << input;
+    if (auto result =
+            detail::check_error_from<T>(input, format, expected, loc...);
+        !result) {
+        return result << "\n  Format: " << format << ", input: " << input
+                      << ", contiguous source";
+    }
 
     auto source = make_non_contiguous(input);
-    auto non_contiguous =
-        scn::scan<T>(loc..., source, scn::runtime_format(format));
-    EXPECT_THAT(non_contiguous, FailedWith(expected)) << format << " " << input;
+    if (auto result =
+            detail::check_error_from<T>(source, format, expected, loc...);
+        !result) {
+        return result << "\n  Format: " << format << ", input: " << input
+                      << ", non-contiguous source";
+    }
+    return testing::AssertionSuccess();
 }
 }  // namespace scn::test

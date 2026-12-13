@@ -477,17 +477,20 @@ constexpr bool has_filebuf_descriptor =
 #endif
 
 template <typename CharT>
-void expect_filebuf_seekability(const std::basic_filebuf<CharT>& filebuf,
-                                bool expected)
+testing::AssertionResult check_filebuf_seekability(
+    const std::basic_filebuf<CharT>& filebuf,
+    bool expected)
 {
     const auto result = scn::detail::is_seekable_filebuf(filebuf);
-    if (has_filebuf_descriptor) {
-        ASSERT_TRUE(result.has_value());
-        EXPECT_EQ(*result, expected);
+    if (has_filebuf_descriptor && !result) {
+        return testing::AssertionFailure()
+               << "Seekability of the filebuf couldn't be determined";
     }
-    else if (result) {
-        EXPECT_EQ(*result, expected);
+    if (result && *result != expected) {
+        return testing::AssertionFailure()
+               << "Expected seekability " << expected << ", got " << *result;
     }
+    return testing::AssertionSuccess();
 }
 
 class derived_ifstream : public std::ifstream {
@@ -501,11 +504,11 @@ TEST(IstreamSourceTest, SeekableFilebufRegularFile)
         make_temporary_path("scn_istream_source_test_seekable.txt"), "12"};
     std::ifstream stream{file.path(), std::ios::binary};
     ASSERT_TRUE(stream.is_open());
-    expect_filebuf_seekability(*stream.rdbuf(), true);
+    EXPECT_TRUE(check_filebuf_seekability(*stream.rdbuf(), true));
 
     std::wifstream wstream{file.path(), std::ios::binary};
     ASSERT_TRUE(wstream.is_open());
-    expect_filebuf_seekability(*wstream.rdbuf(), true);
+    EXPECT_TRUE(check_filebuf_seekability(*wstream.rdbuf(), true));
 }
 
 TEST(IstreamSourceTest, SeekableFilebufCharacterDevice)
@@ -514,11 +517,11 @@ TEST(IstreamSourceTest, SeekableFilebufCharacterDevice)
     if (!stream.is_open()) {
         GTEST_SKIP() << "Can't open /dev/null";
     }
-    expect_filebuf_seekability(*stream.rdbuf(), false);
+    EXPECT_TRUE(check_filebuf_seekability(*stream.rdbuf(), false));
 
     std::wifstream wstream{"/dev/null", std::ios::binary};
     ASSERT_TRUE(wstream.is_open());
-    expect_filebuf_seekability(*wstream.rdbuf(), false);
+    EXPECT_TRUE(check_filebuf_seekability(*wstream.rdbuf(), false));
 }
 
 TEST(IstreamSourceTest, SeekableFilebufPipe)
@@ -529,7 +532,7 @@ TEST(IstreamSourceTest, SeekableFilebufPipe)
     if (!stream.is_open()) {
         GTEST_SKIP() << "Can't open " << pipe.path();
     }
-    expect_filebuf_seekability(*stream.rdbuf(), false);
+    EXPECT_TRUE(check_filebuf_seekability(*stream.rdbuf(), false));
 }
 
 TEST(IstreamSourceTest, SeekableFilebufClosed)

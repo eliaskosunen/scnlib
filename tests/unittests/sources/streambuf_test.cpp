@@ -25,7 +25,6 @@
 
 #if !SCN_DISABLE_IOSTREAM
 
-#include <array>
 #include <limits>
 
 namespace {
@@ -99,33 +98,51 @@ TEST(StreambufTest, StreambufWithoutPutbackFailedScan)
     EXPECT_EQ(read_rest(wrapper, buf), "12 x tail");
 }
 
-// The streambuf can put back only one character, so the rest of what a failed
-// scan read is restored by seeking back.
-TEST(StreambufTest, SeekableStreambufWithLimitedPutbackFailedScan)
+// Scans two integers from `data`, which fails with `error`. The streambuf can
+// put back only one character, so the rest of what the scan read is
+// restored by seeking back.
+testing::AssertionResult check_limited_putback_failed_scan(
+    const std::string& data,
+    std::size_t chunk_size,
+    scn::scan_error::code_t error)
 {
-    struct test_case {
-        std::string data;
-        std::size_t chunk_size;
-        scn::scan_error::code_t error;
-    };
-    const std::array<test_case, 2> test_cases{{
-        // Reads to the end: only one character can be put back
-        {"12", 4096, scn::scan_error::end_of_input},
-        // A refill in the middle: the first character can't be put back
-        {"12 x tail", 2, scn::scan_error::invalid_scanned_value},
-    }};
-    for (const auto& [data, chunk_size, error] : test_cases) {
-        limited_putback_streambuf<char> buf{data, 1, seek_behavior::correct,
-                                            chunk_size};
-        std::istream stream{&buf};
-        scn::scan_istream wrapper{stream};
-        auto result = scn::scan<int, int>(wrapper, "{} {}");
-        ASSERT_THAT(result, FailedWith(error)) << data;
-#if !SCN_WINDOWS
-        EXPECT_TRUE(wrapper.unsynced().empty()) << data;
-#endif
-        EXPECT_EQ(read_rest(wrapper, buf), data);
+    limited_putback_streambuf<char> buf{data, 1, seek_behavior::correct,
+                                        chunk_size};
+    std::istream stream{&buf};
+    scn::scan_istream wrapper{stream};
+    auto result = scn::scan<int, int>(wrapper, "{} {}");
+    if (result || result.error().code() != error) {
+        return testing::AssertionFailure()
+               << "Scanning " << testing::PrintToString(data)
+               << " didn't fail with the expected error";
     }
+#if !SCN_WINDOWS
+    if (!wrapper.unsynced().empty()) {
+        return testing::AssertionFailure()
+               << "Scanning " << testing::PrintToString(data)
+               << " left characters unsynced";
+    }
+#endif
+    if (read_rest(wrapper, buf) != data) {
+        return testing::AssertionFailure()
+               << "Scanning " << testing::PrintToString(data)
+               << " lost characters from the stream";
+    }
+    return testing::AssertionSuccess();
+}
+
+// Reads to the end: only one character can be put back
+TEST(StreambufTest, SeekableStreambufWithLimitedPutbackFailedScanAtEnd)
+{
+    EXPECT_TRUE(check_limited_putback_failed_scan(
+        "12", 4096, scn::scan_error::end_of_input));
+}
+
+// A refill in the middle: the first character can't be put back
+TEST(StreambufTest, SeekableStreambufWithLimitedPutbackFailedScanAfterRefill)
+{
+    EXPECT_TRUE(check_limited_putback_failed_scan(
+        "12 x tail", 2, scn::scan_error::invalid_scanned_value));
 }
 
 TEST(StreambufTest, NonSeekableStreambufWithLimitedPutbackFailedScan)

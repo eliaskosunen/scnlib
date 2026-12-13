@@ -43,11 +43,41 @@ std::basic_string<CharT> make_single_field_format(std::string_view arg_id,
     return result;
 }
 
+// Both scans must succeed or fail alike, with the same error, value and
+// remaining input.
+template <typename Result>
+testing::AssertionResult check_same_result(const Result& first,
+                                           const Result& second)
+{
+    if (first.has_value() != second.has_value()) {
+        return testing::AssertionFailure()
+               << "One scan succeeded and the other failed";
+    }
+    if (!first) {
+        if (auto result = check_that(first.error().code(),
+                                     testing::Eq(second.error().code()));
+            !result) {
+            return result;
+        }
+        return check_that(std::string{first.error().msg()},
+                          testing::Eq(second.error().msg()));
+    }
+    if (auto result = check_that(first->value(), testing::Eq(second->value()));
+        !result) {
+        return result;
+    }
+    if (first->begin() != second->begin()) {
+        return testing::AssertionFailure() << "Remaining inputs differ";
+    }
+    return testing::AssertionSuccess();
+}
+
 // "{:...}" takes the single-field fast path when its specs are valid, and
 // "{0:...}" never does, so the results must be the same
 template <typename T, typename CharT>
-void expect_same_as_indexed_field(std::basic_string_view<CharT> source,
-                                  std::initializer_list<std::string_view> specs)
+testing::AssertionResult check_same_as_indexed_field(
+    std::basic_string_view<CharT> source,
+    std::initializer_list<std::string_view> specs)
 {
     for (auto spec : specs) {
         const auto fast_format = make_single_field_format<CharT>("", spec);
@@ -58,22 +88,18 @@ void expect_same_as_indexed_field(std::basic_string_view<CharT> source,
         auto general = scn::scan<T>(
             source,
             scn::runtime_format(std::basic_string_view<CharT>(general_format)));
-        ASSERT_EQ(fast.has_value(), general.has_value()) << spec;
-        if (!fast) {
-            EXPECT_EQ(fast.error().code(), general.error().code()) << spec;
-            EXPECT_STREQ(fast.error().msg(), general.error().msg()) << spec;
-            continue;
+        if (auto result = check_same_result(fast, general); !result) {
+            return result << "\n  Fast path vs. general path, spec: " << spec;
         }
-        EXPECT_EQ(fast->value(), general->value()) << spec;
-        EXPECT_EQ(fast->begin(), general->begin()) << spec;
     }
+    return testing::AssertionSuccess();
 }
 
 // Without width and precision, the reader skips the width handling.
 // A precision larger than the input goes through it, but must give the same
 // results.
 template <typename T>
-void expect_same_as_with_large_precision(
+testing::AssertionResult check_same_as_with_large_precision(
     std::string_view source,
     std::initializer_list<std::string_view> types)
 {
@@ -83,20 +109,12 @@ void expect_same_as_with_large_precision(
         auto plain = scn::scan<T>(source, scn::runtime_format(format));
         auto with_precision =
             scn::scan<T>(source, scn::runtime_format(precision_format));
-        ASSERT_EQ(plain.has_value(), with_precision.has_value())
-            << format << " " << source;
-        if (!plain) {
-            EXPECT_EQ(plain.error().code(), with_precision.error().code())
-                << format << " " << source;
-            EXPECT_STREQ(plain.error().msg(), with_precision.error().msg())
-                << format << " " << source;
-            continue;
+        if (auto result = check_same_result(plain, with_precision); !result) {
+            return result << "\n  Plain format vs. format with precision: "
+                          << format << ", input: " << source;
         }
-        EXPECT_EQ(plain->value(), with_precision->value())
-            << format << " " << source;
-        EXPECT_EQ(plain->begin(), with_precision->begin())
-            << format << " " << source;
     }
+    return testing::AssertionSuccess();
 }
 
 template <typename T>
@@ -312,19 +330,20 @@ TEST(FormatStringTest, SingleFieldWithSpecsSameAsIndexedField)
     constexpr std::array<const char*, 7> int_sources{
         "  -123abc", "0x1F rest", "**12** x", "101", "", "+7", "\xc3\xa4"};
     for (auto source : int_sources) {
-        expect_same_as_indexed_field<int>(std::string_view{source}, int_specs);
-        expect_same_as_indexed_field<unsigned>(std::string_view{source},
-                                               int_specs);
-        expect_same_as_indexed_field<long long>(std::string_view{source},
-                                                int_specs);
+        EXPECT_TRUE(check_same_as_indexed_field<int>(std::string_view{source},
+                                                     int_specs));
+        EXPECT_TRUE(check_same_as_indexed_field<unsigned>(
+            std::string_view{source}, int_specs));
+        EXPECT_TRUE(check_same_as_indexed_field<long long>(
+            std::string_view{source}, int_specs));
     }
 
     constexpr std::array<const char*, 5> double_sources{"3.25e2 x", "0x1.8p1",
                                                         "inf", "abc", " -0.5"};
     for (auto source : double_sources) {
-        expect_same_as_indexed_field<double>(
+        EXPECT_TRUE(check_same_as_indexed_field<double>(
             std::string_view{source},
-            {"", "f", "e", "g", "a", "L", "*<8.3f", ".3", "x", "c"});
+            {"", "f", "e", "g", "a", "L", "*<8.3f", ".3", "x", "c"}));
     }
 
     const std::initializer_list<std::string_view> string_specs = {
@@ -333,32 +352,32 @@ TEST(FormatStringTest, SingleFieldWithSpecsSameAsIndexedField)
     constexpr std::array<const char*, 4> string_sources{"abcd efg", "  xyz",
                                                         "*ab*", ""};
     for (auto source : string_sources) {
-        expect_same_as_indexed_field<std::string>(std::string_view{source},
-                                                  string_specs);
-        expect_same_as_indexed_field<std::string_view>(std::string_view{source},
-                                                       string_specs);
+        EXPECT_TRUE(check_same_as_indexed_field<std::string>(
+            std::string_view{source}, string_specs));
+        EXPECT_TRUE(check_same_as_indexed_field<std::string_view>(
+            std::string_view{source}, string_specs));
     }
 
     constexpr std::array<const char*, 3> char_sources{"abc", "  x", "7"};
     for (auto source : char_sources) {
-        expect_same_as_indexed_field<char>(std::string_view{source},
-                                           {"", "c", "d", "*>3", "s", "x"});
+        EXPECT_TRUE(check_same_as_indexed_field<char>(
+            std::string_view{source}, {"", "c", "d", "*>3", "s", "x"}));
     }
 
     constexpr std::array<const char*, 4> bool_sources{"true", "1", "false x",
                                                       "yes"};
     for (auto source : bool_sources) {
-        expect_same_as_indexed_field<bool>(std::string_view{source},
-                                           {"", "s", "i", "L", "d", "c"});
+        EXPECT_TRUE(check_same_as_indexed_field<bool>(
+            std::string_view{source}, {"", "s", "i", "L", "d", "c"}));
     }
 
     constexpr std::array<const wchar_t*, 3> wide_sources{L" 42 x", L"ff",
                                                          L"[ab]"};
     for (auto source : wide_sources) {
-        expect_same_as_indexed_field<int>(std::wstring_view{source},
-                                          {"x", "d", "*^5.3", "c"});
-        expect_same_as_indexed_field<std::wstring>(std::wstring_view{source},
-                                                   {"s", "[a-z]", ".2", "d"});
+        EXPECT_TRUE(check_same_as_indexed_field<int>(std::wstring_view{source},
+                                                     {"x", "d", "*^5.3", "c"}));
+        EXPECT_TRUE(check_same_as_indexed_field<std::wstring>(
+            std::wstring_view{source}, {"s", "[a-z]", ".2", "d"}));
     }
 }
 
@@ -367,24 +386,24 @@ TEST(FormatStringTest, SpecsWithoutWidthSameAsWithLargePrecision)
     constexpr std::array<const char*, 8> sources{
         "  -123abc", "0x1F rest", "101", "", "   ", "+7", "z", "\xc3\xa4"};
     for (auto source : sources) {
-        expect_same_as_with_large_precision<int>(
-            source, {"d", "x", "b", "o", "i", "u", "r7", "L", "Ld"});
-        expect_same_as_with_large_precision<unsigned>(source,
-                                                      {"d", "x", "i", "u"});
-        expect_same_as_with_large_precision<double>(source,
-                                                    {"f", "e", "g", "a", "L"});
-        expect_same_as_with_large_precision<bool>(source, {"i"});
+        EXPECT_TRUE(check_same_as_with_large_precision<int>(
+            source, {"d", "x", "b", "o", "i", "u", "r7", "L", "Ld"}));
+        EXPECT_TRUE(check_same_as_with_large_precision<unsigned>(
+            source, {"d", "x", "i", "u"}));
+        EXPECT_TRUE(check_same_as_with_large_precision<double>(
+            source, {"f", "e", "g", "a", "L"}));
+        EXPECT_TRUE(check_same_as_with_large_precision<bool>(source, {"i"}));
     }
     constexpr std::array<const char*, 4> double_sources{"3.25e2 x", "0x1.8p1",
                                                         "inf", " -0.5"};
     for (auto source : double_sources) {
-        expect_same_as_with_large_precision<double>(source,
-                                                    {"f", "e", "g", "a", "L"});
+        EXPECT_TRUE(check_same_as_with_large_precision<double>(
+            source, {"f", "e", "g", "a", "L"}));
     }
     constexpr std::array<const char*, 4> bool_sources{"true", "1", "false x",
                                                       "  0"};
     for (auto source : bool_sources) {
-        expect_same_as_with_large_precision<bool>(source, {"i"});
+        EXPECT_TRUE(check_same_as_with_large_precision<bool>(source, {"i"}));
     }
 }
 
@@ -476,18 +495,18 @@ TEST(FormatStringTest, LiteralsAndWhitespace)
 
 TEST(FormatStringTest, LongFormatString)
 {
-    expect_value<std::string>("abcdefghijklmnopqrstuvwxyz 1 234567890",
-                              "abcdefghijklmnopqrstuvwxyz {} 23456789", "1",
-                              "0");
-    expect_value<std::string>("123456789 0 abcdefghijklmnopqrstuvwxyz",
-                              "123456789 {} abcdefghijklmnopqrstuvwxyz", "0",
-                              "");
-    expect_value<char>("abcdefghijklmnopqrstuvwxyz {}1{} 234567890",
-                       "abcdefghijklmnopqrstuvwxyz {{}}{}{{}} 23456789", '1',
-                       "0");
-    expect_value<char>("123456789 {}0{} abcdefghijklmnopqrstuvwxyz",
-                       "123456789 {{}}{}{{}} abcdefghijklmnopqrstuvwxyz", '0',
-                       "");
+    EXPECT_TRUE(check_value<std::string>(
+        "abcdefghijklmnopqrstuvwxyz 1 234567890",
+        "abcdefghijklmnopqrstuvwxyz {} 23456789", "1", "0"));
+    EXPECT_TRUE(check_value<std::string>(
+        "123456789 0 abcdefghijklmnopqrstuvwxyz",
+        "123456789 {} abcdefghijklmnopqrstuvwxyz", "0", ""));
+    EXPECT_TRUE(check_value<char>(
+        "abcdefghijklmnopqrstuvwxyz {}1{} 234567890",
+        "abcdefghijklmnopqrstuvwxyz {{}}{}{{}} 23456789", '1', "0"));
+    EXPECT_TRUE(check_value<char>(
+        "123456789 {}0{} abcdefghijklmnopqrstuvwxyz",
+        "123456789 {{}}{}{{}} abcdefghijklmnopqrstuvwxyz", '0', ""));
 }
 
 TEST(FormatStringTest, MatchLiteralInvalidEncoding)

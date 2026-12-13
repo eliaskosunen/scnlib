@@ -422,7 +422,7 @@ TEST(BoundedRangeTest, DecrementRoundTrips)
 }
 
 template <typename CharT>
-void expect_iterator_end_matches_find_bounded_end(
+testing::AssertionResult check_iterator_end_matches_find_bounded_end(
     std::basic_string_view<CharT> input)
 {
     const auto list = std::list<CharT>(input.begin(), input.end());
@@ -433,9 +433,16 @@ void expect_iterator_end_matches_find_bounded_end(
         for (auto it = range.begin(); it != range.end(); ++it) {
             ++size;
         }
-        EXPECT_EQ(size, bounded_size<field_unit::code_point>(input, max))
-            << "max: " << max << ", input size: " << input.size();
+        const auto expected_size =
+            bounded_size<field_unit::code_point>(input, max);
+        if (size != expected_size) {
+            return testing::AssertionFailure()
+                   << "max: " << max << ", input size: " << input.size()
+                   << ", iterated size: " << size
+                   << ", expected size: " << expected_size;
+        }
     }
+    return testing::AssertionSuccess();
 }
 
 TEST(BoundedRangeTest, IteratorEndMatchesFindBoundedEnd)
@@ -458,7 +465,7 @@ TEST(BoundedRangeTest, IteratorEndMatchesFindBoundedEnd)
              "a\xff\x80\x80"sv,
              "\xf0\x9f\x98\x82\x80\x80"sv,
          }) {
-        expect_iterator_end_matches_find_bounded_end(input);
+        EXPECT_TRUE(check_iterator_end_matches_find_bounded_end(input));
     }
 
     for (auto input : {u"a\U0001F602b"sv,
@@ -467,10 +474,11 @@ TEST(BoundedRangeTest, IteratorEndMatchesFindBoundedEnd)
                        u"a\xdc00\xdc00"
                        u"b"sv,
                        u"\U0001F602\xdc00"sv}) {
-        expect_iterator_end_matches_find_bounded_end(input);
+        EXPECT_TRUE(check_iterator_end_matches_find_bounded_end(input));
     }
 
-    expect_iterator_end_matches_find_bounded_end(U"a\U0001F602b"sv);
-    expect_iterator_end_matches_find_bounded_end(L"a\u00e4\U0001F602b"sv);
+    EXPECT_TRUE(check_iterator_end_matches_find_bounded_end(U"a\U0001F602b"sv));
+    EXPECT_TRUE(
+        check_iterator_end_matches_find_bounded_end(L"a\u00e4\U0001F602b"sv));
 }
 }  // namespace

@@ -198,96 +198,62 @@ TEST(IntegerTest, TrailingThsepIsNotConsumedWhenRepeated)
 }
 #endif
 
-testing::AssertionResult check_prefix_scan(std::string_view input,
-                                           std::string_view format,
-                                           std::ptrdiff_t consumed,
-                                           int value)
-{
-    auto result = scn::scan<int>(input, scn::runtime_format(format));
-    if (!result) {
-        return testing::AssertionFailure()
-               << "Scanning \"" << input << "\" with \"" << format
-               << "\" failed";
-    }
-    if (result->begin() != input.begin() + consumed) {
-        return testing::AssertionFailure()
-               << "Scanning \"" << input << "\" with \"" << format
-               << "\" consumed " << (result->begin() - input.begin())
-               << " characters, expected " << consumed;
-    }
-    if (result->value() != value) {
-        return testing::AssertionFailure()
-               << "Scanning \"" << input << "\" with \"" << format << "\" gave "
-               << result->value() << ", expected " << value;
-    }
-    return testing::AssertionSuccess();
-}
-
 TEST(IntegerTest, BinaryFollowedByDec)
 {
-    EXPECT_TRUE(check_prefix_scan("0b12", "{}", 1, 0));
-    EXPECT_TRUE(check_prefix_scan("0b12", "{:d}", 1, 0));
-    EXPECT_TRUE(check_prefix_scan("0b12", "{:i}", 3, 1));
-    EXPECT_TRUE(check_prefix_scan("0b12", "{:b}", 3, 1));
+    EXPECT_TRUE(check_value<int>("0b12", "{}", 0, "b12"));
+    EXPECT_TRUE(check_value<int>("0b12", "{:d}", 0, "b12"));
+    EXPECT_TRUE(check_value<int>("0b12", "{:i}", 1, "2"));
+    EXPECT_TRUE(check_value<int>("0b12", "{:b}", 1, "2"));
 }
 TEST(IntegerTest, BinaryNoPrefixFollowedByDec)
 {
-    EXPECT_TRUE(check_prefix_scan("12", "{}", 2, 12));
-    EXPECT_TRUE(check_prefix_scan("12", "{:d}", 2, 12));
-    EXPECT_TRUE(check_prefix_scan("12", "{:i}", 2, 12));
-    EXPECT_TRUE(check_prefix_scan("12", "{:b}", 1, 1));
+    EXPECT_TRUE(check_value<int>("12", "{}", 12, ""));
+    EXPECT_TRUE(check_value<int>("12", "{:d}", 12, ""));
+    EXPECT_TRUE(check_value<int>("12", "{:i}", 12, ""));
+    EXPECT_TRUE(check_value<int>("12", "{:b}", 1, "2"));
 }
 
 TEST(IntegerTest, OctalFollowedByDec)
 {
-    EXPECT_TRUE(check_prefix_scan("078", "{}", 3, 78));
-    EXPECT_TRUE(check_prefix_scan("078", "{:d}", 3, 78));
-    EXPECT_TRUE(check_prefix_scan("078", "{:i}", 2, 7));
-    EXPECT_TRUE(check_prefix_scan("078", "{:o}", 2, 7));
+    EXPECT_TRUE(check_value<int>("078", "{}", 78, ""));
+    EXPECT_TRUE(check_value<int>("078", "{:d}", 78, ""));
+    EXPECT_TRUE(check_value<int>("078", "{:i}", 7, "8"));
+    EXPECT_TRUE(check_value<int>("078", "{:o}", 7, "8"));
 }
 TEST(IntegerTest, OctalNoPrefixFollowedByDec)
 {
-    EXPECT_TRUE(check_prefix_scan("78", "{}", 2, 78));
-    EXPECT_TRUE(check_prefix_scan("78", "{:d}", 2, 78));
-    EXPECT_TRUE(check_prefix_scan("78", "{:i}", 2, 78));
-    EXPECT_TRUE(check_prefix_scan("78", "{:o}", 1, 7));
+    EXPECT_TRUE(check_value<int>("78", "{}", 78, ""));
+    EXPECT_TRUE(check_value<int>("78", "{:d}", 78, ""));
+    EXPECT_TRUE(check_value<int>("78", "{:i}", 78, ""));
+    EXPECT_TRUE(check_value<int>("78", "{:o}", 7, "8"));
 }
 TEST(IntegerTest, OctalLongPrefixFollowedByDec)
 {
-    EXPECT_TRUE(check_prefix_scan("0o78", "{}", 1, 0));
-    EXPECT_TRUE(check_prefix_scan("0o78", "{:d}", 1, 0));
-    EXPECT_TRUE(check_prefix_scan("0o78", "{:i}", 3, 7));
-    EXPECT_TRUE(check_prefix_scan("0o78", "{:o}", 3, 7));
+    EXPECT_TRUE(check_value<int>("0o78", "{}", 0, "o78"));
+    EXPECT_TRUE(check_value<int>("0o78", "{:d}", 0, "o78"));
+    EXPECT_TRUE(check_value<int>("0o78", "{:i}", 7, "8"));
+    EXPECT_TRUE(check_value<int>("0o78", "{:o}", 7, "8"));
 }
 
 TEST(IntegerTest, HexFollowedByNonDigit)
 {
-    EXPECT_TRUE(check_prefix_scan("0xfg", "{}", 1, 0));
-    EXPECT_TRUE(check_prefix_scan("0xfg", "{:d}", 1, 0));
-    EXPECT_TRUE(check_prefix_scan("0xfg", "{:i}", 3, 0xf));
-    EXPECT_TRUE(check_prefix_scan("0xfg", "{:x}", 3, 0xf));
-}
-testing::AssertionResult check_scan_fails(std::string_view input,
-                                          std::string_view format)
-{
-    if (scn::scan<int>(input, scn::runtime_format(format))) {
-        return testing::AssertionFailure()
-               << "Scanning \"" << input << "\" with \"" << format
-               << "\" succeeded, expected failure";
-    }
-    return testing::AssertionSuccess();
+    EXPECT_TRUE(check_value<int>("0xfg", "{}", 0, "xfg"));
+    EXPECT_TRUE(check_value<int>("0xfg", "{:d}", 0, "xfg"));
+    EXPECT_TRUE(check_value<int>("0xfg", "{:i}", 0xf, "g"));
+    EXPECT_TRUE(check_value<int>("0xfg", "{:x}", 0xf, "g"));
 }
 TEST(IntegerTest, HexNoPrefixFollowedByNonDigit)
 {
-    EXPECT_TRUE(check_prefix_scan("fg", "{:x}", 1, 0xf));
-    EXPECT_TRUE(check_scan_fails("fg", "{}"));
-    EXPECT_TRUE(check_scan_fails("fg", "{:d}"));
-    EXPECT_TRUE(check_scan_fails("fg", "{:i}"));
+    EXPECT_TRUE(check_value<int>("fg", "{:x}", 0xf, "g"));
+    constexpr auto invalid_value = scn::scan_error::invalid_scanned_value;
+    EXPECT_TRUE(check_error<int>("fg", "{}", invalid_value));
+    EXPECT_TRUE(check_error<int>("fg", "{:d}", invalid_value));
+    EXPECT_TRUE(check_error<int>("fg", "{:i}", invalid_value));
 }
 
 TEST(IntegerTest, UppercasePrefix)
 {
-    EXPECT_TRUE(check_prefix_scan("0X1F", "{:i}", 4, 0x1f));
+    EXPECT_TRUE(check_value<int>("0X1F", "{:i}", 0x1f, ""));
 }
 
 // Only letters match case-insensitively in a base prefix.
@@ -295,11 +261,8 @@ TEST(IntegerTest, UppercasePrefix)
 // so it doesn't match the '0' of the prefix.
 TEST(IntegerTest, PrefixDigitIsNotCaseFolded)
 {
-    EXPECT_THAT(scn::scan<int>("\x10x1f", "{:i}"),
-                FailedWith(scn::scan_error::invalid_scanned_value));
-    const auto input = make_non_contiguous("\x10x1f");
-    EXPECT_THAT(scn::scan<int>(input, "{:i}"),
-                FailedWith(scn::scan_error::invalid_scanned_value));
+    EXPECT_TRUE(check_error<int>("\x10x1f", "{:i}",
+                                 scn::scan_error::invalid_scanned_value));
 }
 
 // A wide character isn't matched to a prefix letter by its low byte alone.

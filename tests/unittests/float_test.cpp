@@ -203,18 +203,12 @@ testing::AssertionResult check_stops_before_exponent(std::string_view format,
 // the exponent is invalid, and the value ends before the 'p'.
 TEST(FloatTest, HexFloatExponentWithTwoSigns)
 {
-    EXPECT_TRUE(check_stops_before_exponent("{}", "0x1p+-1"));
-    EXPECT_TRUE(check_stops_before_exponent("{}", "0x1p-+1"));
-    EXPECT_TRUE(check_stops_before_exponent("{}", "0x1p--1"));
-    EXPECT_TRUE(check_stops_before_exponent("{:a}", "0x1p+-1"));
-    EXPECT_TRUE(check_stops_before_exponent("{:a}", "0x1p-+1"));
-    EXPECT_TRUE(check_stops_before_exponent("{:a}", "0x1p--1"));
-
-    const auto deque_source = make_non_contiguous("0x1p+-1");
-    const auto deque_result = scn::scan<double>(deque_source, "{}");
-    ASSERT_THAT(deque_result, Succeeded());
-    EXPECT_DOUBLE_EQ(deque_result->value(), 1.0);
-    EXPECT_EQ(std::distance(deque_source.begin(), deque_result->begin()), 3);
+    EXPECT_TRUE(check_value<double>("0x1p+-1", "{}", 1.0, "p+-1"));
+    EXPECT_TRUE(check_value<double>("0x1p-+1", "{}", 1.0, "p-+1"));
+    EXPECT_TRUE(check_value<double>("0x1p--1", "{}", 1.0, "p--1"));
+    EXPECT_TRUE(check_value<double>("0x1p+-1", "{:a}", 1.0, "p+-1"));
+    EXPECT_TRUE(check_value<double>("0x1p-+1", "{:a}", 1.0, "p-+1"));
+    EXPECT_TRUE(check_value<double>("0x1p--1", "{:a}", 1.0, "p--1"));
 
     // A valid exponent is read in full, also when a second exponent follows
     const std::string_view valid = "0x1p+1 0x1p+-1";
@@ -309,30 +303,35 @@ TEST(FloatTest, EmptyInput)
 
 TEST(FloatTest, ErrorMessagesDontNameBackend)
 {
-    const auto expect_neutral = [](const scn::scan_error& error) {
+    const auto check_neutral = [](const scn::scan_error& error) {
         const std::string_view msg = error.msg();
-        EXPECT_EQ(msg.find("fast_float"), std::string_view::npos) << msg;
-        EXPECT_EQ(msg.find("from_chars"), std::string_view::npos) << msg;
-        EXPECT_EQ(msg.find("strtod"), std::string_view::npos) << msg;
+        for (const auto backend : {"fast_float", "from_chars", "strtod"}) {
+            if (msg.find(backend) != std::string_view::npos) {
+                return testing::AssertionFailure()
+                       << "The error message names the backend " << backend
+                       << ": " << msg;
+            }
+        }
+        return testing::AssertionSuccess();
     };
 
     auto too_large = scn::scan<double>("1e999999999999", "{}");
     ASSERT_THAT(too_large,
                 FailedWith(scn::scan_error::value_positive_overflow));
-    expect_neutral(too_large.error());
+    EXPECT_TRUE(check_neutral(too_large.error()));
 
     auto too_small = scn::scan<double>("1e-999999999999", "{}");
     ASSERT_THAT(too_small,
                 FailedWith(scn::scan_error::value_positive_underflow));
-    expect_neutral(too_small.error());
+    EXPECT_TRUE(check_neutral(too_small.error()));
 
     auto invalid = scn::scan<double>(".", "{}");
     ASSERT_THAT(invalid, Failed());
-    expect_neutral(invalid.error());
+    EXPECT_TRUE(check_neutral(invalid.error()));
 
     auto no_exponent = scn::scan<double>("1.5", scn::runtime_format("{:e}"));
     ASSERT_THAT(no_exponent, Failed());
-    expect_neutral(no_exponent.error());
+    EXPECT_TRUE(check_neutral(no_exponent.error()));
 }
 
 // Depending on the character and float type, these are parsed by fast_float,
@@ -346,17 +345,28 @@ TEST(FloatTest, ErrorMessagesAreTheSameForEveryBackend)
         ASSERT_THAT(reference, FailedWith(expected_code)) << input;
         const std::string_view expected_msg = reference.error().msg();
 
-        const auto expect_same = [&](const auto& result, const char* label) {
-            ASSERT_THAT(result, FailedWith(expected_code))
-                << input << " (" << label << ")";
-            EXPECT_EQ(std::string_view{result.error().msg()}, expected_msg)
-                << input << " (" << label << ")";
+        const auto check_same = [&](const auto& result, const char* label) {
+            if (auto failure = check_that(result, FailedWith(expected_code));
+                !failure) {
+                return failure << "\n  Input: " << input << " (" << label
+                               << ")";
+            }
+            if (auto failure =
+                    check_that(std::string_view{result.error().msg()},
+                               testing::Eq(expected_msg));
+                !failure) {
+                return failure << "\n  Input: " << input << " (" << label
+                               << ")";
+            }
+            return testing::AssertionSuccess();
         };
-        expect_same(scn::scan<float>(input, "{}"), "float");
-        expect_same(scn::scan<long double>(input, "{}"), "long double");
-        expect_same(scn::scan<double>(wide_input, L"{}"), "wchar_t double");
-        expect_same(scn::scan<long double>(wide_input, L"{}"),
-                    "wchar_t long double");
+        EXPECT_TRUE(check_same(scn::scan<float>(input, "{}"), "float"));
+        EXPECT_TRUE(
+            check_same(scn::scan<long double>(input, "{}"), "long double"));
+        EXPECT_TRUE(
+            check_same(scn::scan<double>(wide_input, L"{}"), "wchar_t double"));
+        EXPECT_TRUE(check_same(scn::scan<long double>(wide_input, L"{}"),
+                               "wchar_t long double"));
     };
 
     check("1e999999999", scn::scan_error::value_positive_overflow);

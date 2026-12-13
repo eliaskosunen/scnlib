@@ -370,10 +370,11 @@ TEST(CustomTypeTest, VariantWrapperWithIntegerFormat)
 
 TEST(CustomTypeTest, VariantWrapperWithFormats)
 {
-    expect_value<variant_wrapper>("123", "{:i}", {123}, "");
-    expect_value<variant_wrapper>("123", "{:c}", {'1'}, "23");
-    expect_value<variant_wrapper>("123", "{:f}", {123.0}, "");
-    expect_value<variant_wrapper>("123", "{:s}", {std::string{"123"}}, "");
+    EXPECT_TRUE(check_value<variant_wrapper>("123", "{:i}", {123}, ""));
+    EXPECT_TRUE(check_value<variant_wrapper>("123", "{:c}", {'1'}, "23"));
+    EXPECT_TRUE(check_value<variant_wrapper>("123", "{:f}", {123.0}, ""));
+    EXPECT_TRUE(
+        check_value<variant_wrapper>("123", "{:s}", {std::string{"123"}}, ""));
 }
 
 TEST(CustomTypeTest, VariantWrapperInvalidFormat)
