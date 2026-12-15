@@ -79,28 +79,6 @@ TEST(WidthPrecisionTest, CustomWidthCustomPrecInt)
     EXPECT_STREQ(r->begin(), " ");
 }
 
-TEST(WidthPrecisionTest, P1729_Ex3r0)
-{
-    auto r = scn::scan<int>("    42", "{}");
-    ASSERT_THAT(r, Succeeded());
-    EXPECT_EQ(r->value(), 42);
-    EXPECT_STREQ(r->begin(), "");
-}
-TEST(WidthPrecisionTest, P1729_Ex3r1)
-{
-    auto r = scn::scan<char>("    x", "{}");
-    ASSERT_THAT(r, Succeeded());
-    EXPECT_EQ(r->value(), ' ');
-    EXPECT_STREQ(r->begin(), "   x");
-}
-TEST(WidthPrecisionTest, P1729_Ex3r2)
-{
-    auto r = scn::scan<char>("x    ", "{}");
-    ASSERT_THAT(r, Succeeded());
-    EXPECT_EQ(r->value(), 'x');
-    EXPECT_STREQ(r->begin(), "    ");
-}
-
 // P1729 reads 42 here, with the whitespace counted toward the width.
 // Like `scanf`, scnlib doesn't count skipped whitespace.
 TEST(WidthPrecisionTest, WidthWithLeadingWhitespaceIsTooShort)

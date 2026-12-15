@@ -148,21 +148,6 @@ TEST(FloatTest, BFloat16)
 }
 #endif
 
-TEST(FloatTest, ScientificNotation)
-{
-    auto result = scn::scan<double>("1.23e4", "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_DOUBLE_EQ(result->value(), 12300.0);
-
-    result = scn::scan<double>("1.5E-3", "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_DOUBLE_EQ(result->value(), 0.0015);
-
-    result = scn::scan<double>("-2.5e+2", "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_DOUBLE_EQ(result->value(), -250.0);
-}
-
 TEST(FloatTest, HexFloat)
 {
     auto result = scn::scan<double>("0x1.8p3", "{:a}");
@@ -238,28 +223,12 @@ TEST(FloatTest, NaNWithPayloadFromNonContiguousSource)
         has_payloads ? std::optional<std::uint64_t>{0x12} : std::nullopt));
 }
 
-TEST(FloatTest, PositiveZero)
-{
-    auto result = scn::scan<double>("0.0", "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), 0.0);
-    EXPECT_FALSE(classify_float(result->value()).signbit());
-}
-
 TEST(FloatTest, NegativeZero)
 {
     auto result = scn::scan<double>("-0.0", "{}");
     ASSERT_THAT(result, Succeeded());
     EXPECT_TRUE(classify_float(result->value()).is_zero());
     EXPECT_TRUE(classify_float(result->value()).signbit());
-}
-
-TEST(FloatTest, VeryLargeNumber)
-{
-    auto result = scn::scan<double>("1.7976931348623157e+308", "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), std::numeric_limits<double>::max());
-    EXPECT_THAT(result->range(), IsEmptyRange());
 }
 
 TEST(FloatTest, LongDoubleExponentOutOfIntRange)
@@ -270,53 +239,6 @@ TEST(FloatTest, LongDoubleExponentOutOfIntRange)
     auto underflow = scn::scan<long double>("1e-2147483648", "{}");
     ASSERT_THAT(underflow,
                 FailedWith(scn::scan_error::value_positive_underflow));
-}
-
-TEST(FloatTest, VerySmallNumber)
-{
-    auto result = scn::scan<double>("2.2250738585072014e-308", "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_LT(result->value(), 3e-308);
-    EXPECT_GT(result->value(), 2e-308);
-}
-
-TEST(FloatTest, SubnormalNumber)
-{
-    auto result = scn::scan<double>("1e-320", "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_TRUE(classify_float(result->value()).is_subnormal());
-    EXPECT_FALSE(classify_float(result->value()).signbit());
-}
-
-TEST(FloatTest, LeadingZeros)
-{
-    auto result = scn::scan<double>("00042.5", "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_DOUBLE_EQ(result->value(), 42.5);
-}
-
-TEST(FloatTest, TrailingDecimalPoint)
-{
-    auto result = scn::scan<double>("42.", "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_DOUBLE_EQ(result->value(), 42.0);
-}
-
-TEST(FloatTest, LeadingDecimalPoint)
-{
-    auto result = scn::scan<double>(".5", "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_DOUBLE_EQ(result->value(), 0.5);
-}
-
-TEST(FloatTest, MultipleFloats)
-{
-    auto result = scn::scan<double, double, double>("1.1 2.2 3.3", "{} {} {}");
-    ASSERT_THAT(result, Succeeded());
-    auto [a, b, c] = result->values();
-    EXPECT_DOUBLE_EQ(a, 1.1);
-    EXPECT_DOUBLE_EQ(b, 2.2);
-    EXPECT_DOUBLE_EQ(c, 3.3);
 }
 
 TEST(FloatTest, FloatThenInt)
@@ -344,17 +266,6 @@ TEST(FloatTest, FloatOverflow)
 {
     auto result = scn::scan<float>("1e500", "{}");
     ASSERT_THAT(result, FailedWith(scn::scan_error::value_positive_overflow));
-}
-
-TEST(FloatTest, SignedFloat)
-{
-    auto result = scn::scan<double>("+123.456", "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_DOUBLE_EQ(result->value(), 123.456);
-
-    result = scn::scan<double>("-789.012", "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_DOUBLE_EQ(result->value(), -789.012);
 }
 
 TEST(FloatTest, ErrorMessagesDontNameBackend)

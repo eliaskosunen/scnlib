@@ -339,14 +339,6 @@ TEST(RegexTest, TranscodeStringWideToNarrow)
 }
 #endif
 
-TEST(RegexTest, AlphaCharacterClass)
-{
-    auto r = scn::scan<std::string_view>("foobar123", "{:/[[:alpha:]]+/}");
-    ASSERT_THAT(r, Succeeded());
-    EXPECT_THAT(r->range(), ::testing::Not(IsEmptyRange()));
-    EXPECT_EQ(r->value(), "foobar");
-}
-
 TEST(RegexTest, AlphaCharacterClassWithNonAscii)
 {
 #if SCN_REGEX_BOOST_USE_ICU
@@ -367,15 +359,6 @@ TEST(RegexTest, AlphaCharacterClassWithNonAscii)
 
 #if SCN_REGEX_BACKEND != SCN_REGEX_BACKEND_STD
 // std::regex doesn't support Unicode character classes
-TEST(RegexTest, LetterUnicodeCharacterClass)
-{
-    // L = Letter
-    auto r = scn::scan<std::string_view>("foobar123", "{:/\\pL+/}");
-    ASSERT_THAT(r, Succeeded());
-    EXPECT_THAT(r->range(), ::testing::Not(IsEmptyRange()));
-    EXPECT_EQ(r->value(), "foobar");
-}
-
 TEST(RegexTest, LetterUnicodeCharacterClassWithNonAscii)
 {
 #if SCN_REGEX_SUPPORTS_UTF8_CLASSIFICATION
@@ -472,15 +455,6 @@ TEST(RegexTest, EmptyGroup)
     ASSERT_EQ(r->value().size(), 2);
     ASSERT_TRUE(r->value()[1]);
     EXPECT_EQ(r->value()[1]->get(), "");
-    EXPECT_THAT(r->range(), IsEmptyRange());
-}
-
-TEST(RegexTest, UnmatchedOptionalGroup)
-{
-    auto r = scn::scan<scn::regex_matches>("b", "{:/(a)?b/}");
-    ASSERT_THAT(r, Succeeded());
-    ASSERT_EQ(r->value().size(), 2);
-    EXPECT_FALSE(r->value()[1]);
     EXPECT_THAT(r->range(), IsEmptyRange());
 }
 

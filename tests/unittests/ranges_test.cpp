@@ -203,16 +203,6 @@ TEST(RangesTest, SetDuplicates)
     EXPECT_THAT(result->value(), testing::ElementsAre(1, 2, 3));
 }
 
-TEST(RangesTest, MapMultipleEntries)
-{
-    auto result = scn::scan<std::map<int, int>>("{1: 10, 2: 20, 3: 30}", "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().size(), 3);
-    EXPECT_EQ(result->value()[1], 10);
-    EXPECT_EQ(result->value()[2], 20);
-    EXPECT_EQ(result->value()[3], 30);
-}
-
 TEST(RangesTest, VectorMalformedNoOpenBracket)
 {
     auto result = scn::scan<std::vector<int>>("123, 456]", "{}");

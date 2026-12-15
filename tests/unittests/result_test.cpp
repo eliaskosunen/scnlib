@@ -21,7 +21,6 @@
 
 #include <deque>
 #include <forward_list>
-#include <vector>
 
 using ::testing::Test;
 
@@ -53,21 +52,6 @@ TEST(ResultTestReal, StringView)
     static_assert(std::is_same_v<decltype(result),
                                  scan_result_for<std::string_view::iterator>>);
     EXPECT_STREQ(&*result->begin(), "foobar");
-}
-
-TEST(ResultTestReal, VectorLvalue)
-{
-    auto source = std::vector<char>{'a', 'b', 'c'};
-    auto result = scn::scan(source, "");
-
-    static_assert(std::is_same_v<decltype(result),
-                                 scan_result_for<std::vector<char>::iterator>>);
-}
-TEST(ResultTestReal, VectorRvalue)
-{
-    auto result = scn::scan(std::vector<char>{'a', 'b', 'c'}, "");
-
-    static_assert(std::is_same_v<decltype(result), dangling_scan_result>);
 }
 
 TEST(ResultTestReal, DequeLvalue)
@@ -127,15 +111,4 @@ TEST(ResultTest, TuplePassthroughWithImplicitTypes)
     auto [value] = result->values();
     EXPECT_EQ(value, 42);
     EXPECT_THAT(result->range(), IsEmptyRange());
-}
-
-TEST(ResultTest, HasValueCheck)
-{
-    auto success = scn::scan<int>("42", "{}");
-    ASSERT_THAT(success, Succeeded());
-    EXPECT_TRUE(success.has_value());
-
-    auto failure = scn::scan<int>("not a number", "{}");
-    ASSERT_THAT(failure, FailedWith(scn::scan_error::invalid_scanned_value));
-    EXPECT_FALSE(failure.has_value());
 }

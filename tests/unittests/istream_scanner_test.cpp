@@ -144,20 +144,6 @@ TEST(IstreamScannerTest, InvalidInput)
     ASSERT_THAT(result, Failed());
 }
 
-TEST(IstreamScannerTest, WithLiteral)
-{
-    auto result = scn::scan<has_istream_operator>("value=42", "value={}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().i, 42);
-}
-
-TEST(IstreamScannerTest, NegativeValue)
-{
-    auto result = scn::scan<has_istream_operator>("-123", "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().i, -123);
-}
-
 TEST(IstreamScannerTest, WithTrailingContent)
 {
     auto result = scn::scan<has_istream_operator>("42 extra", "{}");

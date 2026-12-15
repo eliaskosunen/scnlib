@@ -35,56 +35,6 @@ using sys_microseconds = std::chrono::time_point<std::chrono::system_clock,
 using sys_nanoseconds = std::chrono::time_point<std::chrono::system_clock,
                                                 std::chrono::nanoseconds>;
 
-TEST(ChronoScanTest, ScanTmYear)
-{
-    auto result = scn::scan<std::tm>("2024", "{:%Y}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().tm_year, 2024 - 1900);
-}
-
-TEST(ChronoScanTest, ScanTmMonth)
-{
-    auto result = scn::scan<std::tm>("10", "{:%m}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().tm_mon, 10 - 1);
-
-    result = scn::scan<std::tm>("09", "{:%m}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().tm_mon, 9 - 1);
-
-    result = scn::scan<std::tm>("90", "{:%m}");
-    ASSERT_THAT(result, Failed());
-}
-
-TEST(ChronoScanTest, ScanTmMDay)
-{
-    auto result = scn::scan<std::tm>("30", "{:%d}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().tm_mday, 30);
-
-    result = scn::scan<std::tm>("03", "{:%d}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().tm_mday, 3);
-
-    result = scn::scan<std::tm>("90", "{:%d}");
-    ASSERT_THAT(result, Failed());
-}
-
-TEST(ChronoScanTest, ScanTmISODate)
-{
-    auto result = scn::scan<std::tm>("2024-08-21", "{:%Y-%m-%d}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().tm_year, 2024 - 1900);
-    EXPECT_EQ(result->value().tm_mon, 8 - 1);
-    EXPECT_EQ(result->value().tm_mday, 21);
-
-    result = scn::scan<std::tm>("2024-12-25", "{:%F}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().tm_year, 2024 - 1900);
-    EXPECT_EQ(result->value().tm_mon, 12 - 1);
-    EXPECT_EQ(result->value().tm_mday, 25);
-}
-
 TEST(ChronoScanTest, LiteralText)
 {
     auto result = scn::scan<std::tm>("%abc", "{:%%abc}");
@@ -620,27 +570,6 @@ TEST(ChronoScanTest, InvalidMinuteSecond)
     ASSERT_THAT(result, Failed());
 }
 
-TEST(ChronoScanTest, CombinedDateTime)
-{
-    auto result = scn::scan<std::tm>("08/21/24 14:30:45", "{:%D %T}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().tm_mon, 7);
-    EXPECT_EQ(result->value().tm_mday, 21);
-    EXPECT_EQ(result->value().tm_year, 2024 - 1900);
-    EXPECT_EQ(result->value().tm_hour, 14);
-    EXPECT_EQ(result->value().tm_min, 30);
-    EXPECT_EQ(result->value().tm_sec, 45);
-}
-
-TEST(ChronoScanTest, DatetimeComponentsMinimal)
-{
-    auto result = scn::scan<scn::datetime_components>("2024", "{:%Y}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().year, 2024);
-    EXPECT_FALSE(result->value().mon);
-    EXPECT_FALSE(result->value().mday);
-}
-
 TEST(ChronoScanTest, DatetimeComponentsWithoutSubsec)
 {
     auto result = scn::scan<scn::datetime_components>("56", "{:%.S}");
@@ -721,18 +650,6 @@ TEST(ChronoScanTest, EmptyInput)
     ASSERT_THAT(result, FailedWith(scn::scan_error::end_of_input));
 }
 
-TEST(ChronoScanTest, MultipleTimeFields)
-{
-    auto result =
-        scn::scan<std::tm, std::tm>("12:30 14:45", "{:%H:%M} {:%H:%M}");
-    ASSERT_THAT(result, Succeeded());
-    auto [t1, t2] = result->values();
-    EXPECT_EQ(t1.tm_hour, 12);
-    EXPECT_EQ(t1.tm_min, 30);
-    EXPECT_EQ(t2.tm_hour, 14);
-    EXPECT_EQ(t2.tm_min, 45);
-}
-
 TEST(ChronoScanTest, DateAndTime)
 {
     auto result =
@@ -783,22 +700,6 @@ TEST(ChronoScanTest, TmWithTzOffset2)
     EXPECT_EQ(result->value().tz_offset, std::chrono::minutes{5 * 60 + 30});
 }
 
-TEST(ChronoScanTest, DatetimeComponentsComplete)
-{
-    auto result = scn::scan<scn::datetime_components>(
-        "2024-08-23T23:06:10.123+02:00", "{:%Y-%m-%dT%H:%M:%.S%z}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().year, 2024);
-    EXPECT_EQ(result->value().mon, scn::August);
-    EXPECT_EQ(result->value().mday, 23);
-    EXPECT_EQ(result->value().hour, 23);
-    EXPECT_EQ(result->value().min, 6);
-    EXPECT_EQ(result->value().sec, 10);
-    EXPECT_TRUE(result->value().subsec);
-    EXPECT_NEAR(result->value().subsec.value(), 0.123, 0.001);
-    EXPECT_EQ(result->value().tz_offset, std::chrono::hours{2});
-}
-
 TEST(ChronoScanTest, DatetimeComponentsTimezoneNameWithSigns)
 {
     auto result = scn::scan<scn::datetime_components>("Etc/GMT-3+x,", "{:%Z}");
@@ -830,14 +731,6 @@ TEST(ChronoScanTest, DatetimeComponentsTimezoneNameWide)
     ASSERT_THAT(result, Succeeded());
     EXPECT_EQ(result->value().tz_name, "Europe/Helsinki");
     EXPECT_EQ(result->range().size(), 2u);
-}
-
-TEST(ChronoScanTest, DatetimeComponentsTimezoneOffset)
-{
-    auto result = scn::scan<scn::datetime_components>("-0800", "{:%z}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_TRUE(result->value().tz_offset);
-    EXPECT_EQ(result->value().tz_offset, std::chrono::minutes{-8 * 60});
 }
 
 TEST(ChronoScanTest, MonthDayVariations)

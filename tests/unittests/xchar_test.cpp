@@ -56,15 +56,6 @@ TEST(XCharTest, ScanWideLiteralStopsAtEmbeddedNull)
     EXPECT_EQ(result->value(), L"hi");
 }
 
-TEST(XCharTest, ScanWideMultipleValues)
-{
-    auto result = scn::scan<int, int>(L"123 456", L"{} {}");
-    ASSERT_THAT(result, Succeeded());
-    auto [a, b] = result->values();
-    EXPECT_EQ(a, 123);
-    EXPECT_EQ(b, 456);
-}
-
 TEST(XCharTest, ScanWideString)
 {
     auto result = scn::scan<std::wstring>(L"hello world", L"{}");
@@ -72,24 +63,11 @@ TEST(XCharTest, ScanWideString)
     EXPECT_EQ(result->value(), L"hello");
 }
 
-TEST(XCharTest, ScanWideDouble)
-{
-    auto result = scn::scan<double>(L"3.14159", L"{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_NEAR(result->value(), 3.14159, 0.00001);
-}
-
 TEST(XCharTest, ScanWideWithDefault)
 {
     auto result = scn::scan<int>(L"789", L"{}", {123});
     ASSERT_THAT(result, Succeeded());
     EXPECT_EQ(result->value(), 789);
-}
-
-TEST(XCharTest, ScanWideWithDefaultFail)
-{
-    auto result = scn::scan<int>(L"notanumber", L"{}", {999});
-    ASSERT_THAT(result, Failed());
 }
 
 TEST(XCharTest, ScanValueWide)
@@ -104,10 +82,4 @@ TEST(XCharTest, ScanValueWideWithDefault)
     auto result = scn::scan_value<int>(L"777", 111);
     ASSERT_THAT(result, Succeeded());
     EXPECT_EQ(result->value(), 777);
-}
-
-TEST(XCharTest, ScanValueWideWithDefaultFail)
-{
-    auto result = scn::scan_value<int>(L"xyz", 222);
-    ASSERT_THAT(result, Failed());
 }

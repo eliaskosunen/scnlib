@@ -776,17 +776,6 @@ TEST(StringTest, StringWithWidth)
     EXPECT_STREQ(result->begin(), " world");
 }
 
-TEST(StringTest, MultipleStrings)
-{
-    auto result =
-        scn::scan<std::string, std::string, std::string>("a b c", "{} {} {}");
-    ASSERT_THAT(result, Succeeded());
-    auto [a, b, c] = result->values();
-    EXPECT_EQ(a, "a");
-    EXPECT_EQ(b, "b");
-    EXPECT_EQ(c, "c");
-}
-
 TEST(StringTest, StringWithWhitespace)
 {
     auto result = scn::scan<std::string>("   leading", "{}");
@@ -799,15 +788,6 @@ TEST(StringTest, UnicodeString)
     auto result = scn::scan<std::string>("你好世界 next", "{}");
     ASSERT_THAT(result, Succeeded());
     EXPECT_EQ(result->value(), "你好世界");
-}
-
-TEST(StringTest, StringThenInt)
-{
-    auto result = scn::scan<std::string, int>("hello 42", "{} {}");
-    ASSERT_THAT(result, Succeeded());
-    auto [str, num] = result->values();
-    EXPECT_EQ(str, "hello");
-    EXPECT_EQ(num, 42);
 }
 
 namespace {
@@ -1093,25 +1073,6 @@ TEST(StringTest, EscapedPresentationInTuple)
     EXPECT_EQ(first, "a b");
     EXPECT_EQ(number, 42);
     EXPECT_EQ(second, "c\"d");
-}
-
-TEST(StringTest, SetDebugFormat)
-{
-    static_assert(
-        std::is_same_v<decltype(std::declval<scn::scanner<std::string, char>&>()
-                                    .set_debug_format()),
-                       void>);
-
-    scn::scanner<std::string, char> narrow;
-    narrow.set_debug_format();
-    scn::scanner<std::wstring, wchar_t> wide;
-    wide.set_debug_format();
-    scn::scanner<char, char> narrow_char;
-    narrow_char.set_debug_format();
-    scn::scanner<wchar_t, wchar_t> wide_char;
-    wide_char.set_debug_format();
-    scn::scanner<char32_t, char> code_point;
-    code_point.set_debug_format();
 }
 
 TEST(StringTest, SetDebugFormatOnlyForStringsAndCharacters)

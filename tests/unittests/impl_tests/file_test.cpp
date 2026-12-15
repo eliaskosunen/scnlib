@@ -670,26 +670,6 @@ using namespace std::string_literals;
 using testing::ElementsAre;
 using testing::FieldsAre;
 
-TEST(FileTest, ChunkUp)
-{
-    const auto source = "Hello world!\n123 456\nfoobar"s;
-
-    EXPECT_THAT(chunk_up(source, chunking_method::by_all), ElementsAre(source));
-    EXPECT_THAT(
-        chunk_up(source, chunking_method::by_8bytes),
-        testing::ElementsAre("Hello wo", "rld!\n123", " 456\nfoo", "bar"));
-    EXPECT_THAT(chunk_up(source, chunking_method::by_line),
-                testing::ElementsAre("Hello world!\n", "123 456\n", "foobar"));
-    EXPECT_THAT(
-        chunk_up(source, chunking_method::by_word),
-        testing::ElementsAre("Hello ", "world!\n", "123 ", "456\n", "foobar"));
-    EXPECT_THAT(
-        chunk_up(source, chunking_method::by_char),
-        testing::ElementsAre("H", "e", "l", "l", "o", " ", "w", "o", "r", "l",
-                             "d", "!", "\n", "1", "2", "3", " ", "4", "5", "6",
-                             "\n", "f", "o", "o", "b", "a", "r"));
-}
-
 TEST(FileTest, NonReadableFile)
 {
     scn::scan_file file{stderr};

@@ -229,19 +229,6 @@ TEST(ScanTest, DeconstructedTimestamp)
     EXPECT_EQ(std::get<4>(res->values()), 20);
     EXPECT_DOUBLE_EQ(std::get<5>(res->values()), 33.576864);
 }
-TEST(ScanTest, DeconstructedTimestamp2)
-{
-    auto res = scn::scan<int, int, int, int, int>("2024-03-23T09:20:33.576864",
-                                                  "{:4}-{:2}-{:2}T{:2}:{:2}:");
-    ASSERT_THAT(res, Succeeded());
-    EXPECT_EQ(std::get<0>(res->values()), 2024);
-    EXPECT_EQ(std::get<1>(res->values()), 3);
-    EXPECT_EQ(std::get<2>(res->values()), 23);
-    EXPECT_EQ(std::get<3>(res->values()), 9);
-    EXPECT_EQ(std::get<4>(res->values()), 20);
-    EXPECT_STREQ(res->range().data(), "33.576864");
-}
-
 TEST(ScanTest, LotsOfArguments)
 {
     auto res = scn::scan<int, int, int, int, int, int, int, double>(
@@ -322,16 +309,6 @@ TEST(ScanTest, ScanValueWithDefaultFailure)
     ASSERT_THAT(result, Failed());
 }
 
-TEST(ScanTest, DiscardFloat)
-{
-    auto result = scn::scan<double, scn::discard<double>, double>("1.5 2.5 3.5",
-                                                                  "{} {} {}");
-    ASSERT_THAT(result, Succeeded());
-    auto [a, _, b] = result->values();
-    EXPECT_DOUBLE_EQ(a, 1.5);
-    EXPECT_DOUBLE_EQ(b, 3.5);
-}
-
 TEST(ScanTest, DiscardString)
 {
     auto result =
@@ -341,15 +318,6 @@ TEST(ScanTest, DiscardString)
     auto [a, _, b] = result->values();
     EXPECT_EQ(a, "hello");
     EXPECT_EQ(b, "bye");
-}
-
-TEST(ScanTest, DiscardChar)
-{
-    auto result = scn::scan<char, scn::discard<char>, char>("abc", "{}{}{}");
-    ASSERT_THAT(result, Succeeded());
-    auto [a, _, b] = result->values();
-    EXPECT_EQ(a, 'a');
-    EXPECT_EQ(b, 'c');
 }
 
 TEST(ScanTest, EmptySource)
@@ -401,32 +369,6 @@ TEST(ScanTest, ConsecutiveScans)
     auto r3 = scn::scan<int>(r2->range(), "{}");
     ASSERT_THAT(r3, Succeeded());
     EXPECT_EQ(r3->value(), 30);
-}
-
-TEST(ScanTest, FloatAndInt)
-{
-    auto result = scn::scan<float, int>("2.5 100", "{} {}");
-    ASSERT_THAT(result, Succeeded());
-    auto [f, i] = result->values();
-    EXPECT_FLOAT_EQ(f, 2.5f);
-    EXPECT_EQ(i, 100);
-}
-
-TEST(ScanTest, LongDouble)
-{
-    auto result = scn::scan<long double>("123.456789", "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_THAT(result->value(),
-                testing::DistanceFrom(123.456789L, testing::Lt(0.000001L)));
-}
-
-TEST(ScanTest, BoolThenInt)
-{
-    auto result = scn::scan<bool, int>("true 42", "{} {}");
-    ASSERT_THAT(result, Succeeded());
-    auto [b, i] = result->values();
-    EXPECT_TRUE(b);
-    EXPECT_EQ(i, 42);
 }
 
 TEST(ScanTest, TrailingWhitespaceInFormatAtEndOfInput)

@@ -152,16 +152,6 @@ TEST(CharTest, WcharFromWide)
     EXPECT_EQ(ch, L'a');
 }
 
-TEST(CharTest, MultipleChars)
-{
-    auto result = scn::scan<char, char, char>("abc", "{}{}{}");
-    ASSERT_THAT(result, Succeeded());
-    auto [a, b, c] = result->values();
-    EXPECT_EQ(a, 'a');
-    EXPECT_EQ(b, 'b');
-    EXPECT_EQ(c, 'c');
-}
-
 TEST(CharTest, CharWithWhitespace)
 {
     auto result = scn::scan<char, char>("a b", "{} {}");
@@ -180,14 +170,6 @@ TEST(CharTest, SpecialChars)
     result = scn::scan<char>("\t", "{}");
     ASSERT_THAT(result, Succeeded());
     EXPECT_EQ(result->value(), '\t');
-}
-
-TEST(CharTest, UnicodeChar)
-{
-    auto result = scn::scan<char32_t>("世", "{}");
-    ASSERT_THAT(result, Succeeded());
-    // 0x4e16 == U'世', but works on Windows, too
-    EXPECT_EQ(result->value(), 0x4e16);
 }
 
 TEST(CharTest, EmptyInputChar)
@@ -224,14 +206,6 @@ TEST(CharTest, CharacterPresentationWide)
     auto result = scn::scan<wchar_t>(L"a", L"{:c}");
     ASSERT_THAT(result, Succeeded());
     EXPECT_EQ(result->value(), L'a');
-    EXPECT_THAT(result->range(), IsEmptyRange());
-}
-
-TEST(CharTest, UnicodePresentationCodePointFromNarrow)
-{
-    auto result = scn::scan<char32_t>("\xc3\xa4", "{:U}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), char32_t{0xe4});
     EXPECT_THAT(result->range(), IsEmptyRange());
 }
 

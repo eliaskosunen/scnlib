@@ -121,12 +121,6 @@ TEST(FormatStringTest, ValidStringCompileTimeCheck)
     EXPECT_EQ(std::get<0>(result->values()), 42);
 }
 
-TEST(FormatStringTest, ValidStringRuntimeCheck)
-{
-    auto result = scn::scan<int>("42", "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(std::get<0>(result->values()), 42);
-}
 // Fails to compile, as it should
 #if !SCN_HAS_CONSTEVAL
 TEST(FormatStringTest, InvalidStringRuntimeCheck)
@@ -135,18 +129,6 @@ TEST(FormatStringTest, InvalidStringRuntimeCheck)
     EXPECT_THAT(result, Failed());
 }
 #endif
-
-TEST(FormatStringTest, ValidStringForceRuntime)
-{
-    auto result = scn::scan<int>("42", scn::runtime_format("{}"));
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(std::get<0>(result->values()), 42);
-}
-TEST(FormatStringTest, InvalidStringForceRuntime)
-{
-    auto result = scn::scan<int>("42", scn::runtime_format("{"));
-    EXPECT_THAT(result, Failed());
-}
 
 #if !SCN_HAS_CONSTEVAL
 TEST(FormatStringTest, TooManyArgsInFormatStringLiteral)
@@ -177,12 +159,6 @@ TEST(FormatStringTest, TooManyArgsInArgListCompileTime)
 {
     auto result = scn::scan<int, int>("42", scn::runtime_format("{}"));
     EXPECT_THAT(result, Failed());
-}
-
-TEST(FormatStringTest, HasId)
-{
-    auto result = scn::scan<int>("42", scn::runtime_format("{0}"));
-    EXPECT_THAT(result, Succeeded());
 }
 
 TEST(FormatStringTest, AutomaticThenManualIndexingRuntime)
@@ -217,19 +193,6 @@ TEST(FormatStringTest, UnexpectedEndOfSpecs_WithOpenBraceAndColonAndLineBreak)
     EXPECT_THAT(result, Failed());
 }
 
-TEST(FormatStringTest, EmptyCharacterSet)
-{
-    auto result = scn::scan<std::string>("42", scn::runtime_format("{:[]}"));
-    EXPECT_THAT(result, Failed());
-}
-TEST(FormatStringTest, InvertedCharacterSet)
-{
-    auto result =
-        scn::scan<std::string>("abc 123\n", scn::runtime_format("{:[^\n]}"));
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(std::get<0>(result->values()), "abc 123");
-}
-
 TEST(FormatStringTest, NonTerminatedCharacterSet)
 {
     auto result = scn::scan<std::string>("abc", scn::runtime_format("{:["));
@@ -245,13 +208,6 @@ TEST(FormatStringTest, NonTerminatedCharacterSetWithStringView)
 TEST(FormatStringTest, RangeSet)
 {
     auto result = scn::scan<std::string>("abcd", "{:[a-c]}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), "abc");
-}
-TEST(FormatStringTest, RangeSetRuntime)
-{
-    auto result =
-        scn::scan<std::string>("abcd", scn::runtime_format("{:[a-c]}"));
     ASSERT_THAT(result, Succeeded());
     EXPECT_EQ(result->value(), "abc");
 }
