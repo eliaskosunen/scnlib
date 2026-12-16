@@ -77,6 +77,7 @@ protected:
     void open(bool fail_with_error)
     {
         m_state.fail_with_error = fail_with_error;
+        // Only the read callback is set: no writing, seeking or closing
         cookie_io_functions_t functions{read_with_interruption, nullptr,
                                         nullptr, nullptr};
         m_handle = ::fopencookie(&m_state, "r", functions);
@@ -148,7 +149,7 @@ struct scn::scanner<decimal_point_probe> {
         return ctx.begin();
     }
 };
-#endif
+#endif  // !SCN_DISABLE_LOCALE
 
 namespace {
 using testing::FieldsAre;
@@ -540,7 +541,7 @@ TYPED_TEST(FileTestP, NoLocaleWithSingleArgument)
     EXPECT_EQ(result->value().decimal_point, '?');
     EXPECT_EQ(this->get_file_remainder(), "abc");
 }
-#endif
+#endif  // !SCN_DISABLE_LOCALE
 
 TYPED_TEST(FileTestP, ScanValue)
 {
@@ -673,10 +674,12 @@ protected:
 
 TYPED_TEST_SUITE(FileSeekTestP, FileBufferTypes);
 
+constexpr std::size_t putback_limits[] = {0, 1};
+
 TYPED_TEST(FileSeekTestP, SeekableWithUnsynced)
 {
     const std::string input{"123 abc def"};
-    for (std::size_t limit : {std::size_t{0}, std::size_t{1}}) {
+    for (std::size_t limit : putback_limits) {
         auto out = this->template failed_scan<true>(input, limit,
                                                     seek_behavior::correct);
         EXPECT_EQ(out.error, scn::scan_error::invalid_scanned_value) << limit;
@@ -688,7 +691,7 @@ TYPED_TEST(FileSeekTestP, SeekableWithUnsynced)
 TYPED_TEST(FileSeekTestP, SeekableWithoutUnsynced)
 {
     const std::string input{"123 abc def"};
-    for (std::size_t limit : {std::size_t{0}, std::size_t{1}}) {
+    for (std::size_t limit : putback_limits) {
         auto out = this->template failed_scan<false>(input, limit,
                                                      seek_behavior::correct);
         EXPECT_EQ(out.error, scn::scan_error::invalid_scanned_value) << limit;
@@ -699,7 +702,7 @@ TYPED_TEST(FileSeekTestP, SeekableWithoutUnsynced)
 TYPED_TEST(FileSeekTestP, NonSeekableWithUnsynced)
 {
     const std::string input{"123 abc def"};
-    for (std::size_t limit : {std::size_t{0}, std::size_t{1}}) {
+    for (std::size_t limit : putback_limits) {
         auto out =
             this->template failed_scan<true>(input, limit, seek_behavior::none);
         EXPECT_EQ(out.error, scn::scan_error::invalid_scanned_value) << limit;
@@ -713,7 +716,7 @@ TYPED_TEST(FileSeekTestP, NonSeekableWithUnsynced)
 TYPED_TEST(FileSeekTestP, NonSeekableWithoutUnsynced)
 {
     const std::string input{"123 abc def"};
-    for (std::size_t limit : {std::size_t{0}, std::size_t{1}}) {
+    for (std::size_t limit : putback_limits) {
         // Depending on the chunking, a buffered file may not need putback
         const auto with_unsynced =
             this->template failed_scan<true>(input, limit, seek_behavior::none);
@@ -901,14 +904,14 @@ TEST(StdioFileInterfaceTest, PipeIsNotSeekable)
 {
     pipe_with_contents pipe{""};
     ASSERT_TRUE(pipe.valid());
-    const unique_file handle{::fdopen(pipe.release_read_fd(), "r")};
+    const auto handle = open_read_end(pipe.release_read_fd());
     ASSERT_TRUE(handle);
     scn::impl::stdio_file_interface file{handle.get()};
     file.lock();
     EXPECT_FALSE(file.tell());
     file.unlock();
 }
-#endif
+#endif  // SCN_POSIX
 
 // `read_one` clears the EOF and error flags before it reads, so the buffer
 // must not use it to retry a refill that just failed

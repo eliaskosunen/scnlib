@@ -376,7 +376,7 @@ TEST(RegexTest, NamedMatches)
     EXPECT_EQ(r->value()[2]->get(), "123");
     EXPECT_FALSE(r->value()[2]->name());
 }
-#endif
+#endif  // SCN_REGEX_SUPPORTS_NAMED_CAPTURES
 
 TEST(RegexTest, AlphaCharacterClassWithNonAscii)
 {
@@ -405,12 +405,12 @@ TEST(RegexTest, LetterUnicodeCharacterClassWithNonAscii)
     ASSERT_THAT(r, Succeeded());
     EXPECT_THAT(r->range(), ::testing::Not(IsEmptyRange()));
     EXPECT_EQ(r->value(), "fööbär");
-#else
+#else   // SCN_REGEX_SUPPORTS_UTF8_CLASSIFICATION
     auto r = scn::scan<std::string_view>("fööbär123", "{:/\\pL+/}");
     ASSERT_THAT(r, Succeeded());
     EXPECT_THAT(r->range(), ::testing::Not(IsEmptyRange()));
     EXPECT_EQ(r->value(), "f");
-#endif
+#endif  // SCN_REGEX_SUPPORTS_UTF8_CLASSIFICATION
 }
 
 TEST(RegexTest, EmojiWithSoUnicodeCharacterClass)
@@ -422,13 +422,13 @@ TEST(RegexTest, EmojiWithSoUnicodeCharacterClass)
     ASSERT_THAT(r, Succeeded());
     EXPECT_THAT(r->range(), ::testing::Not(IsEmptyRange()));
     EXPECT_EQ(r->value(), "\xf0\x9f\x98\x80\xf0\x9f\x98\x81");
-#else
+#else   // SCN_REGEX_SUPPORTS_UTF8_CLASSIFICATION
     auto r = scn::scan<std::string_view>("\xf0\x9f\x98\x80\xf0\x9f\x98\x81 abc",
                                          "{:/\\p{So}+/}");
     ASSERT_THAT(r, FailedWith(scn::scan_error::invalid_format_string));
-#endif
+#endif  // SCN_REGEX_SUPPORTS_UTF8_CLASSIFICATION
 }
-#endif
+#endif  // SCN_REGEX_BACKEND != SCN_REGEX_BACKEND_STD
 
 TEST(RegexTest, EscapedSlashInPattern)
 {
@@ -629,7 +629,8 @@ TEST(RegexTest, NonContiguousSource)
     EXPECT_EQ(std::distance(source.begin(), precision->begin()), 2);
 }
 
-#endif
+#endif  // SCN_REGEX_BACKEND == SCN_REGEX_BACKEND_STD ||
+        // SCN_REGEX_BACKEND == SCN_REGEX_BACKEND_BOOST
 
 TEST(RegexTest, RegexMatchesWithRuntimeFormatWithoutRegexFails)
 {

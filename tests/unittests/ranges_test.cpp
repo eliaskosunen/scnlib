@@ -569,7 +569,7 @@ TEST(RangesTest, StdFormatRoundTrip)
     EXPECT_TRUE(check_round_trip(
         std::vector<std::pair<std::string, int>>{{"a", 1}, {"b c", 2}}));
 }
-#endif
+#endif  // defined(__cpp_lib_format_ranges)
 
 TEST(RangesTest, MultiCharacterSeparatorAndBrackets)
 {

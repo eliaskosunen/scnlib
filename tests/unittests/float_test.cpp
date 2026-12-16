@@ -114,7 +114,7 @@ TEST(FloatTest, Float16Overflow)
     ASSERT_THAT(max, Succeeded());
     EXPECT_EQ(max->value(), std::numeric_limits<std::float16_t>::max());
 }
-#endif
+#endif  // SCN_HAS_STD_F16
 #if SCN_HAS_STD_F32
 TEST(FloatTest, Float32)
 {

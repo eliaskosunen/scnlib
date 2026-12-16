@@ -309,7 +309,7 @@ protected:
 private:
     std::string m_held{};
 };
-#endif
+#endif  // !SCN_DISABLE_IOSTREAM
 
 #if SCN_POSIX
 // Redirects the stdout file descriptor to a temporary file while alive

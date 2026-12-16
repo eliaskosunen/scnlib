@@ -301,7 +301,7 @@ TEST(StringTest, EscapedPresentationFromIstream)
     EXPECT_THAT(scn::scan<std::string>(unterminated, "{:?}"),
                 FailedWith(scn::scan_error::invalid_scanned_value));
 }
-#endif
+#endif  // !SCN_DISABLE_IOSTREAM
 
 TEST(StringTest, EscapedPresentationWideSourceRawInvalidEncoding)
 {
@@ -470,5 +470,5 @@ TEST(StringTest, EscapedPresentationCharRoundTripsStdFormat)
         EXPECT_EQ(result->value(), ch);
     }
 }
-#endif
+#endif  // defined(__cpp_lib_format_ranges)
 }  // namespace
