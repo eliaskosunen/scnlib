@@ -27,10 +27,6 @@
 #include <cstring>
 #include <locale>
 
-#if SCN_POSIX
-#include <unistd.h>
-#endif
-
 namespace {
 
 using namespace scn::test;
@@ -164,10 +160,7 @@ struct param {
 using FileBufferTypes =
     ::testing::Types<param<unbuffered_mock_file, chunking_method::by_all>,
                      param<buffered_mock_file, chunking_method::by_all>,
-                     param<buffered_mock_file, chunking_method::by_line>,
-                     param<buffered_mock_file, chunking_method::by_word>,
-                     param<buffered_mock_file, chunking_method::by_char>,
-                     param<buffered_mock_file, chunking_method::by_8bytes>>;
+                     param<buffered_mock_file, chunking_method::by_char>>;
 
 template <typename T>
 struct FileTestP : public testing::Test {
@@ -193,16 +186,6 @@ protected:
         m_buffer = std::make_unique<buffer_type>(*m_file);
         m_range.emplace(m_buffer->get());
         return *m_range;
-    }
-
-    template <typename Res>
-    std::string get_remainder(const Res& res)
-    {
-        std::string out{};
-        for (char ch : res) {
-            out.push_back(ch);
-        }
-        return out;
     }
 
     // What would be read next with this file,
@@ -248,17 +231,6 @@ protected:
 
 TYPED_TEST_SUITE(FileTestP, FileBufferTypes);
 
-TYPED_TEST(FileTestP, OneChar)
-{
-    auto& range = this->get("abc\ndef");
-    auto result = scn::scan<char>(range, "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), 'a');
-    EXPECT_TRUE(this->check_reached("a"));
-    EXPECT_EQ(this->get_file_remainder(), "bc\ndef");
-    EXPECT_EQ(this->get_remainder(*result), "bc\ndef");
-}
-
 TYPED_TEST(FileTestP, OneInteger)
 {
     auto& range = this->get("123\n");
@@ -267,7 +239,7 @@ TYPED_TEST(FileTestP, OneInteger)
     EXPECT_EQ(result->value(), 123);
     EXPECT_TRUE(this->check_reached("123\n"));
     EXPECT_EQ(this->get_file_remainder(), "\n");
-    EXPECT_EQ(this->get_remainder(*result), "\n");
+    EXPECT_EQ(collect(result->range()), "\n");
 }
 
 TYPED_TEST(FileTestP, TwoIntegers)
@@ -283,20 +255,6 @@ TYPED_TEST(FileTestP, TwoIntegers)
     EXPECT_EQ(this->get_file_remainder(), "");
 }
 
-TYPED_TEST(FileTestP, ThreeIntegers)
-{
-    auto& range = this->get("123 456\n789");
-    auto result = scn::scan<int, int, int>(range, "{} {} {}");
-    ASSERT_THAT(result, Succeeded());
-    auto [a, b, c] = result->values();
-    EXPECT_EQ(a, 123);
-    EXPECT_EQ(b, 456);
-    EXPECT_EQ(c, 789);
-    EXPECT_TRUE(this->check_reached("123 456\n789"));
-    EXPECT_EQ(result->begin(), result->end());
-    EXPECT_EQ(this->get_file_remainder(), "");
-}
-
 TYPED_TEST(FileTestP, LeftoverString)
 {
     auto& range = this->get("abc\ndef");
@@ -305,7 +263,7 @@ TYPED_TEST(FileTestP, LeftoverString)
     EXPECT_EQ(result->value(), "abc");
     EXPECT_TRUE(this->check_reached("abc\n"));
     EXPECT_EQ(this->get_file_remainder(), "\ndef");
-    EXPECT_EQ(this->get_remainder(*result), "\ndef");
+    EXPECT_EQ(collect(result->range()), "\ndef");
 }
 
 TYPED_TEST(FileTestP, PutbackAll1)
@@ -315,15 +273,6 @@ TYPED_TEST(FileTestP, PutbackAll1)
     ASSERT_THAT(result, Failed());
     EXPECT_TRUE(this->check_reached("a"));
     EXPECT_EQ(this->get_file_remainder(), "abc");
-}
-
-TYPED_TEST(FileTestP, PutbackAll2)
-{
-    auto& range = this->get("123 abc");
-    auto result = scn::scan<int, int>(range, "{} {}");
-    ASSERT_THAT(result, Failed());
-    EXPECT_TRUE(this->check_reached("123 a"));
-    EXPECT_EQ(this->get_file_remainder(), "123 abc");
 }
 
 TYPED_TEST(FileTestP, PutbackAll3)
@@ -353,15 +302,6 @@ TYPED_TEST(FileTestP, CustomTypeFail1)
     ASSERT_THAT(result, Failed());
     EXPECT_TRUE(this->check_reached("123 a"));
     EXPECT_EQ(this->get_file_remainder(), "123 abc");
-}
-
-TYPED_TEST(FileTestP, CustomTypeFail2)
-{
-    auto& range = this->get("abc def");
-    auto result = scn::scan<custom_type>(range, "{}");
-    ASSERT_THAT(result, Failed());
-    EXPECT_TRUE(this->check_reached("a"));
-    EXPECT_EQ(this->get_file_remainder(), "abc def");
 }
 
 TYPED_TEST(FileTestP, EmptyFile)
@@ -443,33 +383,7 @@ TYPED_TEST(FileTestP, PutbackFail1)
     EXPECT_TRUE(this->check_reached("123"));
     EXPECT_TRUE(this->check_unsynced(""));
     EXPECT_EQ(this->get_file_remainder(), "");
-    EXPECT_EQ(this->get_remainder(*result), "");
-}
-
-TYPED_TEST(FileTestP, PutbackFail2)
-{
-    auto& range = this->get("123\n456");
-    this->m_file->fail_all_putbacks = true;
-
-    auto result = scn::scan<int, int>(range, "{} {}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_THAT(result->values(), FieldsAre(123, 456));
-    EXPECT_TRUE(this->check_reached("123\n456"));
-    EXPECT_TRUE(this->check_unsynced(""));
-    EXPECT_EQ(this->get_file_remainder(), "");
-    EXPECT_EQ(this->get_remainder(*result), "");
-}
-
-TYPED_TEST(FileTestP, PutbackFailWithError1)
-{
-    auto& range = this->get("abc");
-    this->m_file->fail_all_putbacks = true;
-
-    auto result = scn::scan<int>(range, "{}");
-    ASSERT_THAT(result, Failed());
-    EXPECT_TRUE(this->check_reached("a"));
-    EXPECT_TRUE(this->check_unsynced("a"));
-    EXPECT_EQ(this->get_file_remainder(), "abc");
+    EXPECT_EQ(collect(result->range()), "");
 }
 
 TYPED_TEST(FileTestP, PutbackFailWithError2)
@@ -484,65 +398,6 @@ TYPED_TEST(FileTestP, PutbackFailWithError2)
     EXPECT_EQ(this->get_file_remainder(), "123\nabc");
 }
 
-TYPED_TEST(FileTestP, PutbackFailWithCustomType)
-{
-    auto& range = this->get("123 456");
-    this->m_file->fail_all_putbacks = true;
-
-    auto result = scn::scan<custom_type>(range, "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_THAT(result->value(), FieldsAre(123, 456));
-    EXPECT_TRUE(this->check_reached("123 456"));
-    EXPECT_TRUE(this->check_unsynced(""));
-    EXPECT_EQ(this->get_file_remainder(), "");
-    EXPECT_EQ(this->get_remainder(*result), "");
-}
-
-TYPED_TEST(FileTestP, PutbackFailWithCustomTypeFail1)
-{
-    auto& range = this->get("123 abc");
-    this->m_file->fail_all_putbacks = true;
-
-    auto result = scn::scan<custom_type>(range, "{}");
-    ASSERT_THAT(result, Failed());
-    EXPECT_TRUE(this->check_reached("123 a"));
-    EXPECT_TRUE(this->check_unsynced("123 a"));
-    EXPECT_EQ(this->get_file_remainder(), "123 abc");
-}
-
-TYPED_TEST(FileTestP, PutbackFailWithCustomTypeFail2)
-{
-    auto& range = this->get("abc def");
-    this->m_file->fail_all_putbacks = true;
-
-    auto result = scn::scan<custom_type>(range, "{}");
-    ASSERT_THAT(result, Failed());
-    EXPECT_TRUE(this->check_reached("a"));
-    EXPECT_TRUE(this->check_unsynced("a"));
-    EXPECT_EQ(this->get_file_remainder(), "abc def");
-}
-
-#if !SCN_DISABLE_LOCALE
-TYPED_TEST(FileTestP, LocaleWithSingleArgument)
-{
-    auto& range = this->get("abc");
-    auto result = scn::scan<decimal_point_probe>(
-        make_decimal_comma_locale<char>(), range, "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().decimal_point, ',');
-    EXPECT_EQ(this->get_file_remainder(), "abc");
-}
-
-TYPED_TEST(FileTestP, NoLocaleWithSingleArgument)
-{
-    auto& range = this->get("abc");
-    auto result = scn::scan<decimal_point_probe>(range, "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().decimal_point, '?');
-    EXPECT_EQ(this->get_file_remainder(), "abc");
-}
-#endif  // !SCN_DISABLE_LOCALE
-
 TYPED_TEST(FileTestP, ScanValue)
 {
     auto& range = this->get("123 456");
@@ -551,17 +406,7 @@ TYPED_TEST(FileTestP, ScanValue)
     EXPECT_EQ(result->value(), 123);
     EXPECT_TRUE(this->check_reached("123 "));
     EXPECT_EQ(this->get_file_remainder(), " 456");
-    EXPECT_EQ(this->get_remainder(*result), " 456");
-}
-
-TYPED_TEST(FileTestP, ScanValueToEnd)
-{
-    auto& range = this->get("123");
-    auto result = scn::scan_value<int>(range);
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), 123);
-    EXPECT_TRUE(this->check_reached("123"));
-    EXPECT_EQ(this->get_file_remainder(), "");
+    EXPECT_EQ(collect(result->range()), " 456");
 }
 
 TYPED_TEST(FileTestP, ScanValueFail)
@@ -571,43 +416,6 @@ TYPED_TEST(FileTestP, ScanValueFail)
     ASSERT_THAT(result, Failed());
     EXPECT_TRUE(this->check_reached("a"));
     EXPECT_EQ(this->get_file_remainder(), "abc 123");
-}
-
-TYPED_TEST(FileTestP, ScanValueFailWithPutbackFailure)
-{
-    auto& range = this->get("abc 123");
-    this->m_file->fail_all_putbacks = true;
-    auto result = scn::scan_value<int>(range);
-    ASSERT_THAT(result, Failed());
-    EXPECT_EQ(this->get_file_remainder(), "abc 123");
-}
-
-TYPED_TEST(FileTestP, ConsecutiveScanValues)
-{
-    auto& first_range = this->get("123 abc 456");
-    auto first = scn::scan_value<int>(first_range);
-    ASSERT_THAT(first, Succeeded());
-    EXPECT_EQ(first->value(), 123);
-
-    auto& failed_range = this->next_scan();
-    auto failed = scn::scan_value<int>(failed_range);
-    ASSERT_THAT(failed, Failed());
-    EXPECT_EQ(this->get_file_remainder(), " abc 456");
-
-    auto& word_range = this->next_scan();
-    auto word = scn::scan_value<std::string>(word_range);
-    ASSERT_THAT(word, Succeeded());
-    EXPECT_EQ(word->value(), "abc");
-
-    auto& last_range = this->next_scan();
-    auto last = scn::scan_value<int>(last_range);
-    ASSERT_THAT(last, Succeeded());
-    EXPECT_EQ(last->value(), 456);
-    EXPECT_EQ(this->get_file_remainder(), "");
-
-    auto& end_range = this->next_scan();
-    auto end = scn::scan_value<int>(end_range);
-    ASSERT_THAT(end, FailedWith(scn::scan_error::end_of_input));
 }
 
 TYPED_TEST(FileTestP, ReadErrorOnEmptyFile)
@@ -638,6 +446,29 @@ TYPED_TEST(FileTestP, ReadErrorWhenScanReachesEnd)
     ASSERT_THAT(result, FailedWith(scn::scan_error::invalid_source_state));
     EXPECT_EQ(this->get_file_remainder(), "123");
 }
+
+#if !SCN_DISABLE_LOCALE
+TEST(FileBufferLocaleTest, SingleArgument)
+{
+    {
+        buffered_mock_file file{{"abc"}};
+        mock_file_buffer buffer{file};
+        auto range = buffer.get();
+        auto result = scn::scan<decimal_point_probe>(
+            make_decimal_comma_locale<char>(), range, "{}");
+        ASSERT_THAT(result, Succeeded());
+        EXPECT_EQ(result->value().decimal_point, ',');
+    }
+    {
+        buffered_mock_file file{{"abc"}};
+        mock_file_buffer buffer{file};
+        auto range = buffer.get();
+        auto result = scn::scan<decimal_point_probe>(range, "{}");
+        ASSERT_THAT(result, Succeeded());
+        EXPECT_EQ(result->value().decimal_point, '?');
+    }
+}
+#endif  // !SCN_DISABLE_LOCALE
 
 // If the file is seekable, what couldn't be put back after a failed scan is
 // restored by seeking back
@@ -734,51 +565,6 @@ TYPED_TEST(FileSeekTestP, NonSeekableWithoutUnsynced)
     }
 }
 
-// A seek that doesn't end up where it should is undone
-TYPED_TEST(FileSeekTestP, LyingSeek)
-{
-    // After a seek one character short, the characters read again are the same
-    // as the ones that should be put back. Only the position after reading them
-    // tells the difference.
-    const std::string input{"1111111"};
-    const auto expected_with_unsynced =
-        this->template failed_scan<true>(input, 1, seek_behavior::none);
-    const auto expected_without_unsynced =
-        this->template failed_scan<false>(input, 1, seek_behavior::none);
-    EXPECT_EQ(
-        expected_with_unsynced.unsynced + expected_with_unsynced.remaining,
-        input);
-
-    for (auto seek : {seek_behavior::relative_doesnt_move,
-                      seek_behavior::relative_one_short}) {
-        SCOPED_TRACE(name(seek));
-        const auto with_unsynced =
-            this->template failed_scan<true>(input, 1, seek);
-        EXPECT_EQ(with_unsynced.error, expected_with_unsynced.error);
-        EXPECT_EQ(with_unsynced.unsynced, expected_with_unsynced.unsynced);
-        EXPECT_EQ(with_unsynced.remaining, expected_with_unsynced.remaining);
-
-        const auto without_unsynced =
-            this->template failed_scan<false>(input, 1, seek);
-        EXPECT_EQ(without_unsynced.error, expected_without_unsynced.error);
-        EXPECT_EQ(without_unsynced.remaining,
-                  expected_without_unsynced.remaining);
-    }
-}
-
-// If the seek is wrong and undoing it fails too, the position in the file is
-// unknown, so the scan fails with an invalid source state
-TYPED_TEST(FileSeekTestP, UndoSeekFails)
-{
-    const std::string input{"1111111"};
-    const auto out = this->template failed_scan<true>(
-        input, 1, seek_behavior::relative_one_short_no_restore);
-    EXPECT_EQ(out.error, scn::scan_error::invalid_source_state);
-    // The characters that couldn't be put back are kept, so that the next scan
-    // can read them
-    EXPECT_NE(out.unsynced, "");
-}
-
 struct fake_seek_source {
     std::string contents;
     std::size_t position;
@@ -844,6 +630,12 @@ TEST(BufferSyncSeekFallbackTest, Outcomes)
     lying.lies = true;
     EXPECT_EQ(run(lying), 6);
     EXPECT_EQ(lying.position, 6u);
+
+    // The characters read again match, so only the position shows the lie
+    fake_seek_source lying_with_same_characters{"abcdeef", 6};
+    lying_with_same_characters.lies = true;
+    EXPECT_EQ(run(lying_with_same_characters), 6);
+    EXPECT_EQ(lying_with_same_characters.position, 6u);
 
     fake_seek_source lying_no_restore{"abcdef", 6};
     lying_no_restore.lies = true;

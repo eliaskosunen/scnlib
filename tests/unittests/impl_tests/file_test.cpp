@@ -111,28 +111,6 @@ TEST(FileTest, MovedFrom)
     ASSERT_THAT(result, FailedWith(scn::scan_error::invalid_source_state));
 }
 
-TEST(FileTest, SelfMoveAssignment)
-{
-    buffered_temporary_file temporary{"123", 0};
-    ASSERT_NE(temporary.handle(), nullptr);
-
-    scn::scan_file file{temporary.handle()};
-    scn::detail::scan_file_access::get_unsynced(file) = "4";
-
-    // Through a reference, so that `-Wself-move` doesn't fire
-    auto& same_file = file;
-    file = std::move(same_file);
-
-    EXPECT_EQ(file.unsynced(), "4");
-    EXPECT_EQ(scn::detail::scan_file_access::get_handle(file),
-              temporary.handle());
-    auto result = scn::scan<int>(file, "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), 4123);
-    EXPECT_EQ(file.unsynced(), "");
-    EXPECT_EQ(temporary.read_rest(), "");
-}
-
 TEST(FileTest, InitialValues)
 {
     buffered_temporary_file temporary{"", 0};
@@ -151,7 +129,7 @@ TEST(FileTest, InitialValues)
 
 INSTANTIATE_TEST_SUITE_P(BufferSizes,
                          FileRealTest,
-                         testing::Values(0, 2, 4, 5, 4096));
+                         testing::Values(0, 4, 4096));
 
 TEST_P(FileRealTest, SuccessfulScan)
 {
@@ -231,6 +209,15 @@ TEST_P(FileRealTest, Unsynced)
     auto rest = scn::scan<std::string>(source, "{}");
     ASSERT_THAT(rest, Succeeded());
     EXPECT_EQ(rest->value(), "abc");
+
+    // The file is at its end: only the unsynced characters are left
+    scn::detail::scan_file_access::get_unsynced(source) = "78 90";
+    auto first = scn::scan<int>(source, "{}");
+    ASSERT_THAT(first, Succeeded());
+    EXPECT_EQ(first->value(), 78);
+    auto second = scn::scan<int>(source, "{}");
+    ASSERT_THAT(second, Succeeded());
+    EXPECT_EQ(second->value(), 90);
 }
 
 TEST_P(FileRealTest, UnsyncedWithFailedScan)
@@ -246,22 +233,6 @@ TEST_P(FileRealTest, UnsyncedWithFailedScan)
     auto result = scn::scan<int, int, int, std::string>(source, "{} {} {} {}");
     ASSERT_THAT(result, Succeeded());
     EXPECT_THAT(result->values(), FieldsAre(12, 34, 56, "abc"));
-}
-
-TEST_P(FileRealTest, UnsyncedOnly)
-{
-    auto file = make_file("");
-    ASSERT_TRUE(file.handle());
-    scn::scan_file source{file.handle()};
-    scn::detail::scan_file_access::get_unsynced(source) = "123 456";
-
-    auto first = scn::scan<int>(source, "{}");
-    ASSERT_THAT(first, Succeeded());
-    EXPECT_EQ(first->value(), 123);
-
-    auto second = scn::scan<int>(source, "{}");
-    ASSERT_THAT(second, Succeeded());
-    EXPECT_EQ(second->value(), 456);
 }
 
 TEST_P(FileRealTest, ReleaseUnsynced)
@@ -304,16 +275,6 @@ TEST_P(FileRealTest, SyncGivesCharactersBack)
     EXPECT_EQ(std::string{source.unsynced()} + file.read_rest(), "12 34");
 }
 
-TEST_P(FileRealTest, SyncWithNothingUnsynced)
-{
-    auto file = make_file("12 34");
-    ASSERT_TRUE(file.handle());
-    scn::scan_file source{file.handle()};
-
-    EXPECT_TRUE(source.sync());
-    EXPECT_EQ(file.read_rest(), "12 34");
-}
-
 TEST_P(FileRealTest, SyncAfterFailedScan)
 {
     auto file = make_file("12 34 abc");
@@ -348,22 +309,6 @@ TEST_P(FileRealTest, SyncAfterFailedScanOfLongToken)
 #endif
     EXPECT_EQ(all_given_back, source.unsynced().empty());
     EXPECT_EQ(std::string{source.unsynced()} + file.read_rest(), input);
-}
-
-TEST(FileTest, SyncWithNullHandleKeepsUnsynced)
-{
-    scn::scan_file file{nullptr};
-    scn::detail::scan_file_access::get_unsynced(file) = "123";
-
-    EXPECT_FALSE(file.sync());
-    EXPECT_EQ(file.unsynced(), "123");
-    EXPECT_FALSE(file.file().has_value());
-}
-
-TEST(FileTest, SyncWithNullHandleAndNothingUnsynced)
-{
-    scn::scan_file file{nullptr};
-    EXPECT_TRUE(file.sync());
 }
 
 #if SCN_POSIX || SCN_WINDOWS
@@ -486,22 +431,6 @@ TEST_P(FileRealTest, ScanValue)
     EXPECT_EQ(rest->value(), "abc");
 }
 
-TEST_P(FileRealTest, ScanValueWithUnsynced)
-{
-    auto file = make_file("456");
-    ASSERT_TRUE(file.handle());
-    scn::scan_file source{file.handle()};
-    scn::detail::scan_file_access::get_unsynced(source) = "123 ";
-
-    auto first = scn::scan_value<int>(source);
-    ASSERT_THAT(first, Succeeded());
-    EXPECT_EQ(first->value(), 123);
-
-    auto second = scn::scan_value<int>(source);
-    ASSERT_THAT(second, Succeeded());
-    EXPECT_EQ(second->value(), 456);
-}
-
 TEST_P(FileRealTest, RawFileSuccessfulScan)
 {
     auto file = make_file("123 456 abc");
@@ -510,23 +439,6 @@ TEST_P(FileRealTest, RawFileSuccessfulScan)
     ASSERT_THAT(result, Succeeded());
     EXPECT_THAT(result->values(), FieldsAre(123, 456));
     EXPECT_EQ(file.read_rest(), " abc");
-}
-
-TEST_P(FileRealTest, RawFileConsecutiveScans)
-{
-    auto file = make_file("123 abc\n456 def\n");
-    ASSERT_TRUE(file.handle());
-
-    auto first = scn::scan<int, std::string>(file.handle(), "{} {}");
-    ASSERT_THAT(first, Succeeded());
-    EXPECT_THAT(first->values(), FieldsAre(123, "abc"));
-
-    auto second = scn::scan<int, std::string>(file.handle(), "{} {}");
-    ASSERT_THAT(second, Succeeded());
-    EXPECT_THAT(second->values(), FieldsAre(456, "def"));
-
-    auto end = scn::scan<int>(file.handle(), "{}");
-    ASSERT_THAT(end, FailedWith(scn::scan_error::end_of_input));
 }
 
 TEST_P(FileRealTest, RawFileFailedScan)

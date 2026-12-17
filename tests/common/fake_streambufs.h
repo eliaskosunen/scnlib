@@ -227,14 +227,7 @@ protected:
         if (requested < 0 || requested > static_cast<off_type>(m_data.size())) {
             return pos_type(off_type(-1));
         }
-        auto actual = requested;
-        if (m_seek == seek_behavior::relative_doesnt_move) {
-            actual = current;
-        }
-        else if (m_seek == seek_behavior::relative_one_short && off < 0) {
-            actual = requested + 1;
-        }
-        set_position(static_cast<std::size_t>(actual));
+        set_position(static_cast<std::size_t>(requested));
         return pos_type(requested);
     }
 

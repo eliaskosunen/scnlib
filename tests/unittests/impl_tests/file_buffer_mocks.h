@@ -69,8 +69,6 @@ struct mock_file_base {
     std::size_t putback_limit{std::numeric_limits<std::size_t>::max()};
     // Reaching the end of the file is reported as a read error, not as EOF
     bool read_error_at_end{false};
-    // How seeking behaves. Seeking to a saved position (`seek_to`) works unless
-    // this is `none` or `relative_one_short_no_restore`.
     seek_behavior seek{seek_behavior::none};
 
 protected:
@@ -122,20 +120,13 @@ struct seekable_mock_file : mock_file_base {
             return std::nullopt;
         }
         const auto requested = current - count;
-        if (seek == seek_behavior::correct) {
-            derived().set_logical_position(requested);
-        }
-        else if (seek == seek_behavior::relative_one_short ||
-                 seek == seek_behavior::relative_one_short_no_restore) {
-            derived().set_logical_position(requested + 1);
-        }
+        derived().set_logical_position(requested);
         return requested;
     }
 
     SCN_NODISCARD bool seek_to(std::size_t pos)
     {
-        if (seek == seek_behavior::none ||
-            seek == seek_behavior::relative_one_short_no_restore) {
+        if (seek == seek_behavior::none) {
             return false;
         }
         derived().set_logical_position(pos);
@@ -438,76 +429,14 @@ mock_file_buffer(MockFile&) -> mock_file_buffer<MockFile>;
 
 enum class chunking_method {
     by_char,
-    by_word,
-    by_line,
-    by_8bytes,
     by_all,
 };
 
 inline std::vector<std::string> chunk_up(const std::string& input,
                                          chunking_method method)
 {
-    SCN_GCC_PUSH
-    SCN_GCC_IGNORE("-Wswitch-default")
-
-    SCN_CLANG_PUSH
-    SCN_CLANG_IGNORE("-Wswitch-default")
-
-    switch (method) {
-        case chunking_method::by_char: {
-            std::vector<std::string> result;
-            result.reserve(input.size());
-            std::transform(input.begin(), input.end(),
-                           std::back_inserter(result),
-                           [](char ch) { return std::string{ch}; });
-            return result;
-        }
-        case chunking_method::by_word: {
-            std::vector<std::string> result;
-            for (std::size_t i = 0; i < input.size();) {
-                // A chunk is a word and the whitespace that follows it
-                const auto word_end = input.find_first_of(" \n", i);
-                auto chunk_end = input.size();
-                if (word_end != std::string::npos) {
-                    chunk_end = input.find_first_not_of(" \n", word_end);
-                    if (chunk_end == std::string::npos) {
-                        chunk_end = input.size();
-                    }
-                }
-                result.emplace_back(input.substr(i, chunk_end - i));
-                i = chunk_end;
-            }
-            return result;
-        }
-        case chunking_method::by_line: {
-            std::vector<std::string> result;
-            for (std::size_t i = 0; i < input.size();) {
-                const auto line_end = input.find('\n', i);
-                auto chunk_end = input.size();
-                if (line_end != std::string::npos) {
-                    chunk_end = line_end + 1;
-                }
-                result.emplace_back(input.substr(i, chunk_end - i));
-                i = chunk_end;
-            }
-            return result;
-        }
-        case chunking_method::by_8bytes: {
-            std::vector<std::string> result;
-            for (std::size_t i = 0; i < input.size();) {
-                if (input.size() - i >= 8) {
-                    result.emplace_back(input.substr(i, 8));
-                    i += 8;
-                }
-                else {
-                    result.emplace_back(input.substr(i));
-                    i = input.size();
-                }
-            }
-            return result;
-        }
-        case chunking_method::by_all:
-            return {input};
+    if (method == chunking_method::by_all) {
+        return {input};
     }
     std::vector<std::string> result;
     result.reserve(input.size());

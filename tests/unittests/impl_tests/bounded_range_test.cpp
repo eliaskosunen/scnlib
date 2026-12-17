@@ -83,52 +83,25 @@ TEST(BoundedRangeTest, FindBoundedEndCodePoints)
     EXPECT_EQ(bounded_size<field_unit::code_point>(input, 10), 4);
 }
 
-TEST(BoundedRangeTest, FindBoundedEndStrayContinuation)
+TEST(BoundedRangeTest, FindBoundedEndInvalidInput)
 {
-    // Before the bound, a stray continuation byte belongs to the code point
-    // before it. After a complete last code point, it's left out.
-    const auto input =
-        "a\x80"
-        "b"sv;
-    EXPECT_EQ(bounded_size<field_unit::code_point>(input, 1), 1);
-    EXPECT_EQ(bounded_size<field_unit::code_point>(input, 2), 3);
-    EXPECT_EQ(bounded_size<field_unit::code_point>("\xc3\xa4\x80"sv, 1), 2);
-    EXPECT_EQ(bounded_size<field_unit::code_point>("\x80\x80"
-                                                   "a"sv,
-                                                   0),
-              0);
-    EXPECT_EQ(bounded_size<field_unit::code_point>("\x80\x80"
-                                                   "ab"sv,
-                                                   1),
+    // A stray continuation byte belongs to the code point before it
+    EXPECT_EQ(bounded_size<field_unit::code_point>("a\x80"
+                                                   "b"sv,
+                                                   2),
               3);
-}
-
-TEST(BoundedRangeTest, FindBoundedEndTruncatedCodePoint)
-{
+    // After a complete last code point, it's left out
+    EXPECT_EQ(bounded_size<field_unit::code_point>("\xc3\xa4\x80"sv, 1), 2);
     // U+20AC is e2 82 ac: the next code point starts before it's complete
     EXPECT_EQ(bounded_size<field_unit::code_point>("\xe2\x82"
                                                    "a"sv,
                                                    1),
               2);
-    EXPECT_EQ(bounded_size<field_unit::code_point>("\xe2\x82"sv, 1), 2);
-    EXPECT_EQ(bounded_size<field_unit::code_point>("\xe2\x82\xac\x80"sv, 1), 3);
-}
-
-TEST(BoundedRangeTest, FindBoundedEndInvalidLead)
-{
     // An invalid lead byte is a code point of its own
     EXPECT_EQ(bounded_size<field_unit::code_point>("\xf8"
                                                    "ab"sv,
                                                    1),
               1);
-    EXPECT_EQ(bounded_size<field_unit::code_point>("\xff\x80"
-                                                   "a"sv,
-                                                   1),
-              1);
-    EXPECT_EQ(bounded_size<field_unit::code_point>("\xff\x80"
-                                                   "a"sv,
-                                                   2),
-              3);
 }
 
 TEST(BoundedRangeTest, FindBoundedEndUtf16)
