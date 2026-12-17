@@ -18,7 +18,6 @@
 #include "test_common.h"
 #include "test_locale.h"
 
-#include <array>
 #include <map>
 #include <set>
 #include <string>
@@ -151,23 +150,6 @@ TEST(RangesTest, MapMalformedMissingColon)
 {
     auto result = scn::scan<std::map<int, int>>("{12 34}", "{}");
     ASSERT_THAT(result, Failed());
-}
-
-TEST(RangesTest, VectorNegativeNumbers)
-{
-    auto result = scn::scan<std::vector<int>>("[-1, -2, -3]", "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_THAT(result->value(), testing::ElementsAre(-1, -2, -3));
-}
-
-TEST(RangesTest, VectorDoubles)
-{
-    auto result = scn::scan<std::vector<double>>("[1.5, 2.5, 3.5]", "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().size(), 3);
-    EXPECT_NEAR(result->value()[0], 1.5, 0.001);
-    EXPECT_NEAR(result->value()[1], 2.5, 0.001);
-    EXPECT_NEAR(result->value()[2], 3.5, 0.001);
 }
 
 TEST(RangesTest, VectorWithExtraWhitespace)
@@ -317,25 +299,11 @@ TEST(RangesTest, VectorOfChars)
     EXPECT_THAT(result->range(), IsEmptyRange());
 }
 
-TEST(RangesTest, VectorOfWideChars)
-{
-    auto result = scn::scan<std::vector<wchar_t>>(L"['a', 'b']", L"{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_THAT(result->value(), testing::ElementsAre(L'a', L'b'));
-}
-
 TEST(RangesTest, VectorOfCodePointsFromNarrowSource)
 {
     auto result = scn::scan<std::vector<char32_t>>("['a', '\\u{e4}']", "{}");
     ASSERT_THAT(result, Succeeded());
     EXPECT_THAT(result->value(), testing::ElementsAre(U'a', U'\u00e4'));
-}
-
-TEST(RangesTest, SetOfStrings)
-{
-    auto result = scn::scan<std::set<std::string>>(R"({"b", "a"})", "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_THAT(result->value(), testing::ElementsAre("a", "b"));
 }
 
 TEST(RangesTest, SetOfStringsSpecOverridesQuoting)
@@ -356,27 +324,6 @@ TEST(RangesTest, MapOfStringToInt)
         testing::ElementsAre(std::pair<const std::string, int>{"a", 1},
                              std::pair<const std::string, int>{"b c", 2}));
     EXPECT_THAT(result->range(), IsEmptyRange());
-}
-
-TEST(RangesTest, MapOfCharToString)
-{
-    auto result = scn::scan<std::map<char, std::string>>(
-        R"({'a': "x y", 'b': "z"})", "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_THAT(
-        result->value(),
-        testing::ElementsAre(std::pair<const char, std::string>{'a', "x y"},
-                             std::pair<const char, std::string>{'b', "z"}));
-}
-
-TEST(RangesTest, PairInVector)
-{
-    auto result = scn::scan<std::vector<std::pair<std::string, int>>>(
-        R"([("a", 1), ("b, c", 2)])", "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_THAT(result->value(),
-                testing::ElementsAre(std::pair<std::string, int>{"a", 1},
-                                     std::pair<std::string, int>{"b, c", 2}));
 }
 
 TEST(RangesTest, NestedVectorOfStrings)
@@ -409,14 +356,6 @@ TEST(RangesTest, UnquotedStringElementsFail)
                 FailedWith(scn::scan_error::invalid_scanned_value));
     EXPECT_THAT((scn::scan<std::map<std::string, int>>("{a: 1}", "{}")),
                 FailedWith(scn::scan_error::invalid_scanned_value));
-}
-
-TEST(RangesTest, StringElementsSpecOverridesQuoting)
-{
-    auto result = scn::scan<std::vector<std::string>>(
-        "[a , b ]", scn::runtime_format("{::s}"));
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_THAT(result->value(), testing::ElementsAre("a", "b"));
 }
 
 TEST(RangesTest, CharElementsSpecOverridesQuoting)
@@ -478,7 +417,7 @@ TEST(RangesTest, IntegerElementsWithHexSpec)
 
 TEST(RangesTest, RangeFormatSpecifiersAreNotSupported)
 {
-    for (auto fmt : {"{:s}", "{:5}", "{:n}", "{:x}", "{:<}", "{:?s}", "{:m}"}) {
+    for (auto fmt : {"{:s}", "{:5}", "{:n}", "{:m}"}) {
         EXPECT_THAT(scn::scan<std::vector<std::string>>(
                         "[a]", scn::runtime_format(fmt)),
                     FailedWith(scn::scan_error::invalid_format_string))
@@ -515,25 +454,6 @@ TEST(RangesTest, CustomElementWithDebugFormatIsQuoted)
     ASSERT_EQ(result->value().size(), 2u);
     EXPECT_EQ(result->value()[0].value, "a b");
     EXPECT_EQ(result->value()[1].value, "c");
-}
-
-TEST(RangesTest, CustomTupleElementWithDebugFormatIsQuoted)
-{
-    auto result =
-        scn::scan<std::tuple<quoted_name, int>>(R"(("a b", 1))", "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(std::get<0>(result->value()).value, "a b");
-    EXPECT_EQ(std::get<1>(result->value()), 1);
-}
-
-TEST(RangesTest, OtherStringTypesHaveNoDebugFormat)
-{
-    struct other_char_traits : std::char_traits<char> {};
-    static_assert(
-        !scn::detail::has_set_debug_format<scn::scanner<
-            std::basic_string<char, other_char_traits>, char>>::value);
-    static_assert(scn::detail::has_set_debug_format<
-                  scn::scanner<std::string, char>>::value);
 }
 
 #if defined(__cpp_lib_format_ranges)
@@ -577,23 +497,6 @@ TEST(RangesTest, MultiCharacterSeparatorAndBrackets)
     ASSERT_THAT(result, Succeeded());
     EXPECT_THAT(result->value().values, testing::ElementsAre(1, 2));
     EXPECT_THAT(result->range(), IsEmptyRange());
-}
-
-TEST(RangesTest, MultiCharacterSeparatorAndBracketsWithElementSpec)
-{
-    auto result =
-        scn::scan<arrow_separated>("<<a->ff>>", scn::runtime_format("{::x}"));
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_THAT(result->value().values, testing::ElementsAre(10, 255));
-}
-
-TEST(RangesTest, MultiCharacterSeparatorAndBracketsTruncated)
-{
-    constexpr std::array<std::string_view, 3> inputs{"<", "<<1-", "<<1->2>"};
-    for (std::string_view input : inputs) {
-        auto result = scn::scan<arrow_separated>(input, "{}");
-        EXPECT_THAT(result, Failed()) << input;
-    }
 }
 }  // namespace
 

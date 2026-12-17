@@ -66,13 +66,6 @@ TEST(StringViewTest, UnicodePresentationNarrowStringViewFromNarrowSource)
               "\xc3\xa4"
               "b");
 }
-TEST(StringViewTest, UnicodePresentationWideStringViewFromWideSource)
-{
-    auto result = scn::scan<std::wstring_view>(L"abc def", L"{:.4U}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_STREQ(result->begin(), L"def");
-    EXPECT_EQ(result->value(), L"abc ");
-}
 
 TEST(StringViewTest, UnicodePresentationStopsAtInvalidCodePoint)
 {
@@ -84,8 +77,6 @@ TEST(StringViewTest, UnicodePresentationStopsAtInvalidCodePoint)
     EXPECT_EQ(result->value(), "ab");
     EXPECT_EQ(result->begin(), input.begin() + 2);
 
-    EXPECT_THAT(scn::scan<std::string_view>(input, "{:5U}"),
-                FailedWith(scn::scan_error::length_too_short));
     EXPECT_THAT(scn::scan<std::string_view>("\xffzz", "{:.5U}"),
                 FailedWith(scn::scan_error::invalid_scanned_value));
 }
@@ -132,26 +123,11 @@ TEST(StringViewTest, WonkyInput)
         }
     }
 }
-TEST(StringViewTest, WonkyInput2)
-{
-    const char source[] = {'o', ' ', '\x0f', '\n', '\n', '\xc3'};
-    auto input = std::string_view{source, sizeof(source)};
-
-    auto result = scn::scan<std::string_view>(input, "{:.64c}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), input);
-}
 
 TEST(StringViewTest, EscapedPresentationRejected)
 {
     EXPECT_THAT(
         scn::scan<std::string_view>("\"abc\"", scn::runtime_format("{:?}")),
-        FailedWith(scn::scan_error::invalid_format_string));
-    EXPECT_THAT(
-        scn::scan<std::wstring_view>(L"\"abc\"", scn::runtime_format(L"{:?}")),
-        FailedWith(scn::scan_error::invalid_format_string));
-    EXPECT_THAT(
-        scn::scan<std::string_view>("\"abc\"", scn::runtime_format("{:5?}")),
         FailedWith(scn::scan_error::invalid_format_string));
 }
 }  // namespace

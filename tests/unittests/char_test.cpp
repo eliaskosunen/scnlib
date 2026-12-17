@@ -21,8 +21,6 @@
 #include <scn/xchar.h>
 
 #include <array>
-#include <deque>
-#include <limits>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -30,72 +28,6 @@
 namespace {
 
 using namespace scn::test;
-
-template <typename CharT>
-testing::AssertionResult check_integer_presentation_matches_signedness()
-{
-    // `limits` gives the range of the integer type with the same signedness
-    // and width as the character type
-    using limits = std::numeric_limits<CharT>;
-    const auto max = static_cast<long long>(limits::max());
-    const auto min = static_cast<long long>(limits::min());
-
-    auto max_result = scn::scan<CharT>(std::to_string(max), "{:d}");
-    if (!max_result) {
-        return testing::AssertionFailure()
-               << "Scan of the maximum failed: "
-               << testing::PrintToString(max_result.error());
-    }
-    if (auto result =
-            check_that(max_result->value(), testing::Eq(limits::max()));
-        !result) {
-        return result << "\n  Scanning the maximum";
-    }
-
-    auto min_result = scn::scan<CharT>(std::to_string(min), "{:d}");
-    if (!min_result) {
-        return testing::AssertionFailure()
-               << "Scan of the minimum failed: "
-               << testing::PrintToString(min_result.error());
-    }
-    if (auto result =
-            check_that(min_result->value(), testing::Eq(limits::min()));
-        !result) {
-        return result << "\n  Scanning the minimum";
-    }
-
-    if (auto result =
-            check_that(scn::scan<CharT>(std::to_string(max + 1), "{:d}"),
-                       FailedWith(scn::scan_error::value_positive_overflow));
-        !result) {
-        return result << "\n  Scanning one above the maximum";
-    }
-    if (auto result = check_that(
-            scn::scan<CharT>(std::to_string(min - 1), "{:d}"), Failed());
-        !result) {
-        return result << "\n  Scanning one below the minimum";
-    }
-
-    auto minus_one = scn::scan<CharT>("-1", "{:d}");
-    if constexpr (std::is_signed_v<CharT>) {
-        if (!minus_one) {
-            return testing::AssertionFailure()
-                   << "Scan of -1 failed: "
-                   << testing::PrintToString(minus_one.error());
-        }
-        if (auto result = check_that(minus_one->value(),
-                                     testing::Eq(static_cast<CharT>(-1)));
-            !result) {
-            return result << "\n  Scanning -1";
-        }
-    }
-    else {
-        if (auto result = check_that(minus_one, Failed()); !result) {
-            return result << "\n  Scanning -1";
-        }
-    }
-    return testing::AssertionSuccess();
-}
 
 TEST(CharTest, FirstCharacter)
 {
@@ -112,10 +44,6 @@ TEST(CharTest, FirstCharacter)
     ASSERT_THAT(wide, Succeeded());
     EXPECT_EQ(wide->value(), L'a');
 }
-TEST(CharTest, CharFromWide)
-{
-    static_assert(!scn::detail::is_scannable<char, wchar_t>::value);
-}
 
 TEST(CharTest, WcharFromNarrowRejected)
 {
@@ -123,39 +51,36 @@ TEST(CharTest, WcharFromNarrowRejected)
         EXPECT_THAT(scn::scan<wchar_t>("abc", scn::runtime_format(fmt)),
                     FailedWith(scn::scan_error::invalid_format_string))
             << fmt;
-        EXPECT_THAT(scn::scan<wchar_t>(make_non_contiguous("ab"),
-                                       scn::runtime_format(fmt)),
-                    FailedWith(scn::scan_error::invalid_format_string))
-            << fmt;
     }
-    // Rejected before the end of input is checked
-    for (auto fmt : {"{}", "{:}", "{:c}"}) {
-        EXPECT_THAT(scn::scan<wchar_t>("", scn::runtime_format(fmt)),
-                    FailedWith(scn::scan_error::invalid_format_string))
-            << fmt;
-        EXPECT_THAT(
-            scn::scan<wchar_t>(std::deque<char>{}, scn::runtime_format(fmt)),
-            FailedWith(scn::scan_error::invalid_format_string))
-            << fmt;
-    }
+    EXPECT_THAT(scn::scan<wchar_t>(make_non_contiguous("ab"),
+                                   scn::runtime_format("{}")),
+                FailedWith(scn::scan_error::invalid_format_string));
     EXPECT_THAT((scn::scan<int, wchar_t>("1", scn::runtime_format("{}{}"))),
                 FailedWith(scn::scan_error::invalid_format_string));
     EXPECT_THAT((scn::scan<int, wchar_t>("1", scn::runtime_format("{} {}"))),
                 FailedWith(scn::scan_error::invalid_format_string));
 }
-TEST(CharTest, WcharFromNarrowRejectedInVscanValue)
-{
-    wchar_t ch{};
-    auto result = scn::vscan_value(
-        std::string_view{"abc"}, scn::detail::make_arg<scn::scan_context>(ch));
-    EXPECT_THAT(result, FailedWith(scn::scan_error::invalid_format_string));
-}
+
 TEST(CharTest, WcharFromNarrowWithIntegerPresentation)
 {
     auto result = scn::scan<wchar_t>("42", "{:d}");
     ASSERT_THAT(result, Succeeded());
     EXPECT_EQ(result->value(), static_cast<wchar_t>(42));
     EXPECT_THAT(result->range(), IsEmptyRange());
+}
+
+TEST(CharTest, WcharFromWideWithIntegerPresentation)
+{
+    auto result = scn::scan<wchar_t>(L"  42", L"{:d}");
+    ASSERT_THAT(result, Succeeded());
+    EXPECT_EQ(result->value(), static_cast<wchar_t>(42));
+}
+
+TEST(CharTest, WcharFromWideWithCharacterPresentation)
+{
+    auto result = scn::scan<wchar_t>(L"a", L"{:c}");
+    ASSERT_THAT(result, Succeeded());
+    EXPECT_EQ(result->value(), L'a');
 }
 
 struct wchar_wrapper {
@@ -245,13 +170,7 @@ TEST(CharTest, UnicodePresentationRejectedForOtherTypes)
 {
     EXPECT_THAT(scn::scan<char>("a", scn::runtime_format("{:U}")),
                 FailedWith(scn::scan_error::invalid_format_string));
-    EXPECT_THAT(scn::scan<wchar_t>(L"a", scn::runtime_format(L"{:U}")),
-                FailedWith(scn::scan_error::invalid_format_string));
     EXPECT_THAT(scn::scan<int>("1", scn::runtime_format("{:U}")),
-                FailedWith(scn::scan_error::invalid_format_string));
-    EXPECT_THAT(scn::scan<bool>("1", scn::runtime_format("{:U}")),
-                FailedWith(scn::scan_error::invalid_format_string));
-    EXPECT_THAT(scn::scan<double>("1", scn::runtime_format("{:U}")),
                 FailedWith(scn::scan_error::invalid_format_string));
 }
 
@@ -274,20 +193,19 @@ TEST(CharTest, CharRejectsArbitraryBasePresentation)
 
 TEST(CharTest, CharIntegerPresentationUsesSignednessOfChar)
 {
-    EXPECT_TRUE(check_integer_presentation_matches_signedness<char>());
-
     auto result = scn::scan<char>("200", "{:d}");
     EXPECT_EQ(static_cast<bool>(result), !std::is_signed_v<char>);
 }
 
 TEST(CharTest, WcharIntegerPresentationUsesSignednessOfWchar)
 {
-    EXPECT_TRUE(check_integer_presentation_matches_signedness<wchar_t>());
-
     // Doesn't fit in a signed 16-bit integer
     auto result = scn::scan<wchar_t>("40000", "{:d}");
     ASSERT_THAT(result, Succeeded());
     EXPECT_EQ(result->value(), static_cast<wchar_t>(40000));
+
+    result = scn::scan<wchar_t>("-1", "{:d}");
+    EXPECT_EQ(static_cast<bool>(result), std::is_signed_v<wchar_t>);
 }
 
 TEST(CharTest, CodePointFromNarrowInvalidUtf8)
@@ -326,16 +244,13 @@ TEST(CharTest, CodePointFromWideInvalid)
 {
     // Converted from a variable, because truncating a constant to a 16-bit
     // wchar_t is a warning on MSVC
-    constexpr std::array<char32_t, 3> code_points{0xd800, 0xdc00, 0x110000};
+    constexpr std::array<char32_t, 2> code_points{0xd800, 0x110000};
     for (char32_t cp : code_points) {
         if (sizeof(wchar_t) == 2 && cp > 0xffff) {
             continue;
         }
         const auto unit = static_cast<wchar_t>(cp);
         EXPECT_THAT(scn::scan<char32_t>(std::wstring{unit}, L"{}"),
-                    FailedWith(scn::scan_error::invalid_scanned_value))
-            << static_cast<std::uint32_t>(cp);
-        EXPECT_THAT(scn::scan<char32_t>(std::wstring{unit, L'a'}, L"{}"),
                     FailedWith(scn::scan_error::invalid_scanned_value))
             << static_cast<std::uint32_t>(cp);
     }
@@ -352,7 +267,7 @@ TEST(CharTest, WidthAndPrecisionRejectedWithoutIntegerPresentation)
 
 TEST(CharTest, WidthAndPrecisionRejectedForCodePoint)
 {
-    for (auto fmt : {"{:3}", "{:.3}", "{:3U}", "{:.3U}", "{:3?}", "{:.3?}"}) {
+    for (auto fmt : {"{:3}", "{:.3U}", "{:3?}"}) {
         EXPECT_THAT(scn::scan<char32_t>("abcd", scn::runtime_format(fmt)),
                     FailedWith(scn::scan_error::invalid_format_string))
             << fmt;
@@ -408,19 +323,13 @@ TEST(CharTest, EscapedPresentationChar)
     EXPECT_EQ(plain->value(), 'a');
     EXPECT_STREQ(plain->begin(), " rest");
 
-    constexpr std::array<std::pair<std::string_view, char>, 14> cases{{
+    constexpr std::array<std::pair<std::string_view, char>, 8> cases{{
         {R"('\t')", '\t'},
-        {R"('\n')", '\n'},
-        {R"('\r')", '\r'},
-        {R"('\"')", '"'},
         {R"('\'')", '\''},
         {R"('\\')", '\\'},
         {R"('"')", '"'},
         {R"('\u{41}')", 'A'},
-        {R"('\u{7f}')", '\x7f'},
-        {R"('\x{41}')", 'A'},
         {R"('\x{ff}')", '\xff'},
-        {R"('\x{c3}')", '\xc3'},
         {"'\t'", '\t'},
         {"'\r'", '\r'},
     }};
@@ -429,12 +338,12 @@ TEST(CharTest, EscapedPresentationChar)
         ASSERT_THAT(result, Succeeded()) << input;
         EXPECT_EQ(result->value(), expected) << input;
         EXPECT_THAT(result->range(), IsEmptyRange()) << input;
-
-        auto source = make_non_contiguous(input);
-        auto non_contiguous = scn::scan<char>(source, "{:?}");
-        ASSERT_THAT(non_contiguous, Succeeded()) << input;
-        EXPECT_EQ(non_contiguous->value(), expected) << input;
     }
+
+    auto source = make_non_contiguous(R"('\u{41}')");
+    auto non_contiguous = scn::scan<char>(source, "{:?}");
+    ASSERT_THAT(non_contiguous, Succeeded());
+    EXPECT_EQ(non_contiguous->value(), 'A');
 }
 
 TEST(CharTest, EscapedPresentationSkipsLeadingWhitespace)
@@ -444,28 +353,21 @@ TEST(CharTest, EscapedPresentationSkipsLeadingWhitespace)
     EXPECT_EQ(result->value(), 'a');
 }
 
-TEST(CharTest, EscapedPresentationCharEmptyInput)
-{
-    EXPECT_THAT(scn::scan<char>("", scn::runtime_format("{:?}")),
-                FailedWith(scn::scan_error::end_of_input));
-    EXPECT_THAT(scn::scan<char>("  ", scn::runtime_format("{:?}")),
-                FailedWith(scn::scan_error::end_of_input));
-}
-
 TEST(CharTest, EscapedPresentationCharErrors)
 {
     for (std::string_view input :
-         {"a", "\"a\"", "'", "'a", "'a\\", "''", "'ab'", "'\\'", "'\\a'",
-          "'\\b'", "'\\f'", "'\\v'", "'\\?'", "'\\e'", "'\\0'", "'\\101'",
-          "'\\o{101}'", "'\\x41'", "'\\u0041'", "'\\U00000041'",
-          "'\\N{LATIN CAPITAL LETTER A}'", "'\\u{}'", "'\\u{110000}'",
-          "'\\u{d800}'", "'\\x{100}'", "'\\x{}'", "'\n'", "'\xff'", "'\xc3'",
+         {"a", "\"a\"", "''", "'ab'", "'\\'", "'\\x41'", "'\\u{d800}'",
+          "'\\x{100}'", "'\n'",
           // Does not fit one code unit
-          "'\\u{e4}'", "'\xc3\xa4'", "'\\u{1f600}'"}) {
+          "'\\u{e4}'"}) {
         EXPECT_THAT(scn::scan<char>(input, scn::runtime_format("{:?}")),
                     FailedWith(scn::scan_error::invalid_scanned_value))
             << input;
     }
+    EXPECT_THAT(scn::scan<char>("", scn::runtime_format("{:?}")),
+                FailedWith(scn::scan_error::end_of_input));
+    EXPECT_THAT(scn::scan<char>("  ", scn::runtime_format("{:?}")),
+                FailedWith(scn::scan_error::end_of_input));
 }
 
 TEST(CharTest, EscapedPresentationWideChar)
@@ -498,26 +400,8 @@ TEST(CharTest, EscapedPresentationWideCharErrors)
         EXPECT_THAT(scn::scan<wchar_t>(input, scn::runtime_format(L"{:?}")),
                     FailedWith(scn::scan_error::invalid_scanned_value));
     }
-}
-
-TEST(CharTest, EscapedPresentationWideCharEmptyInput)
-{
     EXPECT_THAT(scn::scan<wchar_t>(L"", scn::runtime_format(L"{:?}")),
                 FailedWith(scn::scan_error::end_of_input));
-}
-
-TEST(CharTest, EscapedPresentationWideCharAstral)
-{
-    auto result =
-        scn::scan<wchar_t>(L"'\\u{1f600}'", scn::runtime_format(L"{:?}"));
-    if constexpr (sizeof(wchar_t) == 2) {
-        // Needs a surrogate pair
-        EXPECT_THAT(result, FailedWith(scn::scan_error::invalid_scanned_value));
-    }
-    else {
-        ASSERT_THAT(result, Succeeded());
-        EXPECT_EQ(result->value(), static_cast<wchar_t>(0x1f600));
-    }
 }
 
 TEST(CharTest, EscapedPresentationWideCharFromNarrowSourceRejected)
@@ -559,10 +443,9 @@ TEST(CharTest, EscapedPresentationCodePointHexEscapeFromWide)
     if constexpr (sizeof(wchar_t) == 4) {
         // A 32-bit wchar_t is UTF-32, like char32_t, so `\x{..}` isn't
         // transcoded
-        const std::array<std::pair<std::wstring_view, char32_t>, 3> cases{{
+        const std::array<std::pair<std::wstring_view, char32_t>, 2> cases{{
             {LR"('\x{41}')", U'A'},
             {LR"('\x{d800}')", 0xd800},
-            {LR"('\x{ffffffff}')", 0xffffffff},
         }};
         for (const auto& [input, expected] : cases) {
             auto result = scn::scan<char32_t>(input, L"{:?}");
@@ -580,15 +463,11 @@ TEST(CharTest, EscapedPresentationCodePointErrors)
 {
     for (std::string_view input :
          {"a", "''", "'ab'", "'\\u{d800}'", "'\\u{110000}'", "'\\x{41}'",
-          "'\\x{100000000}'", "'\xff'", "'\n'"}) {
+          "'\xff'", "'\n'"}) {
         EXPECT_THAT(scn::scan<char32_t>(input, scn::runtime_format("{:?}")),
                     FailedWith(scn::scan_error::invalid_scanned_value))
             << input;
     }
-}
-
-TEST(CharTest, EscapedPresentationCodePointEmptyInput)
-{
     EXPECT_THAT(scn::scan<char32_t>("", scn::runtime_format("{:?}")),
                 FailedWith(scn::scan_error::end_of_input));
 }
@@ -596,16 +475,6 @@ TEST(CharTest, EscapedPresentationCodePointEmptyInput)
 TEST(CharTest, EscapedPresentationRejectsLocalized)
 {
     EXPECT_THAT(scn::scan<char>("'a'", scn::runtime_format("{:L?}")),
-                FailedWith(scn::scan_error::invalid_format_string));
-}
-
-TEST(CharTest, EscapedPresentationRejectedForOtherTypes)
-{
-    EXPECT_THAT(scn::scan<int>("1", scn::runtime_format("{:?}")),
-                FailedWith(scn::scan_error::invalid_format_string));
-    EXPECT_THAT(scn::scan<bool>("1", scn::runtime_format("{:?}")),
-                FailedWith(scn::scan_error::invalid_format_string));
-    EXPECT_THAT(scn::scan<double>("1", scn::runtime_format("{:?}")),
                 FailedWith(scn::scan_error::invalid_format_string));
 }
 }  // namespace

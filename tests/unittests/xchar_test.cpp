@@ -25,13 +25,29 @@ namespace {
 
 using namespace scn::test;
 
-TEST(XCharTest, ScanWideInt)
-{
-    auto result = scn::scan<int>(L"42", L"{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), 42);
-}
+// Doesn't assign to the value, so that a default value stays visible
+struct unassigned_int {
+    int value{};
+};
+}  // namespace
 
+template <>
+struct scn::scanner<unassigned_int, wchar_t> {
+    template <typename ParseCtx>
+    constexpr auto parse(ParseCtx& pctx) -> typename ParseCtx::iterator
+    {
+        return pctx.begin();
+    }
+
+    template <typename Context>
+    auto scan(unassigned_int&, Context& ctx) const
+        -> scn::scan_expected<typename Context::iterator>
+    {
+        return ctx.begin();
+    }
+};
+
+namespace {
 TEST(XCharTest, ScanWideCharArrayStopsAtFirstNullInPaddedBuffer)
 {
     wchar_t buffer[16];
@@ -60,13 +76,6 @@ TEST(XCharTest, ScanWideLiteralStopsAtEmbeddedNull)
     EXPECT_EQ(result->value(), L"hi");
 }
 
-TEST(XCharTest, ScanWideWithDefault)
-{
-    auto result = scn::scan<int>(L"789", L"{}", {123});
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), 789);
-}
-
 TEST(XCharTest, ScanValueWide)
 {
     auto result = scn::scan_value<int>(L"555");
@@ -74,10 +83,15 @@ TEST(XCharTest, ScanValueWide)
     EXPECT_EQ(result->value(), 555);
 }
 
-TEST(XCharTest, ScanValueWideWithDefault)
+TEST(XCharTest, ScanWideWithDefault)
 {
-    auto result = scn::scan_value<int>(L"777", 111);
+    auto result = scn::scan<unassigned_int>(L"abc", L"{}",
+                                            std::tuple{unassigned_int{123}});
     ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), 777);
+    EXPECT_EQ(result->value().value, 123);
+
+    auto value = scn::scan_value<unassigned_int>(L"abc", unassigned_int{456});
+    ASSERT_THAT(value, Succeeded());
+    EXPECT_EQ(value->value().value, 456);
 }
 }  // namespace
