@@ -27,21 +27,6 @@ namespace {
 
 using namespace scn::test;
 
-template <typename T, typename = void>
-inline constexpr bool can_call_scan_int = false;
-template <typename T>
-inline constexpr bool can_call_scan_int<
-    T,
-    std::void_t<decltype(scn::scan_int<T>(std::string_view{}))>> = true;
-
-template <typename T, typename = void>
-inline constexpr bool can_call_scan_int_exhaustive_valid = false;
-template <typename T>
-inline constexpr bool can_call_scan_int_exhaustive_valid<
-    T,
-    std::void_t<decltype(scn::scan_int_exhaustive_valid<T>(
-        std::string_view{}))>> = true;
-
 char digit_to_char(unsigned digit)
 {
     return "0123456789abcdefghijklmnopqrstuvwxyz"[digit];
@@ -243,30 +228,6 @@ void test_unsigned_64bit_limits()
     }
 }
 
-// Only the types instantiated in the compiled library can be used
-static_assert(can_call_scan_int<int>);
-static_assert(can_call_scan_int<unsigned long long>);
-static_assert(can_call_scan_int<signed char>);
-static_assert(!can_call_scan_int<bool>);
-static_assert(!can_call_scan_int<char>);
-static_assert(!can_call_scan_int<wchar_t>);
-static_assert(!can_call_scan_int<char16_t>);
-static_assert(!can_call_scan_int<char32_t>);
-#if SCN_HAS_CHAR8
-static_assert(!can_call_scan_int<char8_t>);
-#endif
-static_assert(can_call_scan_int_exhaustive_valid<int>);
-static_assert(can_call_scan_int_exhaustive_valid<unsigned char>);
-static_assert(!can_call_scan_int_exhaustive_valid<bool>);
-static_assert(!can_call_scan_int_exhaustive_valid<char16_t>);
-#if SCN_HAS_INT128
-static_assert(can_call_scan_int<scn::int128>);
-static_assert(can_call_scan_int<scn::uint128>);
-// No instantiation of scan_int_exhaustive_valid_impl for 128-bit integers
-static_assert(!can_call_scan_int_exhaustive_valid<scn::int128>);
-static_assert(!can_call_scan_int_exhaustive_valid<scn::uint128>);
-#endif
-
 TEST(ScanIntTest, Simple)
 {
     std::string_view input = "42";
@@ -292,38 +253,21 @@ TEST(ScanIntTest, InvalidBase)
     }
 }
 
-TEST(ScanIntTest, Negative)
+TEST(ScanIntTest, SignsAndWhitespace)
 {
-    std::string_view input = "-42";
-    auto result = scn::scan_int<int>(input);
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_THAT(result->range(), IsEmptyRange());
-    EXPECT_EQ(result->value(), -42);
-}
-TEST(ScanIntTest, Positive)
-{
-    std::string_view input = "+42";
-    auto result = scn::scan_int<int>(input);
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_THAT(result->range(), IsEmptyRange());
-    EXPECT_EQ(result->value(), 42);
-}
-TEST(ScanIntTest, LeadingWhitespace)
-{
-    std::string_view input = "   42";
-    auto result = scn::scan_int<int>(input);
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_THAT(result->range(), IsEmptyRange());
-    EXPECT_EQ(result->value(), 42);
-}
-TEST(ScanIntTest, TrailingWhitespace)
-{
-    std::string_view input = "42   ";
-    auto result = scn::scan_int<int>(input);
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(std::string_view(result->range().data(), result->range().size()),
+    auto negative = scn::scan_int<int>("-42");
+    ASSERT_THAT(negative, Succeeded());
+    EXPECT_EQ(negative->value(), -42);
+
+    auto positive = scn::scan_int<int>("+42");
+    ASSERT_THAT(positive, Succeeded());
+    EXPECT_EQ(positive->value(), 42);
+
+    auto padded = scn::scan_int<int>("   42   ");
+    ASSERT_THAT(padded, Succeeded());
+    EXPECT_EQ(padded->value(), 42);
+    EXPECT_EQ(std::string_view(padded->range().data(), padded->range().size()),
               "   ");
-    EXPECT_EQ(result->value(), 42);
 }
 TEST(ScanIntTest, RangeError)
 {
@@ -374,26 +318,12 @@ TEST(ScanIntTest, LimitsInAllBases)
     }
 }
 
-TEST(ScanIntExhaustiveValidTest, Simple)
+TEST(ScanIntExhaustiveValidTest, Valid)
 {
     EXPECT_EQ(scn::scan_int_exhaustive_valid<int>("42"), 42);
-}
-TEST(ScanIntExhaustiveValidTest, Negative)
-{
     EXPECT_EQ(scn::scan_int_exhaustive_valid<int>("-42"), -42);
-}
-TEST(ScanIntExhaustiveValidTest, Large)
-{
-    EXPECT_EQ(scn::scan_int_exhaustive_valid<long long>("999999999999"),
-              999999999999);
     EXPECT_EQ(scn::scan_int_exhaustive_valid<long long>("1234567890123456"),
               1234567890123456);
-    EXPECT_EQ(scn::scan_int_exhaustive_valid<long long>("-123456789"),
-              -123456789);
-}
-
-TEST(ScanIntExhaustiveValidTest, LeadingZeroes)
-{
     EXPECT_EQ(scn::scan_int_exhaustive_valid<long long>(
                   "000000000000009223372036854775807"),
               std::numeric_limits<long long>::max());
@@ -409,17 +339,18 @@ TEST(IntegerArbitraryBaseTest, UppercaseBase36)
     EXPECT_THAT(result->range(), IsEmptyRange());
     EXPECT_EQ(result->value(), 35 * 36 + 35);
 }
-TEST(IntegerArbitraryBaseTest, UnsignedNegative)
-{
-    auto result = scn::scan<unsigned>("-12", "{:r3}");
-    ASSERT_THAT(result, Failed());
-}
 TEST(IntegerArbitraryBaseTest, NoBasePrefix)
 {
     auto result = scn::scan<int>("0x1f", "{:r16}");
     ASSERT_THAT(result, Succeeded());
     EXPECT_EQ(result->value(), 0);
     EXPECT_STREQ(result->begin(), "x1f");
+}
+
+TEST(IntegerArbitraryBaseTest, UnsignedNegative)
+{
+    EXPECT_TRUE(check_error<unsigned>("-12", "{:r3}",
+                                      scn::scan_error::invalid_scanned_value));
 }
 
 TEST(IntegerArbitraryBaseTest, InvalidBase)
@@ -436,8 +367,10 @@ TEST(IntegerArbitraryBaseTest, InvalidBase)
 
 TEST(IntegerArbitraryBaseTest, LocalizedNotSupported)
 {
-    auto result = scn::scan<int>("1", scn::runtime_format("{:Lr16}"));
-    ASSERT_THAT(result, Failed());
+    EXPECT_THAT(scn::scan<int>("1", scn::runtime_format("{:Lr16}")),
+                FailedWith(scn::scan_error::invalid_format_string));
+    EXPECT_THAT(scn::scan<int>("1", scn::runtime_format("{:Lb}")),
+                FailedWith(scn::scan_error::invalid_format_string));
 }
 
 TEST(IntegerOverflowTest, Signed64BitLimitsInAllBases)

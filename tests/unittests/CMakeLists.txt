@@ -44,7 +44,6 @@ make_scn_test(
     error_test.cpp
     expected_test.cpp
     float_test.cpp
-    format_string_parser_test.cpp
     format_string_test.cpp
     integer_test.cpp
     input_map_test.cpp

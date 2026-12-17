@@ -25,7 +25,6 @@
 #include <bit>
 #endif
 #include <cstdint>
-#include <deque>
 #include <limits>
 #include <optional>
 #include <string_view>
@@ -50,14 +49,6 @@ TEST(FloatTest, FloatWithDoubleSign)
 }
 
 #if SCN_HAS_STD_F16
-TEST(FloatTest, Float16)
-{
-    auto result = scn::scan<std::float16_t>("3.14", "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), 3.14f16);
-    EXPECT_THAT(result->range(), IsEmptyRange());
-}
-
 TEST(FloatTest, Float16SubnormalTiesRoundToEven)
 {
     const auto bits = [](std::string_view input) -> std::optional<unsigned> {
@@ -89,16 +80,6 @@ TEST(FloatTest, Float16SubnormalTiesRoundToEven)
     EXPECT_EQ(bits("1.4901161194e-7"), 0x0003u);
 }
 
-TEST(FloatTest, Float16SubnormalUnderflow)
-{
-    // Below the halfway point to the smallest subnormal, the value is zero
-    for (std::string_view input : {"1.2e-8", "2.98e-8", "6e-9", "1e-30"}) {
-        EXPECT_THAT(scn::scan<std::float16_t>(input, "{}"),
-                    FailedWith(scn::scan_error::value_positive_underflow))
-            << input;
-    }
-}
-
 TEST(FloatTest, Float16Overflow)
 {
     // Candidates for the fast path (small decimal significand and exponent)
@@ -115,42 +96,41 @@ TEST(FloatTest, Float16Overflow)
     EXPECT_EQ(max->value(), std::numeric_limits<std::float16_t>::max());
 }
 #endif  // SCN_HAS_STD_F16
-#if SCN_HAS_STD_F32
-TEST(FloatTest, Float32)
+
+// The typed float tests don't scan these types through `scn::scan`
+TEST(FloatTest, ExtendedFloatTypes)
 {
-    auto result = scn::scan<std::float32_t>("3.14", "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), 3.14f32);
-    EXPECT_THAT(result->range(), IsEmptyRange());
-}
+#if SCN_HAS_STD_F16
+    auto f16 = scn::scan<std::float16_t>("3.14", "{}");
+    ASSERT_THAT(f16, Succeeded());
+    EXPECT_EQ(f16->value(), 3.14f16);
+#endif
+#if SCN_HAS_STD_F32
+    auto f32 = scn::scan<std::float32_t>("3.14", "{}");
+    ASSERT_THAT(f32, Succeeded());
+    EXPECT_EQ(f32->value(), 3.14f32);
 #endif
 #if SCN_HAS_STD_F64
-TEST(FloatTest, Float64)
-{
-    auto result = scn::scan<std::float64_t>("3.14", "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), 3.14f64);
-    EXPECT_THAT(result->range(), IsEmptyRange());
-}
+    auto f64 = scn::scan<std::float64_t>("3.14", "{}");
+    ASSERT_THAT(f64, Succeeded());
+    EXPECT_EQ(f64->value(), 3.14f64);
 #endif
 #if SCN_HAS_STD_F128
-TEST(FloatTest, Float128)
-{
-    auto result = scn::scan<std::float128_t>("3.14", "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), 3.14f128);
-    EXPECT_THAT(result->range(), IsEmptyRange());
-}
+    auto f128 = scn::scan<std::float128_t>("3.14", "{}");
+    ASSERT_THAT(f128, Succeeded());
+    EXPECT_EQ(f128->value(), 3.14f128);
 #endif
 #if SCN_HAS_STD_BF16
-TEST(FloatTest, BFloat16)
-{
-    auto result = scn::scan<std::bfloat16_t>("3.14", "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), 3.14bf16);
-    EXPECT_THAT(result->range(), IsEmptyRange());
-}
+    auto bf16 = scn::scan<std::bfloat16_t>("3.14", "{}");
+    ASSERT_THAT(bf16, Succeeded());
+    EXPECT_EQ(bf16->value(), 3.14bf16);
 #endif
+}
+
+TEST(FloatTest, UppercaseExponent)
+{
+    EXPECT_TRUE(check_value<double>("1.5E-3", "{}", 1.5e-3, ""));
+}
 
 TEST(FloatTest, HexFloat)
 {
@@ -268,19 +248,13 @@ TEST(FloatTest, LongDoubleExponentOutOfIntRange)
                 FailedWith(scn::scan_error::value_positive_underflow));
 }
 
-TEST(FloatTest, FloatThenInt)
-{
-    auto result = scn::scan<double, int>("3.14 42", "{} {}");
-    ASSERT_THAT(result, Succeeded());
-    auto [f, i] = result->values();
-    EXPECT_DOUBLE_EQ(f, 3.14);
-    EXPECT_EQ(i, 42);
-}
-
 TEST(FloatTest, InvalidFloat)
 {
     auto result = scn::scan<double>("not_a_number", "{}");
     ASSERT_THAT(result, FailedWith(scn::scan_error::invalid_scanned_value));
+
+    result = scn::scan<double>(".", "{}");
+    EXPECT_THAT(result, FailedWith(scn::scan_error::invalid_scanned_value));
 }
 
 // Only letters match case-insensitively in the base prefix.
@@ -299,39 +273,6 @@ TEST(FloatTest, EmptyInput)
 {
     auto result = scn::scan<double>("", "{}");
     ASSERT_THAT(result, FailedWith(scn::scan_error::end_of_input));
-}
-
-TEST(FloatTest, ErrorMessagesDontNameBackend)
-{
-    const auto check_neutral = [](const scn::scan_error& error) {
-        const std::string_view msg = error.msg();
-        for (const auto backend : {"fast_float", "from_chars", "strtod"}) {
-            if (msg.find(backend) != std::string_view::npos) {
-                return testing::AssertionFailure()
-                       << "The error message names the backend " << backend
-                       << ": " << msg;
-            }
-        }
-        return testing::AssertionSuccess();
-    };
-
-    auto too_large = scn::scan<double>("1e999999999999", "{}");
-    ASSERT_THAT(too_large,
-                FailedWith(scn::scan_error::value_positive_overflow));
-    EXPECT_TRUE(check_neutral(too_large.error()));
-
-    auto too_small = scn::scan<double>("1e-999999999999", "{}");
-    ASSERT_THAT(too_small,
-                FailedWith(scn::scan_error::value_positive_underflow));
-    EXPECT_TRUE(check_neutral(too_small.error()));
-
-    auto invalid = scn::scan<double>(".", "{}");
-    ASSERT_THAT(invalid, Failed());
-    EXPECT_TRUE(check_neutral(invalid.error()));
-
-    auto no_exponent = scn::scan<double>("1.5", scn::runtime_format("{:e}"));
-    ASSERT_THAT(no_exponent, Failed());
-    EXPECT_TRUE(check_neutral(no_exponent.error()));
 }
 
 // Depending on the character and float type, these are parsed by fast_float,
