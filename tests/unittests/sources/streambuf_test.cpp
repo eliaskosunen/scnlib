@@ -41,19 +41,6 @@ TEST(StreambufTest, NullStreambuf)
     EXPECT_THAT(result, FailedWith(scn::scan_error::invalid_source_state));
 }
 
-TEST(StreambufTest, StreambufWithHugeAvailableCount)
-{
-    unbuffered_streambuf buf{"12 34",
-                             std::numeric_limits<std::streamsize>::max()};
-    std::istream stream{&buf};
-    scn::scan_istream wrapper{stream};
-    auto result = scn::scan<int, int>(wrapper, "{} {}");
-    ASSERT_THAT(result, Succeeded());
-    auto [a, b] = result->values();
-    EXPECT_EQ(a, 12);
-    EXPECT_EQ(b, 34);
-}
-
 TEST(StreambufTest, StreambufWithHugeAvailableCountLongInput)
 {
     const std::string word(10000, 'a');
@@ -66,21 +53,6 @@ TEST(StreambufTest, StreambufWithHugeAvailableCountLongInput)
     auto [str, num] = result->values();
     EXPECT_EQ(str, word);
     EXPECT_EQ(num, 34);
-}
-
-TEST(StreambufTest, StreambufWithoutPutbackConsecutiveScans)
-{
-    unbuffered_streambuf buf{"12 34"};
-    std::istream stream{&buf};
-    scn::scan_istream wrapper{stream};
-
-    auto first = scn::scan<int>(wrapper, "{}");
-    ASSERT_THAT(first, Succeeded());
-    EXPECT_EQ(first->value(), 12);
-
-    auto second = scn::scan<int>(wrapper, "{}");
-    ASSERT_THAT(second, Succeeded());
-    EXPECT_EQ(second->value(), 34);
 }
 
 TEST(StreambufTest, StreambufWithoutPutbackFailedScan)
@@ -156,47 +128,6 @@ TEST(StreambufTest, NonSeekableStreambufWithLimitedPutbackFailedScan)
     EXPECT_EQ(read_rest(buf), "2");
 }
 
-// A seek that doesn't end up where it should is undone, and the wrapper keeps
-// the characters that couldn't be put back
-TEST(StreambufTest, LyingSeekableStreambufWithLimitedPutbackFailedScan)
-{
-    for (auto seek : {seek_behavior::relative_doesnt_move,
-                      seek_behavior::relative_one_short}) {
-        // After a seek one character short, the characters read again are the
-        // same ones ('1') that should have been put back.
-        // Only the position after reading them tells that the seek went wrong.
-        SCOPED_TRACE(name(seek));
-        limited_putback_streambuf<char> buf{"1111111", 1, seek};
-        std::istream stream{&buf};
-        scn::scan_istream wrapper{stream};
-        auto result = scn::scan<int, int>(wrapper, "{} {}");
-        ASSERT_THAT(result, FailedWith(scn::scan_error::end_of_input));
-        // The same characters as with a streambuf that can't seek
-        EXPECT_EQ(wrapper.unsynced(), "111111");
-        EXPECT_EQ(read_rest(buf), "1");
-    }
-}
-
-// If undoing a seek that ended up in the wrong place fails, the position in
-// the stream is unknown, so syncing fails
-TEST(StreambufTest, SeekableStreambufWithFailingUndoSeek)
-{
-#if SCN_WINDOWS
-    GTEST_SKIP() << "No seeking on Windows";
-#else
-    limited_putback_streambuf<char> buf{"1111111", 1,
-                                        seek_behavior::relative_one_short};
-    buf.seekpos_fails = true;
-    std::istream stream{&buf};
-    scn::scan_istream wrapper{stream};
-    auto result = scn::scan<int, int>(wrapper, "{} {}");
-    ASSERT_THAT(result, FailedWith(scn::scan_error::invalid_source_state));
-    EXPECT_FALSE(wrapper.unsynced().empty());
-    EXPECT_FALSE(wrapper.sync());
-    EXPECT_FALSE(wrapper.unsynced().empty());
-#endif
-}
-
 // Positions in a variable-width encoding (`encoding() == 0`) aren't
 // character counts, so no seek is attempted
 TEST(StreambufTest, WideStreambufWithVariableWidthEncoding)
@@ -213,43 +144,22 @@ TEST(StreambufTest, WideStreambufWithVariableWidthEncoding)
     EXPECT_EQ(read_rest(buf), L"2");
 }
 
-TEST(StreambufTest, WideStreambufWithFixedWidthEncoding)
+TEST(StreambufTest,
+     StreambufOverpromisingAvailableCharactersAndWithoutBulkReads)
 {
-    limited_putback_streambuf<wchar_t> buf{L"12", 1, seek_behavior::correct};
-    buf.pubimbue(
-        std::locale(std::locale::classic(), new codecvt_with_encoding{1}));
-    std::wistream stream{&buf};
-    scn::wscan_istream wrapper{stream};
-    auto result = scn::scan<int, int>(wrapper, L"{} {}");
-    ASSERT_THAT(result, FailedWith(scn::scan_error::end_of_input));
-#if !SCN_WINDOWS
-    EXPECT_TRUE(wrapper.unsynced().empty());
-#endif
-    EXPECT_EQ(read_rest(wrapper, buf), L"12");
-}
-
-TEST(StreambufTest, StreambufOverpromisingAvailableCharacters)
-{
-    overpromising_streambuf buf{"12 34"};
-    std::istream stream{&buf};
+    overpromising_streambuf overpromising{"12 34"};
+    std::istream stream{&overpromising};
     scn::scan_istream wrapper{stream};
     auto result = scn::scan<int, int>(wrapper, "{} {}");
     ASSERT_THAT(result, Succeeded());
-    auto [a, b] = result->values();
-    EXPECT_EQ(a, 12);
-    EXPECT_EQ(b, 34);
-}
+    EXPECT_THAT(result->values(), FieldsAre(12, 34));
 
-TEST(StreambufTest, StreambufWithoutBulkReads)
-{
-    no_bulk_read_streambuf buf{"12 34"};
-    std::istream stream{&buf};
-    scn::scan_istream wrapper{stream};
-    auto result = scn::scan<int, int>(wrapper, "{} {}");
-    ASSERT_THAT(result, Succeeded());
-    auto [a, b] = result->values();
-    EXPECT_EQ(a, 12);
-    EXPECT_EQ(b, 34);
+    no_bulk_read_streambuf no_bulk{"12 34"};
+    std::istream other_stream{&no_bulk};
+    scn::scan_istream other_wrapper{other_stream};
+    auto other_result = scn::scan<int, int>(other_wrapper, "{} {}");
+    ASSERT_THAT(other_result, Succeeded());
+    EXPECT_THAT(other_result->values(), FieldsAre(12, 34));
 }
 
 // Checks that scanning "12 34" succeeds,

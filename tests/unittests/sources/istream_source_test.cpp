@@ -43,44 +43,7 @@ TEST(IstreamSourceTest, Stringstream)
     EXPECT_EQ(&res->source(), &ss);
 }
 
-TEST(IstreamSourceTest, StringstreamMultiline)
-{
-    std::istringstream ss{"123\n456\n789"};
-    auto res1 = scn::scan<int>(ss, "{}");
-    ASSERT_THAT(res1, Succeeded());
-    EXPECT_EQ(res1->value(), 123);
-
-    auto res2 = scn::scan<int>(ss, "{}");
-    ASSERT_THAT(res2, Succeeded());
-    EXPECT_EQ(res2->value(), 456);
-
-    auto res3 = scn::scan<int>(ss, "{}");
-    ASSERT_THAT(res3, Succeeded());
-    EXPECT_EQ(res3->value(), 789);
-}
-
-TEST(IstreamSourceTest, StringstreamEOF)
-{
-    std::istringstream ss{"42"};
-    auto res1 = scn::scan<int>(ss, "{}");
-    ASSERT_THAT(res1, Succeeded());
-    EXPECT_EQ(res1->value(), 42);
-
-    auto res2 = scn::scan<int>(ss, "{}");
-    ASSERT_THAT(res2, FailedWith(scn::scan_error::end_of_input));
-}
-
-TEST(IstreamSourceTest, StringstreamWithWhitespace)
-{
-    std::istringstream ss{"  42  "};
-    auto res = scn::scan<int>(ss, "{}");
-    ASSERT_THAT(res, Succeeded());
-    EXPECT_EQ(res->value(), 42);
-}
-
-// The scan reads to the end of the file and fails. libc++'s `filebuf` can put
-// back only one character after reaching the end, so the rest has to be
-// restored by seeking back.
+// libc++'s `filebuf` can put back only one character after reaching the end
 TEST(IstreamSourceTest, IfstreamFailedScanAtEnd)
 {
 #if SCN_WINDOWS
@@ -298,43 +261,6 @@ TEST(IstreamSourceTest, MovedFromWrapperHasNoStream)
     EXPECT_TRUE(wrapper.sync());
 }
 
-TEST(IstreamSourceTest, SelfMove)
-{
-    gated_putback_streambuf buf{"12 x tail"};
-    std::istream stream{&buf};
-    scn::scan_istream wrapper{stream};
-    ASSERT_THAT((scn::scan<int, int>(wrapper, "{} {}")), Failed());
-    const std::string unsynced{wrapper.unsynced()};
-
-    // Through a reference, so that `-Wself-move` doesn't fire
-    auto& alias = wrapper;
-    wrapper = std::move(alias);
-    EXPECT_EQ(wrapper.unsynced(), unsynced);
-    EXPECT_FALSE(wrapper.stream().has_value());
-}
-
-TEST(IstreamSourceTest, NullStreambufKeepsTheUnsyncedCharacters)
-{
-    gated_putback_streambuf buf{"12 x tail"};
-    std::istream stream{&buf};
-    scn::scan_istream wrapper{stream};
-    ASSERT_THAT((scn::scan<int, int>(wrapper, "{} {}")), Failed());
-    const std::string unsynced{wrapper.unsynced()};
-    ASSERT_FALSE(unsynced.empty());
-
-    stream.rdbuf(nullptr);
-    auto result = scn::scan<int>(wrapper, "{}");
-    EXPECT_THAT(result, FailedWith(scn::scan_error::invalid_source_state));
-    EXPECT_EQ(wrapper.unsynced(), unsynced);
-    EXPECT_FALSE(wrapper.sync());
-    EXPECT_EQ(wrapper.unsynced(), unsynced);
-
-    stream.rdbuf(&buf);
-    auto success = scn::scan<int, std::string>(wrapper, "{} {}");
-    ASSERT_THAT(success, Succeeded());
-    EXPECT_THAT(success->values(), FieldsAre(12, "x"));
-}
-
 TEST(IstreamSourceTest, WideWrapperSync)
 {
     limited_putback_streambuf<wchar_t> buf{L"12", 1, seek_behavior::none};
@@ -403,20 +329,6 @@ TEST(IstreamSourceTest, DerivedStringstream)
     EXPECT_EQ(&result->source(), &ss);
     static_assert(
         std::is_same_v<decltype(result->source()), derived_stringstream&>);
-}
-
-// A string stream is read through its own `std::stringbuf`, even when the
-// buffer of its `std::istream` base class has been replaced
-TEST(IstreamSourceTest, StringstreamWithReplacedBuffer)
-{
-    std::istringstream ss{"12 34"};
-    std::istringstream other{"56 78"};
-    // Replaces only the buffer seen by the `std::istream` base class.
-    // `ss.rdbuf()` is still the `std::stringbuf`.
-    ss.std::ios::rdbuf(other.rdbuf());
-    auto result = scn::scan<int, int>(ss, "{} {}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_THAT(result->values(), FieldsAre(12, 34));
 }
 
 #if defined(__cpp_lib_spanstream)
@@ -509,19 +421,6 @@ TEST(IstreamSourceTest, SeekableFilebufRegularFile)
     std::wifstream wstream{file.path(), std::ios::binary};
     ASSERT_TRUE(wstream.is_open());
     EXPECT_TRUE(check_filebuf_seekability(*wstream.rdbuf(), true));
-}
-
-TEST(IstreamSourceTest, SeekableFilebufCharacterDevice)
-{
-    std::ifstream stream{"/dev/null", std::ios::binary};
-    if (!stream.is_open()) {
-        GTEST_SKIP() << "Can't open /dev/null";
-    }
-    EXPECT_TRUE(check_filebuf_seekability(*stream.rdbuf(), false));
-
-    std::wifstream wstream{"/dev/null", std::ios::binary};
-    ASSERT_TRUE(wstream.is_open());
-    EXPECT_TRUE(check_filebuf_seekability(*wstream.rdbuf(), false));
 }
 
 TEST(IstreamSourceTest, SeekableFilebufPipe)

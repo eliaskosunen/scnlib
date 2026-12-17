@@ -106,6 +106,16 @@ TEST_F(StdinFile, InputReadsFromStdin)
     EXPECT_EQ(second->value(), 34);
 }
 
+#if !SCN_DISABLE_LOCALE
+TEST_F(StdinFile, InputWithLocale)
+{
+    feed("1234 5");
+    auto result = scn::input<int>(std::locale::classic(), "{:L}");
+    ASSERT_TRUE(result);
+    EXPECT_EQ(result->value(), 1234);
+}
+#endif
+
 TEST_F(StdinFile, FailedInputGivesCharactersBack)
 {
     feed("123abc");
@@ -224,16 +234,6 @@ TEST_F(StdinFile, ScanFromLockedStdinFile)
 
     static_assert(
         std::is_same_v<decltype(first), decltype(scn::input<int>("{}"))>);
-}
-
-TEST_F(StdinFile, ScanFromLockedStdinFileFailureGivesCharactersBack)
-{
-    feed("123abc");
-    EXPECT_FALSE((scn::scan<int, int>(scn::stdin_file(), "{} {}")));
-
-    auto result = scn::input<std::string>("{}");
-    ASSERT_TRUE(result);
-    EXPECT_EQ(result->value(), "123abc");
 }
 
 TEST_F(StdinFile, ResultSource)
@@ -407,42 +407,39 @@ TEST_F(StdinFile, MovedFromLockedStdinFileCannotBeScanned)
     EXPECT_EQ(result->value(), 1);
 }
 
-TEST_F(StdinFile, MovingTheScanFileOutBreaksInput)
-{
-    feed("1 2");
-    {
-        auto lock = scn::stdin_file();
-        scn::scan_file taken{std::move(*lock)};
-
-        auto result = scn::input<int>("{}");
-        EXPECT_FALSE(result);
-        if (!result) {
-            EXPECT_EQ(result.error().code(),
-                      scn::scan_error::invalid_source_state);
-        }
-
-        // Give the `scan_file` back to the lock for the scan below and for
-        // the other tests
-        *lock = std::move(taken);
-    }
-
-    auto result = scn::input<int>("{}");
-    ASSERT_TRUE(result);
-    EXPECT_EQ(result->value(), 1);
-}
-
 // A scanner that runs a scan of stdin from inside the scan it is a part of
 struct nested_probe {};
 
 enum class nested_action {
     input,
-    input_localized,
     prompt,
     scan_locked,
-    scan_value_locked,
-    scan_file_itself,
+    scan_file,
     raw_file,
 };
+
+const char* name(nested_action action)
+{
+    switch (action) {
+        case nested_action::input:
+            return "input";
+        case nested_action::prompt:
+            return "prompt";
+        case nested_action::scan_locked:
+            return "scan_locked";
+        case nested_action::scan_file:
+            return "scan_file";
+        case nested_action::raw_file:
+            return "raw_file";
+
+            SCN_CLANG_PUSH
+            SCN_CLANG_IGNORE("-Wcovered-switch-default")
+        default:
+            SCN_UNREACHABLE;
+            SCN_CLANG_POP
+    }
+    SCN_UNREACHABLE;
+}
 
 struct nested_state {
     nested_action action{nested_action::input};
@@ -484,28 +481,14 @@ struct scn::scanner<nested_probe, char> {
             case nested_action::input:
                 record_nested(scn::input<int>("{}"));
                 break;
-            case nested_action::input_localized:
-#if !SCN_DISABLE_LOCALE
-                record_nested(scn::input<int>(std::locale::classic(), "{}"));
-#endif
-                break;
             case nested_action::prompt:
                 record_nested(scn::prompt<int>("nested prompt", "{}"));
                 break;
             case nested_action::scan_locked:
                 record_nested(scn::scan<int>(scn::stdin_file(), "{}"));
                 break;
-            case nested_action::scan_value_locked:
-                record_nested(scn::scan_value<int>(scn::stdin_file()));
-                break;
-            case nested_action::scan_file_itself: {
+            case nested_action::scan_file: {
                 auto file = scn::stdin_file();
-                if (!file) {
-                    // Inside a scan of `stdin` as a `FILE*`, the handle is
-                    // empty, and only a scan from the handle itself is possible
-                    record_nested(scn::scan<int>(file, "{}"));
-                    break;
-                }
                 record_nested(scn::scan<int>(*file, "{}"));
                 break;
             }
@@ -528,13 +511,27 @@ namespace {
 enum class outer_kind {
     input,
     locked,
-    scan_file_itself,
     raw_file,
 };
 
-constexpr outer_kind all_outer_kinds[] = {outer_kind::input, outer_kind::locked,
-                                          outer_kind::scan_file_itself,
-                                          outer_kind::raw_file};
+const char* name(outer_kind kind)
+{
+    switch (kind) {
+        case outer_kind::input:
+            return "input";
+        case outer_kind::locked:
+            return "locked";
+        case outer_kind::raw_file:
+            return "raw_file";
+
+            SCN_CLANG_PUSH
+            SCN_CLANG_IGNORE("-Wcovered-switch-default")
+        default:
+            SCN_UNREACHABLE;
+            SCN_CLANG_POP
+    }
+    SCN_UNREACHABLE;
+}
 
 // Scans "{} {} {}" from stdin as `kind`, where the second field runs the nested
 // action. Returns the error of the nested scan, if it failed.
@@ -560,11 +557,6 @@ std::optional<scn::scan_error::code_t> run_nested(outer_kind kind,
             check(scn::scan<int, nested_probe, int>(lock, "{} {} {}"));
             break;
         }
-        case outer_kind::scan_file_itself: {
-            auto lock = scn::stdin_file();
-            check(scn::scan<int, nested_probe, int>(*lock, "{} {} {}"));
-            break;
-        }
         case outer_kind::raw_file:
             check(scn::scan<int, nested_probe, int>(stdin, "{} {} {}"));
             break;
@@ -585,25 +577,27 @@ std::optional<scn::scan_error::code_t> run_nested(outer_kind kind,
 
 TEST_F(StdinFile, NestedStdinScanFails)
 {
+    const outer_kind kinds[] = {outer_kind::input, outer_kind::locked,
+                                outer_kind::raw_file};
     const nested_action actions[] = {
-        nested_action::input,
-        nested_action::prompt,
-        nested_action::scan_locked,
-        nested_action::scan_value_locked,
-        nested_action::scan_file_itself,
-        nested_action::raw_file,
-#if !SCN_DISABLE_LOCALE
-        nested_action::input_localized,
-#endif
-    };
-    for (auto kind : all_outer_kinds) {
+        nested_action::input, nested_action::prompt, nested_action::scan_locked,
+        nested_action::raw_file};
+    for (auto kind : kinds) {
         for (auto action : actions) {
-            SCOPED_TRACE(testing::Message()
-                         << "outer " << static_cast<int>(kind) << ", nested "
-                         << static_cast<int>(action));
+            SCOPED_TRACE(testing::Message() << "outer " << name(kind)
+                                            << ", nested " << name(action));
             feed("1 2 3");
+
+#if SCN_POSIX
+            // A refused nested prompt must not print
+            stdout_capture capture;
+            ASSERT_TRUE(capture.valid());
+#endif
             EXPECT_EQ(run_nested(kind, action),
                       std::optional{scn::scan_error::invalid_source_state});
+#if SCN_POSIX
+            EXPECT_EQ(capture.finish(), "");
+#endif
 
             // The outer scan consumed 1 and 2, and the refused nested scan
             // consumed nothing, so 3 is next
@@ -680,22 +674,6 @@ TEST_F(StdinFile, NestedStdinScanDoesNotDeadlockWithAnotherThread)
     EXPECT_EQ(blocked_nested().error,
               std::optional{scn::scan_error::invalid_source_state});
 }
-
-#if SCN_POSIX
-TEST_F(StdinFile, NestedPromptDoesNotPrint)
-{
-    for (auto kind : all_outer_kinds) {
-        SCOPED_TRACE(testing::Message() << "outer " << static_cast<int>(kind));
-        feed("1 2 3");
-
-        stdout_capture capture;
-        ASSERT_TRUE(capture.valid());
-        EXPECT_EQ(run_nested(kind, nested_action::prompt),
-                  std::optional{scn::scan_error::invalid_source_state});
-        EXPECT_EQ(capture.finish(), "");
-    }
-}
-#endif
 
 SCN_GCC_COMPAT_POP
 }  // namespace

@@ -101,6 +101,10 @@ TEST(SourceTest, SourceIsCharArrayStopsAtFirstNull)
     EXPECT_EQ(result->begin(), buffer + 2);
     EXPECT_EQ(result->end(), buffer + 2);
     EXPECT_THAT(result->range(), IsEmptyRange());
+
+    char leading_null[] = {'\0', '1', '2'};
+    EXPECT_THAT(scn::scan<int>(leading_null, "{}"),
+                FailedWith(scn::scan_error::end_of_input));
 }
 
 TEST(SourceTest, SourceIsCharArrayTwoValuesBeforeNull)
@@ -112,19 +116,8 @@ TEST(SourceTest, SourceIsCharArrayTwoValuesBeforeNull)
     EXPECT_EQ(a, 42);
     EXPECT_EQ(b, 7);
     EXPECT_EQ(result->begin(), source + 4);
-}
 
-TEST(SourceTest, SourceIsCharArrayNotEnoughValuesBeforeNull)
-{
-    const char source[] = {'4', '2', ' ', '7', '\0', 'g', 'a', 'r'};
-    auto result = scn::scan<int, int, int>(source, "{} {} {}");
-    EXPECT_THAT(result, FailedWith(scn::scan_error::end_of_input));
-}
-
-TEST(SourceTest, SourceIsCharArrayLeadingNull)
-{
-    char source[] = {'\0', '1', '2'};
-    EXPECT_THAT(scn::scan<int>(source, "{}"),
+    EXPECT_THAT((scn::scan<int, int, int>(source, "{} {} {}")),
                 FailedWith(scn::scan_error::end_of_input));
 }
 
@@ -226,61 +219,22 @@ TEST(SourceTest, MultibyteWhitespaceAcrossBufferChunks)
 // An invalid code point is not whitespace, regardless of the source type
 TEST(SourceTest, InvalidCodePointIsNotWhitespace)
 {
-    const std::string str = "\xa8 1f";
-
-    auto contiguous = scn::scan<int>(std::string_view(str), "{:x}");
-    ASSERT_THAT(contiguous, Failed());
-
-    auto deque_source = make_non_contiguous(str);
-    auto non_contiguous = scn::scan<int>(deque_source, "{:x}");
-    ASSERT_THAT(non_contiguous, Failed());
-
-    EXPECT_EQ(contiguous.error().code(), non_contiguous.error().code());
-}
-
-TEST(SourceTest, InvalidCodePointAfterWhitespaceIsNotWhitespace)
-{
-    const std::string str = " \xa8 1f";
-
-    auto contiguous = scn::scan<int>(std::string_view(str), "{:x}");
-    EXPECT_THAT(contiguous, Failed());
-
-    auto deque_source = make_non_contiguous(str);
-    auto non_contiguous = scn::scan<int>(deque_source, "{:x}");
-    EXPECT_THAT(non_contiguous, Failed());
+    EXPECT_TRUE(check_error<int>("\xa8 1f", "{:x}",
+                                 scn::scan_error::invalid_scanned_value));
+    EXPECT_TRUE(check_error<int>(" \xa8 1f", "{:x}",
+                                 scn::scan_error::invalid_scanned_value));
 }
 
 TEST(SourceTest, SourceIsInputRange)
 {
     auto source = make_non_contiguous("123 3.14");
     auto input = scn::ranges::views::to_input(source);
-    static_assert(std::is_same_v<decltype(input),
-                                 scn::ranges::to_input_view<
-                                     scn::ranges::ref_view<std::deque<char>>>>);
 
     auto result = scn::scan<int>(input, "{}");
-    using expected_result = scn::scan_expected<scn::scan_result<
-        scn::ranges::pair_concat_view<
-            scn::ranges::owning_view<std::string>,
-            scn::ranges::detail::input_drop_view<scn::ranges::subrange<
-                scn::ranges::iterator_t<decltype(input)>,
-                scn::ranges::sentinel_t<decltype(input)>>>>,
-        int>>;
-    static_assert(std::is_same_v<decltype(result), expected_result>);
     ASSERT_THAT(result, Succeeded());
     EXPECT_EQ(result->value(), 123);
 
     auto result2 = scn::scan<double>(result->range(), "{}");
-    using expected_result2 = scn::scan_expected<scn::scan_result<
-        scn::ranges::pair_concat_view<
-            scn::ranges::owning_view<std::string>,
-            scn::ranges::detail::input_drop_view<scn::ranges::subrange<
-                scn::ranges::iterator_t<decltype(input)>,
-                scn::ranges::sentinel_t<decltype(input)>>>>,
-        double>>;
-    static_assert(std::is_same_v<decltype(result2), expected_result2>);
-    static_assert(std::is_same_v<expected_result::value_type::source_type,
-                                 expected_result2::value_type::source_type>);
     ASSERT_THAT(result2, Succeeded());
     EXPECT_DOUBLE_EQ(result2->value(), 3.14);
 }

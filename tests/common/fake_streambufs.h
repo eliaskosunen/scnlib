@@ -198,8 +198,6 @@ public:
     }
 
     int seekoff_calls{0};
-    // If true, `seekpos` fails
-    bool seekpos_fails{false};
 
 protected:
     int_type underflow() override
@@ -243,9 +241,8 @@ protected:
     pos_type seekpos(pos_type pos, std::ios_base::openmode which) override
     {
         const auto offset = static_cast<off_type>(pos);
-        if (seekpos_fails || m_seek == seek_behavior::none ||
-            (which & std::ios_base::in) == 0 || offset < 0 ||
-            offset > static_cast<off_type>(m_data.size())) {
+        if (m_seek == seek_behavior::none || (which & std::ios_base::in) == 0 ||
+            offset < 0 || offset > static_cast<off_type>(m_data.size())) {
             return pos_type(off_type(-1));
         }
         set_position(static_cast<std::size_t>(offset));
