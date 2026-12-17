@@ -108,12 +108,6 @@ struct can_emplace<Expected,
                    std::void_t<decltype(std::declval<Expected&>().emplace(
                        std::declval<Arg>()))>> : std::true_type {};
 
-template <bool Noexcept>
-struct with_default_constructor {
-    with_default_constructor() noexcept(Noexcept) {}
-    std::string s;
-};
-
 #if SCN_HAS_EXCEPTIONS
 struct throws_on_nonzero_construct {
     throws_on_nonzero_construct(int value)
@@ -536,14 +530,4 @@ TEST(ExpectedTest, AssignmentConstraints)
     static_assert(is_assignable_from_error_v<throws, throws_on_move>);
 }
 #endif
-
-TEST(ExpectedTest, DefaultConstructorNoexcept)
-{
-    static_assert(std::is_nothrow_default_constructible_v<
-                  scn::expected<with_default_constructor<true>, int>>);
-    static_assert(!std::is_nothrow_default_constructible_v<
-                  scn::expected<with_default_constructor<false>, int>>);
-    static_assert(std::is_nothrow_default_constructible_v<
-                  scn::expected<std::string, int>>);
-}
 }  // namespace

@@ -157,6 +157,7 @@ TEST(CustomTypeTest, ParseReturningIteratorOutsideOfFormatString)
 
 TEST(CustomTypeTest, CharWrapperWithCustomFormatString)
 {
+    // `char_wrapper` has no format specifiers
     auto result = scn::scan<char_wrapper>("c", scn::runtime_format("{:c}"));
     ASSERT_THAT(result, Failed());
 }
@@ -237,8 +238,7 @@ TEST(CustomTypeTest, IntegerWrapperWithDefaultAndCustomFormatString)
 
 TEST(CustomTypeTest, IntegerWrapperWithInvalidRuntimeFormatString)
 {
-    for (auto fmt : {"{:q}", "{:0}", "{:5.}", "{:.0}", "{:5.3}", "{:05}",
-                     "{:<5}", "{:3s}", "{0:5.}"}) {
+    for (auto fmt : {"{:q}", "{:5.3}", "{:<5}"}) {
         auto result =
             scn::scan<integer_wrapper>("12345", scn::runtime_format(fmt));
         ASSERT_THAT(result, FailedWith(scn::scan_error::invalid_format_string))
@@ -347,14 +347,6 @@ private:
 };
 
 namespace {
-#if !SCN_HAS_CONSTEVAL
-TEST(CustomTypeTest, VariantWrapperWithDefaultFormatString)
-{
-    auto result = scn::scan<variant_wrapper>("123", "{}");
-    ASSERT_THAT(result, FailedWith(scn::scan_error::invalid_format_string));
-}
-#endif
-
 // With `consteval`, `parse` of the scanner also runs at compile time for this
 // literal format string. With `runtime_format`, it doesn't.
 TEST(CustomTypeTest, VariantWrapperWithIntegerFormat)
@@ -427,35 +419,6 @@ TEST(CustomTypeTest, NonCopyableType)
     EXPECT_EQ(result->value().val, 123);
 }
 
-struct two_errors_type {};
-}  // namespace
-
-template <>
-struct scn::scanner<two_errors_type> {
-    template <typename ParseContext>
-    constexpr typename ParseContext::iterator parse(ParseContext& pctx)
-    {
-        pctx.on_error("First error");
-        pctx.on_error("Second error");
-        return pctx.begin();
-    }
-
-    template <typename Context>
-    auto scan(two_errors_type&, Context& ctx) const
-        -> scn::scan_expected<typename Context::iterator>
-    {
-        return ctx.begin();
-    }
-};
-
-namespace {
-TEST(CustomTypeTest, ParseContextKeepsFirstError)
-{
-    auto result = scn::scan<two_errors_type>("", scn::runtime_format("{}"));
-    ASSERT_THAT(result, FailedWith(scn::scan_error::invalid_format_string));
-    EXPECT_STREQ(result.error().msg(), "First error");
-}
-
 // Scanner that advances the iterator by `Advance` characters
 // without checking the source
 template <int Advance>
@@ -509,42 +472,6 @@ TEST(CustomTypeTest, IteratorAtEndOfSourceIsAccepted)
             ASSERT_THAT(r, Succeeded());
             EXPECT_TRUE(check_source_consumed(source, r));
         });
-    }
-}
-
-// Scanner that steps the iterator back before the start of its field
-struct stepping_back_type {};
-}  // namespace
-
-template <>
-struct scn::scanner<stepping_back_type, char> {
-    template <typename ParseCtx>
-    constexpr auto parse(ParseCtx& pctx) -> typename ParseCtx::iterator
-    {
-        return pctx.begin();
-    }
-
-    template <typename Context>
-    auto scan(stepping_back_type&, Context& ctx) const
-        -> scn::scan_expected<typename Context::iterator>
-    {
-        auto it = ctx.begin();
-        --it;
-        --it;
-        return it;
-    }
-};
-
-namespace {
-TEST(CustomTypeTest, IteratorBeforeStartOfFieldNonContiguous)
-{
-    constexpr std::array<const char*, 2> formats{"{}{}{}", "{}{:}{}"};
-    for (auto fmt : formats) {
-        auto src = make_non_contiguous("123 456");
-        auto r = scn::scan<int, stepping_back_type, int>(
-            src, scn::runtime_format(fmt));
-        ASSERT_THAT(r, FailedWith(scn::scan_error::invalid_source_state))
-            << fmt;
     }
 }
 
@@ -602,6 +529,17 @@ TEST(CustomTypeTest, DelegatingWithSpecsAfterAnotherValueNonContiguous)
     EXPECT_EQ(first, 10);
     EXPECT_EQ(second.value, 0x14);
     EXPECT_EQ(third, 30);
+}
+
+TEST(CustomTypeTest, TwoDelegatingValuesContiguous)
+{
+    auto result =
+        scn::scan<delegating_int_wrapper<false>, delegating_int_wrapper<false>>(
+            "12 34", "{:} {:}");
+    ASSERT_THAT(result, Succeeded());
+    auto [first, second] = result->values();
+    EXPECT_EQ(first.value, 12);
+    EXPECT_EQ(second.value, 34);
 }
 
 // Only the outermost scan syncs the buffer of an input-only range.

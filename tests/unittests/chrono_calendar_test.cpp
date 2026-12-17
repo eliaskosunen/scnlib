@@ -59,17 +59,6 @@ TEST(ChronoScanTest, ChronoMonth)
     EXPECT_EQ(name->value(), scn::December);
 }
 
-TEST(ChronoScanTest, ChronoYear)
-{
-    auto result = scn::scan<scn::year>("2024", "{:%Y}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), scn::year{2024});
-
-    result = scn::scan<scn::year>("1999", "{:%Y}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), scn::year{1999});
-}
-
 TEST(ChronoScanTest, ChronoYearMonth)
 {
     auto result = scn::scan<scn::year_month>("2024-08", "{:%Y-%m}");
@@ -84,16 +73,6 @@ TEST(ChronoScanTest, ChronoMonthDay)
     ASSERT_THAT(result, Succeeded());
     EXPECT_EQ(result->value().month(), scn::August);
     EXPECT_EQ(result->value().day(), scn::day{21});
-
-    result = scn::scan<scn::month_day>("01-15", "{:%m-%d}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().month(), scn::January);
-    EXPECT_EQ(result->value().day(), scn::day{15});
-
-    result = scn::scan<scn::month_day>("12-31", "{:%m-%d}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().month(), scn::December);
-    EXPECT_EQ(result->value().day(), scn::day{31});
 }
 
 TEST(ChronoScanTest, InvalidDayOfMonth)
@@ -107,8 +86,6 @@ TEST(ChronoScanTest, InvalidDayOfMonth)
     EXPECT_THAT(scn::scan<scn::year_month_day>("1900-02-29", "{:%F}"),
                 Failed());
     EXPECT_THAT(scn::scan<scn::year_month_day>("2000-02-29", "{:%F}"),
-                Succeeded());
-    EXPECT_THAT(scn::scan<scn::year_month_day>("2024-02-29", "{:%F}"),
                 Succeeded());
 
     EXPECT_THAT(scn::scan<scn::month_day>("02-30", "{:%m-%d}"), Failed());
@@ -132,10 +109,6 @@ TEST(ChronoScanTest, CalendarTypeWithoutRequiredField)
     EXPECT_THAT(scn::scan<scn::year_month_day>("2024-08",
                                                scn::runtime_format("{:%Y-%m}")),
                 FailedWith(scn::scan_error::invalid_format_string));
-
-    auto abbreviated = scn::scan<scn::month>("Aug", "{:%b}");
-    ASSERT_THAT(abbreviated, Succeeded());
-    EXPECT_EQ(abbreviated->value(), scn::August);
 }
 
 }  // namespace

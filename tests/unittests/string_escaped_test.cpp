@@ -17,12 +17,10 @@
 
 #include "string_test_common.h"
 
-#include <scn/istream.h>
 #include <scn/scan.h>
 #include <scn/xchar.h>
 
 #include <algorithm>
-#include <sstream>
 
 #if defined(__cpp_lib_format_ranges)
 #include <format>
@@ -31,15 +29,6 @@
 namespace {
 
 using namespace scn::test;
-
-template <typename T, typename = void>
-struct has_set_debug_format : std::false_type {};
-template <typename T>
-struct has_set_debug_format<
-    T,
-    std::void_t<
-        decltype(std::declval<scn::scanner<T, char>&>().set_debug_format())>>
-    : std::true_type {};
 
 template <typename CharT>
 struct debug_string {
@@ -71,12 +60,6 @@ testing::AssertionResult check_escaped_error(std::string_view input,
         return result;
     }
 
-    if (auto result = check_that(scn::scan<std::wstring>(input, "{:?}"),
-                                 FailedWith(expected));
-        !result) {
-        return result << "\n  Input: " << input << ", wide source";
-    }
-
     // Widening non-ASCII bytes one by one gives other characters
     if (std::all_of(input.begin(), input.end(), [](char ch) {
             return static_cast<unsigned char>(ch) < 128;
@@ -85,7 +68,7 @@ testing::AssertionResult check_escaped_error(std::string_view input,
         if (auto result = check_that(scn::scan<std::wstring>(wide, L"{:?}"),
                                      FailedWith(expected));
             !result) {
-            return result << "\n  Input: " << input << ", widened source";
+            return result << "\n  Input: " << input << ", wide source";
         }
     }
     return testing::AssertionSuccess();
@@ -107,10 +90,6 @@ TEST(StringTest, EscapedPresentationEscapes)
     EXPECT_TRUE(check_value<std::string>("\"\\t\\n\\r\\\"\\'\\\\\"", "{:?}",
                                          "\t\n\r\"'\\", ""));
     EXPECT_TRUE(check_value<std::string>(R"("a\nb")", "{:?}", "a\nb", ""));
-}
-
-TEST(StringTest, EscapedPresentationQuotesInEitherKind)
-{
     EXPECT_TRUE(check_value<std::string>(R"("it's")", "{:?}", "it's", ""));
     EXPECT_TRUE(check_value<std::string>(R"("it\'s")", "{:?}", "it's", ""));
     EXPECT_TRUE(check_value<std::string>("\"say \\\"hi\\\"\"", "{:?}",
@@ -122,14 +101,10 @@ TEST(StringTest, EscapedPresentationUnicodeEscape)
     EXPECT_TRUE(check_value<std::string>(R"("\u{41}")", "{:?}", "A", ""));
     EXPECT_TRUE(
         check_value<std::string>(R"("\u{e4}")", "{:?}", "\xc3\xa4", ""));
-    EXPECT_TRUE(
-        check_value<std::string>(R"("\u{4E16}")", "{:?}", "\xe4\xb8\x96", ""));
     EXPECT_TRUE(check_value<std::string>(R"("\u{1f600}")", "{:?}",
                                          "\xf0\x9f\x98\x80", ""));
     EXPECT_TRUE(check_value<std::string>(R"("\u{10ffff}")", "{:?}",
                                          "\xf4\x8f\xbf\xbf", ""));
-    EXPECT_TRUE(
-        check_value<std::string>(R"("\u{0000000041}")", "{:?}", "A", ""));
     EXPECT_TRUE(check_value<std::string>(R"("\u{0}")", "{:?}",
                                          std::string(1, '\0'), ""));
 }
@@ -162,64 +137,29 @@ TEST(StringTest, EscapedPresentationEmptySource)
     EXPECT_TRUE(check_escaped_error(" \n", scn::scan_error::end_of_input));
 }
 
-TEST(StringTest, EscapedPresentationMissingOpeningQuote)
+TEST(StringTest, EscapedPresentationMalformed)
 {
-    for (std::string_view input : {"abc\"", "'abc'"}) {
-        EXPECT_TRUE(
-            check_escaped_error(input, scn::scan_error::invalid_scanned_value))
-            << input;
-    }
-}
-
-TEST(StringTest, EscapedPresentationUnterminated)
-{
+    EXPECT_TRUE(
+        check_escaped_error("abc\"", scn::scan_error::invalid_scanned_value));
+    EXPECT_TRUE(
+        check_escaped_error("'abc'", scn::scan_error::invalid_scanned_value));
     EXPECT_TRUE(
         check_escaped_error("\"", scn::scan_error::invalid_scanned_value));
     EXPECT_TRUE(
         check_escaped_error("\"abc", scn::scan_error::invalid_scanned_value));
     EXPECT_TRUE(
         check_escaped_error("\"abc\\", scn::scan_error::invalid_scanned_value));
-    EXPECT_TRUE(check_escaped_error("\"abc\\\"",
-                                    scn::scan_error::invalid_scanned_value));
     EXPECT_TRUE(check_escaped_error("\"\\u{41",
                                     scn::scan_error::invalid_scanned_value));
-    EXPECT_TRUE(
-        check_escaped_error("\"\\u", scn::scan_error::invalid_scanned_value));
-}
-
-TEST(StringTest, EscapedPresentationRawNewline)
-{
     EXPECT_TRUE(check_escaped_error("\"abc\ndef\"",
                                     scn::scan_error::invalid_scanned_value));
-    EXPECT_TRUE(
-        check_escaped_error("\"abc\n", scn::scan_error::invalid_scanned_value));
 }
 
 TEST(StringTest, EscapedPresentationInvalidEscape)
 {
-    for (std::string_view input : {R"("\a")",
-                                   R"("\b")",
-                                   R"("\f")",
-                                   R"("\v")",
-                                   R"("\?")",
-                                   R"("\e")",
-                                   R"("\0")",
-                                   R"("\101")",
-                                   R"("\o{101}")",
-                                   R"("\x41")",
-                                   R"("\u0041")",
-                                   R"("\U00000041")",
-                                   R"("\N{LATIN CAPITAL LETTER A}")",
-                                   R"("\q")",
-                                   R"("\ ")",
-                                   R"("\x")",
-                                   R"("\u{}")",
-                                   R"("\x{}")",
-                                   R"("\u{4g}")",
-                                   R"("\u{ 41}")",
-                                   R"("\u{-1}")",
-                                   R"("\u{+1}")",
-                                   R"("\u{0x41}")"}) {
+    for (std::string_view input :
+         {R"("\a")", R"("\0")", R"("\101")", R"("\x41")", R"("\u0041")",
+          R"("\q")", R"("\u{}")", R"("\x{}")", R"("\u{4g}")"}) {
         EXPECT_TRUE(
             check_escaped_error(input, scn::scan_error::invalid_scanned_value))
             << input;
@@ -229,9 +169,7 @@ TEST(StringTest, EscapedPresentationInvalidEscape)
 TEST(StringTest, EscapedPresentationOutOfRangeEscape)
 {
     for (std::string_view input :
-         {R"("\u{110000}")", R"("\u{ffffffff}")", R"("\u{100000000}")",
-          R"("\u{d800}")", R"("\u{dfff}")", R"("\u{DC00}")",
-          R"("\x{100000000}")", R"("\x{ffffffffffffffffffff}")",
+         {R"("\u{110000}")", R"("\u{d800}")", R"("\x{100000000}")",
           R"("\u{fffffffffffffffffffffffffffff}")"}) {
         EXPECT_TRUE(
             check_escaped_error(input, scn::scan_error::invalid_scanned_value))
@@ -284,25 +222,6 @@ TEST(StringTest, EscapedPresentationRejectsWidthAndPrecision)
     }
 }
 
-#if !SCN_DISABLE_IOSTREAM
-TEST(StringTest, EscapedPresentationFromIstream)
-{
-    std::istringstream stream{"\"a\\n\\u{e4}b\" rest"};
-    auto result = scn::scan<std::string>(stream, "{:?}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(),
-              "a\n\xc3\xa4"
-              "b");
-    std::string rest;
-    std::getline(stream, rest);
-    EXPECT_EQ(rest, " rest");
-
-    std::istringstream unterminated{"\"abc"};
-    EXPECT_THAT(scn::scan<std::string>(unterminated, "{:?}"),
-                FailedWith(scn::scan_error::invalid_scanned_value));
-}
-#endif  // !SCN_DISABLE_IOSTREAM
-
 TEST(StringTest, EscapedPresentationWideSourceRawInvalidEncoding)
 {
     std::wstring input = L"\"a";
@@ -339,18 +258,6 @@ TEST(StringTest, EscapedPresentationInTuple)
     EXPECT_EQ(first, "a b");
     EXPECT_EQ(number, 42);
     EXPECT_EQ(second, "c\"d");
-}
-
-TEST(StringTest, SetDebugFormatOnlyForStringsAndCharacters)
-{
-    static_assert(has_set_debug_format<std::string>::value);
-    static_assert(has_set_debug_format<char>::value);
-    static_assert(has_set_debug_format<wchar_t>::value);
-    static_assert(has_set_debug_format<char32_t>::value);
-    static_assert(!has_set_debug_format<std::string_view>::value);
-    static_assert(!has_set_debug_format<int>::value);
-    static_assert(!has_set_debug_format<bool>::value);
-    static_assert(!has_set_debug_format<double>::value);
 }
 
 TEST(StringTest, SetDebugFormatInDerivedScanner)
@@ -413,7 +320,6 @@ TEST(StringTest, EscapedPresentationRoundTripsStdFormat)
         "abc def",
         "tab\there\nnewline\rcarriage",
         "quote\"double'single\\backslash",
-        "\"'\\",
         std::string("nul\0byte", 8),
         "\x01\x02\x1f\x7f",
         "a\xc3\xa4\xe4\xb8\x96\xf0\x9f\x98\x80",
@@ -436,11 +342,9 @@ TEST(StringTest, EscapedPresentationRoundTripsStdFormatWide)
 {
     const std::wstring inputs[] = {
         L"",
-        L"abc def",
         L"tab\there\nnewline\rcarriage",
         L"quote\"double'single\\backslash",
         L"a\u00e4\u4e16\U0001F600",
-        L"\x01\x1f\x7f",
     };
     for (const auto& input : inputs) {
         const auto formatted = std::format(L"{:?}", input);

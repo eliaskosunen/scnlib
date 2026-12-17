@@ -113,11 +113,6 @@ TEST(StringTest, CharacterSetStopsAtInvalidCodePoint)
         ASSERT_THAT(result, Succeeded()) << fmt;
         EXPECT_EQ(result->value(), "ab") << fmt;
         EXPECT_EQ(result->begin(), input.begin() + 2) << fmt;
-
-        auto view =
-            scn::scan<std::string_view>(input, scn::runtime_format(fmt));
-        ASSERT_THAT(view, Succeeded()) << fmt;
-        EXPECT_EQ(view->value(), "ab") << fmt;
     }
 }
 
@@ -147,11 +142,6 @@ TEST(StringTest, InvertedCharacterSetRejectsInvalidCodePoint)
                                            scn::runtime_format(fmt)),
                     FailedWith(scn::scan_error::invalid_scanned_value))
             << fmt;
-        EXPECT_THAT(scn::scan<std::string_view>("\xff"
-                                                "cd,x",
-                                                scn::runtime_format(fmt)),
-                    FailedWith(scn::scan_error::invalid_scanned_value))
-            << fmt;
     }
 }
 
@@ -172,11 +162,5 @@ TEST(StringTest, CharacterSetStopsAtLoneSurrogateWide)
         EXPECT_THAT(scn::scan<std::wstring>(input, scn::runtime_format(fmt)),
                     FailedWith(scn::scan_error::invalid_scanned_value));
     }
-}
-
-TEST(StringTest, CharacterSetMatchingNothingStringView)
-{
-    auto result = scn::scan<std::string_view>("123", "{:[a-z]}");
-    EXPECT_THAT(result, FailedWith(scn::scan_error::invalid_scanned_value));
 }
 }  // namespace

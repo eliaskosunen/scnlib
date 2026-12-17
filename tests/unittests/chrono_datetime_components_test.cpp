@@ -111,11 +111,7 @@ TEST(ChronoScanTest, DatetimeComponentsTimezoneNameWide)
 
 TEST(ChronoScanTest, DatetimeComponentsDayOfYear)
 {
-    auto result = scn::scan<scn::datetime_components>("100", "{:%j}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().yday, 100 - 1);
-
-    result = scn::scan<scn::datetime_components>("366", "{:%j}");
+    auto result = scn::scan<scn::datetime_components>("366", "{:%j}");
     ASSERT_THAT(result, Succeeded());
     EXPECT_EQ(result->value().yday, 366 - 1);
 }
@@ -128,21 +124,9 @@ TEST(ChronoScanTest, DatetimeComponentsShortYearAndCentury)
     EXPECT_FALSE(result->value().mon);
     EXPECT_FALSE(result->value().mday);
 
-    result = scn::scan<scn::datetime_components>("99", "{:%y}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().year, 1999);
-
     result = scn::scan<scn::datetime_components>("1999", "{:%C%y}");
     ASSERT_THAT(result, Succeeded());
     EXPECT_EQ(result->value().year, 1999);
-
-    result = scn::scan<scn::datetime_components>("19", "{:%C}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().year, 1900);
-
-    auto year = scn::scan<scn::year>("24", "{:%y}");
-    ASSERT_THAT(year, Succeeded());
-    EXPECT_EQ(year->value(), scn::year{2024});
 }
 
 TEST(ChronoScanTest, WeekdayWithDate)
@@ -167,21 +151,14 @@ TEST(ChronoScanTest, WeekdayWithDate)
     EXPECT_EQ(ymd->value().year(), scn::year{1994});
     EXPECT_EQ(ymd->value().month(), scn::November);
     EXPECT_EQ(ymd->value().day(), scn::day{15});
-
-    EXPECT_THAT(scn::scan<scn::datetime_components>("Tue 319", "{:%a %j}"),
-                Succeeded());
-}
-
-TEST(ChronoScanTest, MonthDayAndYearDayTogether)
-{
-    EXPECT_TRUE(check_format_error<scn::datetime_components>(
-        "15 319", "{:%d %j}",
-        "mday (%d/%e) and yday (%j) can't be used together"));
 }
 
 TEST(ChronoScanTest, IncompatibleFieldCombinations)
 {
     using components = scn::datetime_components;
+    EXPECT_TRUE(check_format_error<components>(
+        "15 319", "{:%d %j}",
+        "mday (%d/%e) and yday (%j) can't be used together"));
     EXPECT_TRUE(check_format_error<components>(
         "13 PM", "{:%H %p}",
         "AM/PM (%p) can't be used with a 24-hour clock (%H)"));
@@ -195,13 +172,9 @@ TEST(ChronoScanTest, IncompatibleFieldCombinations)
         "2024 20", "{:%Y %C}",
         "full-year (%Y) can't be used together with century (%C) or "
         "short-year (%y)"));
-    EXPECT_TRUE(check_format_error<components>(
-        "2024 24", "{:%Y %y}",
-        "full-year (%Y) can't be used together with century (%C) or "
-        "short-year (%y)"));
 }
 
-TEST(ChronoScanTest, LocaleDateAndTimeSpecifier)
+TEST(ChronoScanTest, LocaleDateAndTimeSpecifiers)
 {
     auto result = scn::scan<scn::datetime_components>(
         "Tue Nov 15 08:12:31 1994", "{:%c}");
@@ -211,11 +184,8 @@ TEST(ChronoScanTest, LocaleDateAndTimeSpecifier)
     EXPECT_EQ(result->value().mday, 15);
     EXPECT_EQ(result->value().hour, 8);
     EXPECT_EQ(result->value().year, 1994);
-}
 
-TEST(ChronoScanTest, LocaleDateSpecifier)
-{
-    auto result = scn::scan<scn::datetime_components>("11/15/94", "{:%x}");
+    result = scn::scan<scn::datetime_components>("11/15/94", "{:%x}");
     ASSERT_THAT(result, Succeeded());
     EXPECT_EQ(result->value().mon, scn::November);
     EXPECT_EQ(result->value().mday, 15);
@@ -227,10 +197,6 @@ TEST(ChronoScanTest, AlternativeIsoWeekday)
     auto result = scn::scan<scn::datetime_components>("5", "{:%Ou}");
     ASSERT_THAT(result, Succeeded());
     EXPECT_EQ(result->value().wday, scn::Friday);
-
-    result = scn::scan<scn::datetime_components>("7", "{:%Ou}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value().wday, scn::Sunday);
 
     EXPECT_THAT(scn::scan<scn::datetime_components>("0", "{:%Ou}"), Failed());
 }

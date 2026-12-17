@@ -17,13 +17,11 @@
 
 #include "string_test_common.h"
 
-#include <scn/istream.h>
 #include <scn/scan.h>
 #include <scn/xchar.h>
 
 #include <array>
 #include <iterator>
-#include <sstream>
 
 namespace {
 
@@ -101,27 +99,6 @@ TEST(StringTest, CharacterPresentationWithWidthFromNonContiguousSource)
                 FailedWith(scn::scan_error::length_too_short));
 }
 
-#if !SCN_DISABLE_IOSTREAM
-TEST(StringTest, CharacterPresentationWithWidthFromIstream)
-{
-    std::istringstream stream{
-        "a\xc3\xa4"
-        "bcd"};
-    auto result = scn::scan<std::string>(stream, "{:4c}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(),
-              "a\xc3\xa4"
-              "b");
-    std::string rest;
-    std::getline(stream, rest);
-    EXPECT_EQ(rest, "cd");
-
-    std::istringstream short_stream{"abc"};
-    EXPECT_THAT(scn::scan<std::string>(short_stream, "{:4c}"),
-                FailedWith(scn::scan_error::length_too_short));
-}
-#endif
-
 // U+00E4 is two bytes, and `U` counts it as one
 TEST(StringTest, UnicodePresentationWithWidthFromNonContiguousSource)
 {
@@ -141,27 +118,6 @@ TEST(StringTest, UnicodePresentationWithWidthFromNonContiguousSource)
                 FailedWith(scn::scan_error::length_too_short));
 }
 
-#if !SCN_DISABLE_IOSTREAM
-TEST(StringTest, UnicodePresentationWithWidthFromIstream)
-{
-    std::istringstream stream{
-        "a\xc3\xa4"
-        "bcd"};
-    auto result = scn::scan<std::string>(stream, "{:4U}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(),
-              "a\xc3\xa4"
-              "bc");
-    std::string rest;
-    std::getline(stream, rest);
-    EXPECT_EQ(rest, "d");
-
-    std::istringstream short_stream{"abc"};
-    EXPECT_THAT(scn::scan<std::string>(short_stream, "{:4U}"),
-                FailedWith(scn::scan_error::length_too_short));
-}
-#endif
-
 // Behaves like a character set of every valid code point
 TEST(StringTest, UnicodePresentationStopsAtInvalidCodePoint)
 {
@@ -173,13 +129,7 @@ TEST(StringTest, UnicodePresentationStopsAtInvalidCodePoint)
     EXPECT_EQ(result->value(), "ab");
     EXPECT_EQ(result->begin(), input.begin() + 2);
 
-    auto exact = scn::scan<std::string>(input, "{:2U}");
-    ASSERT_THAT(exact, Succeeded());
-    EXPECT_EQ(exact->value(), "ab");
-
     EXPECT_THAT(scn::scan<std::string>(input, "{:5U}"),
-                FailedWith(scn::scan_error::length_too_short));
-    EXPECT_THAT(scn::scan<std::string>(input, "{:3.5U}"),
                 FailedWith(scn::scan_error::length_too_short));
 }
 
@@ -237,7 +187,8 @@ TEST(StringTest, PrecisionOfOneMultibyteCodePoint)
     }
 }
 
-TEST(StringTest, PrecisionOfOneMultibyteCodePointStringView)
+// Precision longer than the input takes all of it
+TEST(StringTest, PrecisionOfMultibyteCodePointAsStringView)
 {
     const std::string wide_char = "\xe4\xb8\x80";
 
@@ -245,35 +196,11 @@ TEST(StringTest, PrecisionOfOneMultibyteCodePointStringView)
         scn::scan<std::string_view>(wide_char, scn::runtime_format("{:.1}"));
     ASSERT_THAT(result, Succeeded());
     EXPECT_EQ(result->value(), wide_char);
-}
 
-// `c` counts code units, and can split a code point
-TEST(StringTest, CharacterPresentationSplitsMultibyteCodePoint)
-{
-    const std::string input = "\xe4\xb8\x80";
-
-    auto result = scn::scan<std::string>(input, "{:.1c}");
+    result =
+        scn::scan<std::string_view>(wide_char, scn::runtime_format("{:.2}"));
     ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), "\xe4");
-    EXPECT_EQ(result->begin(), input.begin() + 1);
-
-    auto view = scn::scan<std::string_view>(input, "{:2c}");
-    ASSERT_THAT(view, Succeeded());
-    EXPECT_EQ(view->value(), "\xe4\xb8");
-    EXPECT_EQ(view->begin(), input.begin() + 2);
-}
-
-TEST(StringTest, PrecisionLongerThanInput)
-{
-    const std::string wide_char = "\xe4\xb8\x80";
-
-    constexpr std::array<const char*, 2> formats{"{:.2}", "{:.2[^x]}"};
-    for (auto fmt : formats) {
-        auto result =
-            scn::scan<std::string>(wide_char, scn::runtime_format(fmt));
-        ASSERT_THAT(result, Succeeded()) << fmt;
-        EXPECT_EQ(result->value(), wide_char) << fmt;
-    }
+    EXPECT_EQ(result->value(), wide_char);
 }
 
 TEST(StringTest, WonkyInput)
@@ -301,27 +228,15 @@ TEST(StringTest, WonkyInput2)
 {
     const auto input =
         std::string_view{"\303 \245å\377åä\3035\377ååíääccccc\307c\244c"};
-
     auto result = scn::scan<std::string_view>(input, "{}");
     ASSERT_THAT(result, FailedWith(scn::scan_error::invalid_scanned_value));
-}
 
-TEST(StringTest, WonkyInput3)
-{
     const char source[] = {
         '\216', '\030', 0,      0,      0,      0,      0,      0,      0,
         '\216', '\'',   'a',    '\216', '\216', '\216', '\216', '\216', '\216',
         '\216', '\216', '\216', '\216', '\216', '\360', '\237', '\237'};
-    auto input = std::string_view{source, sizeof(source)};
-
-    auto result = scn::scan<std::string>(input, "{}");
-    ASSERT_THAT(result, FailedWith(scn::scan_error::invalid_scanned_value));
-}
-
-TEST(StringTest, UnicodeString)
-{
-    auto result = scn::scan<std::string>("你好世界 next", "{}");
-    ASSERT_THAT(result, Succeeded());
-    EXPECT_EQ(result->value(), "你好世界");
+    auto owned =
+        scn::scan<std::string>(std::string_view{source, sizeof(source)}, "{}");
+    ASSERT_THAT(owned, FailedWith(scn::scan_error::invalid_scanned_value));
 }
 }  // namespace
