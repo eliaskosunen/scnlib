@@ -17,7 +17,6 @@
 
 #pragma once
 
-#include <array>
 #include <cfloat>
 #include <cstring>
 #include <iomanip>
@@ -980,26 +979,35 @@ TYPED_TEST_P(FloatTestSuite, UnderflowHex)
 TYPED_TEST_P(FloatTestSuite, ExtremeExponents)
 {
     using code = scn::scan_error::code_t;
-    constexpr std::array<std::pair<std::string_view, code>, 14> cases{{
-        {"1e2147483647", code::value_positive_overflow},
-        {"1e2147483648", code::value_positive_overflow},
-        {"1e99999999999", code::value_positive_overflow},
-        {"1e2000000", code::value_positive_overflow},
-        {"-1e99999999999", code::value_negative_overflow},
-        {"1e-2147483648", code::value_positive_underflow},
-        {"1e-99999999999", code::value_positive_underflow},
-        {"1e-2000000", code::value_positive_underflow},
-        {"-1e-99999999999", code::value_negative_underflow},
-        // Exponents beyond the range of int64
-        {"1e99999999999999999999", code::value_positive_overflow},
-        {"1e18446744073709551616", code::value_positive_overflow},
-        {"1e-99999999999999999999", code::value_positive_underflow},
-        {"0.000001e99999999999999999999", code::value_positive_overflow},
-        {"100000e-99999999999999999999", code::value_positive_underflow},
-    }};
-    for (auto [input, expected] : cases) {
-        EXPECT_TRUE(TestFixture::test_failure(input, expected)) << input;
-    }
+    EXPECT_TRUE(TestFixture::test_failure("1e2147483647",
+                                          code::value_positive_overflow));
+    EXPECT_TRUE(TestFixture::test_failure("1e2147483648",
+                                          code::value_positive_overflow));
+    EXPECT_TRUE(TestFixture::test_failure("1e99999999999",
+                                          code::value_positive_overflow));
+    EXPECT_TRUE(
+        TestFixture::test_failure("1e2000000", code::value_positive_overflow));
+    EXPECT_TRUE(TestFixture::test_failure("-1e99999999999",
+                                          code::value_negative_overflow));
+    EXPECT_TRUE(TestFixture::test_failure("1e-2147483648",
+                                          code::value_positive_underflow));
+    EXPECT_TRUE(TestFixture::test_failure("1e-99999999999",
+                                          code::value_positive_underflow));
+    EXPECT_TRUE(TestFixture::test_failure("1e-2000000",
+                                          code::value_positive_underflow));
+    EXPECT_TRUE(TestFixture::test_failure("-1e-99999999999",
+                                          code::value_negative_underflow));
+    // Exponents beyond the range of int64
+    EXPECT_TRUE(TestFixture::test_failure("1e99999999999999999999",
+                                          code::value_positive_overflow));
+    EXPECT_TRUE(TestFixture::test_failure("1e18446744073709551616",
+                                          code::value_positive_overflow));
+    EXPECT_TRUE(TestFixture::test_failure("1e-99999999999999999999",
+                                          code::value_positive_underflow));
+    EXPECT_TRUE(TestFixture::test_failure("0.000001e99999999999999999999",
+                                          code::value_positive_overflow));
+    EXPECT_TRUE(TestFixture::test_failure("100000e-99999999999999999999",
+                                          code::value_positive_underflow));
 
     const auto long_exponent = std::string(400, '9');
     EXPECT_TRUE(TestFixture::test_failure("1e" + long_exponent,
@@ -1014,20 +1022,23 @@ TYPED_TEST_P(FloatTestSuite, ExtremeExponentsHex)
     if (!TestFixture::interface_type::supports_hex) {
         GTEST_SKIP() << "Hexfloats not supported by the reader";
     }
-    constexpr std::array<std::pair<std::string_view, code>, 8> cases{{
-        {"0x1p2147483647", code::value_positive_overflow},
-        {"0x1p99999999999", code::value_positive_overflow},
-        {"0x1p-2147483648", code::value_positive_underflow},
-        {"0x1p-99999999999", code::value_positive_underflow},
-        // Exponents beyond the range of int64
-        {"0x1p99999999999999999999", code::value_positive_overflow},
-        {"0x1p-99999999999999999999", code::value_positive_underflow},
-        {"0x0.000001p99999999999999999999", code::value_positive_overflow},
-        {"0x100000p-99999999999999999999", code::value_positive_underflow},
-    }};
-    for (auto [input, expected] : cases) {
-        EXPECT_TRUE(TestFixture::test_failure(input, expected)) << input;
-    }
+    EXPECT_TRUE(TestFixture::test_failure("0x1p2147483647",
+                                          code::value_positive_overflow));
+    EXPECT_TRUE(TestFixture::test_failure("0x1p99999999999",
+                                          code::value_positive_overflow));
+    EXPECT_TRUE(TestFixture::test_failure("0x1p-2147483648",
+                                          code::value_positive_underflow));
+    EXPECT_TRUE(TestFixture::test_failure("0x1p-99999999999",
+                                          code::value_positive_underflow));
+    // Exponents beyond the range of int64
+    EXPECT_TRUE(TestFixture::test_failure("0x1p99999999999999999999",
+                                          code::value_positive_overflow));
+    EXPECT_TRUE(TestFixture::test_failure("0x1p-99999999999999999999",
+                                          code::value_positive_underflow));
+    EXPECT_TRUE(TestFixture::test_failure("0x0.000001p99999999999999999999",
+                                          code::value_positive_overflow));
+    EXPECT_TRUE(TestFixture::test_failure("0x100000p-99999999999999999999",
+                                          code::value_positive_underflow));
 
     const auto long_exponent = std::string(400, '9');
     EXPECT_TRUE(TestFixture::test_failure("0x1p" + long_exponent,

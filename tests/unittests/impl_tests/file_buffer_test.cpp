@@ -501,68 +501,101 @@ protected:
         }
         return {error, buffer.unsynced(), file.remaining()};
     }
+
+    static constexpr std::string_view failing_input = "123 abc def";
+
+    testing::AssertionResult check_seekable_with_unsynced(std::size_t limit)
+    {
+        auto out = failed_scan<true>(std::string{failing_input}, limit,
+                                     seek_behavior::correct);
+        if (auto result = check_that(
+                out.error, testing::Eq(scn::scan_error::invalid_scanned_value));
+            !result) {
+            return result;
+        }
+        if (auto result = check_that(out.unsynced, testing::Eq("")); !result) {
+            return result;
+        }
+        return check_that(out.remaining, testing::Eq(failing_input));
+    }
+
+    testing::AssertionResult check_seekable_without_unsynced(std::size_t limit)
+    {
+        auto out = failed_scan<false>(std::string{failing_input}, limit,
+                                      seek_behavior::correct);
+        if (auto result = check_that(
+                out.error, testing::Eq(scn::scan_error::invalid_scanned_value));
+            !result) {
+            return result;
+        }
+        return check_that(out.remaining, testing::Eq(failing_input));
+    }
+
+    testing::AssertionResult check_non_seekable_with_unsynced(std::size_t limit)
+    {
+        auto out = failed_scan<true>(std::string{failing_input}, limit,
+                                     seek_behavior::none);
+        if (auto result = check_that(
+                out.error, testing::Eq(scn::scan_error::invalid_scanned_value));
+            !result) {
+            return result;
+        }
+        if (auto result = check_that(out.unsynced + out.remaining,
+                                     testing::Eq(failing_input));
+            !result) {
+            return result;
+        }
+        if constexpr (!file_type::is_buffered) {
+            return check_that(out.unsynced, testing::Ne(""));
+        }
+        return testing::AssertionSuccess();
+    }
+
+    testing::AssertionResult check_non_seekable_without_unsynced(
+        std::size_t limit)
+    {
+        // Depending on the chunking, a buffered file may not need putback
+        const auto with_unsynced = failed_scan<true>(
+            std::string{failing_input}, limit, seek_behavior::none);
+        auto out = failed_scan<false>(std::string{failing_input}, limit,
+                                      seek_behavior::none);
+        if (!with_unsynced.unsynced.empty()) {
+            return check_that(
+                out.error, testing::Eq(scn::scan_error::invalid_source_state));
+        }
+        if (auto result = check_that(
+                out.error, testing::Eq(scn::scan_error::invalid_scanned_value));
+            !result) {
+            return result;
+        }
+        return check_that(out.remaining, testing::Eq(failing_input));
+    }
 };
 
 TYPED_TEST_SUITE(FileSeekTestP, FileBufferTypes);
 
-constexpr std::size_t putback_limits[] = {0, 1};
-
 TYPED_TEST(FileSeekTestP, SeekableWithUnsynced)
 {
-    const std::string input{"123 abc def"};
-    for (std::size_t limit : putback_limits) {
-        auto out = this->template failed_scan<true>(input, limit,
-                                                    seek_behavior::correct);
-        EXPECT_EQ(out.error, scn::scan_error::invalid_scanned_value) << limit;
-        EXPECT_EQ(out.unsynced, "") << limit;
-        EXPECT_EQ(out.remaining, input) << limit;
-    }
+    EXPECT_TRUE(this->check_seekable_with_unsynced(0));
+    EXPECT_TRUE(this->check_seekable_with_unsynced(1));
 }
 
 TYPED_TEST(FileSeekTestP, SeekableWithoutUnsynced)
 {
-    const std::string input{"123 abc def"};
-    for (std::size_t limit : putback_limits) {
-        auto out = this->template failed_scan<false>(input, limit,
-                                                     seek_behavior::correct);
-        EXPECT_EQ(out.error, scn::scan_error::invalid_scanned_value) << limit;
-        EXPECT_EQ(out.remaining, input) << limit;
-    }
+    EXPECT_TRUE(this->check_seekable_without_unsynced(0));
+    EXPECT_TRUE(this->check_seekable_without_unsynced(1));
 }
 
 TYPED_TEST(FileSeekTestP, NonSeekableWithUnsynced)
 {
-    const std::string input{"123 abc def"};
-    for (std::size_t limit : putback_limits) {
-        auto out =
-            this->template failed_scan<true>(input, limit, seek_behavior::none);
-        EXPECT_EQ(out.error, scn::scan_error::invalid_scanned_value) << limit;
-        EXPECT_EQ(out.unsynced + out.remaining, input) << limit;
-        if constexpr (!TestFixture::file_type::is_buffered) {
-            EXPECT_NE(out.unsynced, "") << limit;
-        }
-    }
+    EXPECT_TRUE(this->check_non_seekable_with_unsynced(0));
+    EXPECT_TRUE(this->check_non_seekable_with_unsynced(1));
 }
 
 TYPED_TEST(FileSeekTestP, NonSeekableWithoutUnsynced)
 {
-    const std::string input{"123 abc def"};
-    for (std::size_t limit : putback_limits) {
-        // Depending on the chunking, a buffered file may not need putback
-        const auto with_unsynced =
-            this->template failed_scan<true>(input, limit, seek_behavior::none);
-        auto out = this->template failed_scan<false>(input, limit,
-                                                     seek_behavior::none);
-        if (with_unsynced.unsynced.empty()) {
-            EXPECT_EQ(out.error, scn::scan_error::invalid_scanned_value)
-                << limit;
-            EXPECT_EQ(out.remaining, input) << limit;
-        }
-        else {
-            EXPECT_EQ(out.error, scn::scan_error::invalid_source_state)
-                << limit;
-        }
-    }
+    EXPECT_TRUE(this->check_non_seekable_without_unsynced(0));
+    EXPECT_TRUE(this->check_non_seekable_without_unsynced(1));
 }
 
 struct fake_seek_source {

@@ -25,7 +25,6 @@
 
 #if !SCN_DISABLE_IOSTREAM
 
-#include <array>
 #include <sstream>
 
 namespace {
@@ -88,19 +87,32 @@ TEST(IstreamSourceTest, IfstreamFailedScanAcrossBufferRefill)
 #endif
 }
 
+testing::AssertionResult check_width_stops_reading(const char* fmt)
+{
+    tracking_streambuf buf{"abcdef"};
+    std::istream stream{&buf};
+    scn::scan_istream wrapper{stream};
+    auto result = scn::scan<std::string>(wrapper, scn::runtime_format(fmt));
+    if (!result) {
+        return testing::AssertionFailure()
+               << "Scan failed with format " << fmt << ": "
+               << testing::PrintToString(result.error());
+    }
+    if (auto value_result = check_that(result->value(), testing::Eq("abc"));
+        !value_result) {
+        return value_result << "\n  Format: " << fmt;
+    }
+    return check_that(buf.furthest_read(), testing::Eq(2u))
+           << "\n  Format: " << fmt;
+}
+
 // A width ends the field, and the scan must not read past it, because that
 // could wait for more input from an interactive source such as stdin
 TEST(IstreamSourceTest, WidthDoesntReadPastTheField)
 {
-    for (auto fmt : {"{:3}", "{:.3}", "{:3c}"}) {
-        tracking_streambuf buf{"abcdef"};
-        std::istream stream{&buf};
-        scn::scan_istream wrapper{stream};
-        auto result = scn::scan<std::string>(wrapper, scn::runtime_format(fmt));
-        ASSERT_THAT(result, Succeeded()) << fmt;
-        EXPECT_EQ(result->value(), "abc") << fmt;
-        EXPECT_EQ(buf.furthest_read(), 2u) << fmt;
-    }
+    EXPECT_TRUE(check_width_stops_reading("{:3}"));
+    EXPECT_TRUE(check_width_stops_reading("{:.3}"));
+    EXPECT_TRUE(check_width_stops_reading("{:3c}"));
 
     // U+00E4 is two bytes in UTF-8, but counts as one character toward the
     // width, so the field ends after the third byte
@@ -113,42 +125,56 @@ TEST(IstreamSourceTest, WidthDoesntReadPastTheField)
     EXPECT_EQ(buf.furthest_read(), 2u);
 }
 
+// "{:...}" takes the single-field fast path, "{0:...}" never does.
+// Both must leave the stream at the same position after each scan.
+testing::AssertionResult check_sequential_scans(std::string_view field_prefix)
+{
+    std::istringstream ss{"ff 12abc  777 xyz"};
+    auto format = [&](std::string_view specs) {
+        return std::string{field_prefix} + std::string{specs} + "}";
+    };
+    const auto failure = [&] {
+        return testing::AssertionFailure()
+               << "Field prefix " << field_prefix << ": ";
+    };
+
+    auto hex = scn::scan<int>(ss, scn::runtime_format(format("x")));
+    if (!hex || hex->value() != 0xff) {
+        return failure() << "scanning hex failed";
+    }
+
+    auto dec = scn::scan<int>(ss, scn::runtime_format(format(".3d")));
+    if (!dec || dec->value() != 12) {
+        return failure() << "scanning decimal with precision failed";
+    }
+
+    auto str = scn::scan<std::string>(ss, scn::runtime_format(format("[a-c]")));
+    if (!str || str->value() != "abc") {
+        return failure() << "scanning a character set failed";
+    }
+
+    auto oct = scn::scan<int>(ss, scn::runtime_format(format("o")));
+    if (!oct || oct->value() != 0777) {
+        return failure() << "scanning octal failed";
+    }
+
+    auto failed = scn::scan<int>(ss, scn::runtime_format(format("d")));
+    if (auto result = check_that(
+            failed, FailedWith(scn::scan_error::invalid_scanned_value));
+        !result) {
+        return failure() << result.message();
+    }
+
+    std::string rest;
+    std::getline(ss, rest);
+    return check_that(rest, testing::Eq(" xyz"))
+           << "\n  Field prefix: " << field_prefix;
+}
+
 TEST(IstreamSourceTest, SequentialSingleFieldsWithSpecs)
 {
-    // "{:...}" takes the single-field fast path, "{0:...}" never does.
-    // Both must leave the stream at the same position after each scan.
-    constexpr std::array<const char*, 2> field_prefixes{"{:", "{0:"};
-    for (auto field_prefix : field_prefixes) {
-        std::istringstream ss{"ff 12abc  777 xyz"};
-        auto format = [&](std::string_view specs) {
-            return std::string{field_prefix} + std::string{specs} + "}";
-        };
-
-        auto hex = scn::scan<int>(ss, scn::runtime_format(format("x")));
-        ASSERT_THAT(hex, Succeeded()) << field_prefix;
-        EXPECT_EQ(hex->value(), 0xff);
-
-        auto dec = scn::scan<int>(ss, scn::runtime_format(format(".3d")));
-        ASSERT_THAT(dec, Succeeded()) << field_prefix;
-        EXPECT_EQ(dec->value(), 12);
-
-        auto str =
-            scn::scan<std::string>(ss, scn::runtime_format(format("[a-c]")));
-        ASSERT_THAT(str, Succeeded()) << field_prefix;
-        EXPECT_EQ(str->value(), "abc");
-
-        auto oct = scn::scan<int>(ss, scn::runtime_format(format("o")));
-        ASSERT_THAT(oct, Succeeded()) << field_prefix;
-        EXPECT_EQ(oct->value(), 0777);
-
-        auto failed = scn::scan<int>(ss, scn::runtime_format(format("d")));
-        EXPECT_THAT(failed, FailedWith(scn::scan_error::invalid_scanned_value))
-            << field_prefix;
-
-        std::string rest;
-        std::getline(ss, rest);
-        EXPECT_EQ(rest, " xyz") << field_prefix;
-    }
+    EXPECT_TRUE(check_sequential_scans("{:"));
+    EXPECT_TRUE(check_sequential_scans("{0:"));
 }
 
 TEST(IstreamSourceTest, UnsyncedCharactersAreReadByTheNextScan)

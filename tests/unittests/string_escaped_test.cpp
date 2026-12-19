@@ -157,24 +157,26 @@ TEST(StringTest, EscapedPresentationMalformed)
 
 TEST(StringTest, EscapedPresentationInvalidEscape)
 {
-    for (std::string_view input :
-         {R"("\a")", R"("\0")", R"("\101")", R"("\x41")", R"("\u0041")",
-          R"("\q")", R"("\u{}")", R"("\x{}")", R"("\u{4g}")"}) {
-        EXPECT_TRUE(
-            check_escaped_error(input, scn::scan_error::invalid_scanned_value))
-            << input;
-    }
+    const auto invalid = scn::scan_error::invalid_scanned_value;
+    EXPECT_TRUE(check_escaped_error(R"("\a")", invalid));
+    EXPECT_TRUE(check_escaped_error(R"("\0")", invalid));
+    EXPECT_TRUE(check_escaped_error(R"("\101")", invalid));
+    EXPECT_TRUE(check_escaped_error(R"("\x41")", invalid));
+    EXPECT_TRUE(check_escaped_error(R"("\u0041")", invalid));
+    EXPECT_TRUE(check_escaped_error("\"\\q\"", invalid));
+    EXPECT_TRUE(check_escaped_error(R"("\u{}")", invalid));
+    EXPECT_TRUE(check_escaped_error("\"\\x{}\"", invalid));
+    EXPECT_TRUE(check_escaped_error(R"("\u{4g}")", invalid));
 }
 
 TEST(StringTest, EscapedPresentationOutOfRangeEscape)
 {
-    for (std::string_view input :
-         {R"("\u{110000}")", R"("\u{d800}")", R"("\x{100000000}")",
-          R"("\u{fffffffffffffffffffffffffffff}")"}) {
-        EXPECT_TRUE(
-            check_escaped_error(input, scn::scan_error::invalid_scanned_value))
-            << input;
-    }
+    const auto invalid = scn::scan_error::invalid_scanned_value;
+    EXPECT_TRUE(check_escaped_error(R"("\u{110000}")", invalid));
+    EXPECT_TRUE(check_escaped_error(R"("\u{d800}")", invalid));
+    EXPECT_TRUE(check_escaped_error("\"\\x{100000000}\"", invalid));
+    EXPECT_TRUE(
+        check_escaped_error(R"("\u{fffffffffffffffffffffffffffff}")", invalid));
 }
 
 TEST(StringTest, EscapedPresentationRawInvalidEncoding)
@@ -215,11 +217,12 @@ TEST(StringTest, EscapedPresentationHexEscapeNotTranscoded)
 
 TEST(StringTest, EscapedPresentationRejectsWidthAndPrecision)
 {
-    for (auto fmt : {"{:5?}", "{:.5?}", "{:2.5?}"}) {
-        EXPECT_THAT(scn::scan<std::string>("\"abc\"", scn::runtime_format(fmt)),
-                    FailedWith(scn::scan_error::invalid_format_string))
-            << fmt;
-    }
+    EXPECT_TRUE(check_error<std::string>(
+        "\"abc\"", "{:5?}", scn::scan_error::invalid_format_string));
+    EXPECT_TRUE(check_error<std::string>(
+        "\"abc\"", "{:.5?}", scn::scan_error::invalid_format_string));
+    EXPECT_TRUE(check_error<std::string>(
+        "\"abc\"", "{:2.5?}", scn::scan_error::invalid_format_string));
 }
 
 TEST(StringTest, EscapedPresentationWideSourceRawInvalidEncoding)
@@ -273,14 +276,6 @@ TEST(StringTest, SetDebugFormatInDerivedScanner)
 // The `?` presentation of `std::format` for strings and characters comes from
 // P2286, so these tests need the library support for it.
 #if defined(__cpp_lib_format_ranges)
-// Returns whether `std::format` escapes a byte that isn't valid UTF-8 on its
-// own. Without /utf-8, MSVC's `std::format` treats narrow strings as being in
-// the ANSI code page, and writes such bytes unescaped.
-bool std_format_escapes_invalid_utf8()
-{
-    return std::format("{:?}", '\xff') == "'\\x{ff}'";
-}
-
 testing::AssertionResult check_round_trip(const std::string& input)
 {
     const auto formatted = std::format("{:?}", input);
@@ -315,50 +310,57 @@ testing::AssertionResult check_round_trip(const std::string& input)
 
 TEST(StringTest, EscapedPresentationRoundTripsStdFormat)
 {
-    const std::string inputs[] = {
-        "",
-        "abc def",
-        "tab\there\nnewline\rcarriage",
-        "quote\"double'single\\backslash",
-        std::string("nul\0byte", 8),
-        "\x01\x02\x1f\x7f",
-        "a\xc3\xa4\xe4\xb8\x96\xf0\x9f\x98\x80",
-        "\xc2\x85\xe2\x80\xa8",
-        "}{}{ ?",
-    };
-    for (const auto& input : inputs) {
-        EXPECT_TRUE(check_round_trip(input));
-    }
+    EXPECT_TRUE(check_round_trip(""));
+    EXPECT_TRUE(check_round_trip("abc def"));
+    EXPECT_TRUE(check_round_trip("tab\there\nnewline\rcarriage"));
+    EXPECT_TRUE(check_round_trip("quote\"double'single\\backslash"));
+    EXPECT_TRUE(check_round_trip(std::string("nul\0byte", 8)));
+    EXPECT_TRUE(check_round_trip("\x01\x02\x1f\x7f"));
+    EXPECT_TRUE(check_round_trip("a\xc3\xa4\xe4\xb8\x96\xf0\x9f\x98\x80"));
+    EXPECT_TRUE(check_round_trip("\xc2\x85\xe2\x80\xa8"));
+    EXPECT_TRUE(check_round_trip("}{}{ ?"));
 
-    if (std_format_escapes_invalid_utf8()) {
-        for (const auto& input :
-             {"invalid\xff\xc3", "\xed\xa0\x80", "\xf4\x90\x80\x80"}) {
-            EXPECT_TRUE(check_round_trip(input));
-        }
+    EXPECT_TRUE(check_round_trip("invalid\xff\xc3"));
+    EXPECT_TRUE(check_round_trip("\xed\xa0\x80"));
+    EXPECT_TRUE(check_round_trip("\xf4\x90\x80\x80"));
+}
+
+testing::AssertionResult check_wide_round_trip(const std::wstring& input)
+{
+    const auto formatted = std::format(L"{:?}", input);
+    auto result = scn::scan<std::wstring>(formatted, L"{:?}");
+    if (!result) {
+        return testing::AssertionFailure()
+               << "Scan failed: " << testing::PrintToString(result.error());
     }
+    if (auto check = check_that(result->value(), testing::Eq(input)); !check) {
+        return check;
+    }
+    return check_that(result->range(), IsEmptyRange());
 }
 
 TEST(StringTest, EscapedPresentationRoundTripsStdFormatWide)
 {
-    const std::wstring inputs[] = {
-        L"",
-        L"tab\there\nnewline\rcarriage",
-        L"quote\"double'single\\backslash",
-        L"a\u00e4\u4e16\U0001F600",
-    };
-    for (const auto& input : inputs) {
-        const auto formatted = std::format(L"{:?}", input);
-        auto result = scn::scan<std::wstring>(formatted, L"{:?}");
-        ASSERT_THAT(result, Succeeded());
-        EXPECT_EQ(result->value(), input);
-        EXPECT_THAT(result->range(), IsEmptyRange());
+    EXPECT_TRUE(check_wide_round_trip(L""));
+    EXPECT_TRUE(check_wide_round_trip(L"tab\there\nnewline\rcarriage"));
+    EXPECT_TRUE(check_wide_round_trip(L"quote\"double'single\\backslash"));
+    EXPECT_TRUE(check_wide_round_trip(L"a\u00e4\u4e16\U0001F600"));
+}
+
+testing::AssertionResult check_wide_char_round_trip(wchar_t ch)
+{
+    const auto formatted = std::format(L"{:?}", ch);
+    auto result = scn::scan<wchar_t>(formatted, L"{:?}");
+    if (!result) {
+        return testing::AssertionFailure()
+               << "Scan failed: " << testing::PrintToString(result.error());
     }
+    return check_that(result->value(), testing::Eq(ch));
 }
 
 TEST(StringTest, EscapedPresentationCharRoundTripsStdFormat)
 {
-    const int end = std_format_escapes_invalid_utf8() ? 256 : 128;
-    for (int value = 0; value < end; ++value) {
+    for (int value = 0; value < 256; ++value) {
         const auto ch = static_cast<char>(value);
         const auto formatted = std::format("{:?}", ch);
         auto result = scn::scan<char>(formatted, "{:?}");
@@ -366,13 +368,15 @@ TEST(StringTest, EscapedPresentationCharRoundTripsStdFormat)
         EXPECT_EQ(result->value(), ch) << formatted;
         EXPECT_THAT(result->range(), IsEmptyRange()) << formatted;
     }
-    for (wchar_t ch : {L'a', L'\'', L'"', L'\\', L'\n', L'\t', L'\0', L'\u00e4',
-                       L'\u4e16'}) {
-        const auto formatted = std::format(L"{:?}", ch);
-        auto result = scn::scan<wchar_t>(formatted, L"{:?}");
-        ASSERT_THAT(result, Succeeded());
-        EXPECT_EQ(result->value(), ch);
-    }
+    EXPECT_TRUE(check_wide_char_round_trip(L'a'));
+    EXPECT_TRUE(check_wide_char_round_trip(L'\''));
+    EXPECT_TRUE(check_wide_char_round_trip(L'"'));
+    EXPECT_TRUE(check_wide_char_round_trip(L'\\'));
+    EXPECT_TRUE(check_wide_char_round_trip(L'\n'));
+    EXPECT_TRUE(check_wide_char_round_trip(L'\t'));
+    EXPECT_TRUE(check_wide_char_round_trip(L'\0'));
+    EXPECT_TRUE(check_wide_char_round_trip(L'\u00e4'));
+    EXPECT_TRUE(check_wide_char_round_trip(L'\u4e16'));
 }
 #endif  // defined(__cpp_lib_format_ranges)
 }  // namespace

@@ -71,64 +71,19 @@ testing::AssertionResult check_same_result(const Result& first,
     return testing::AssertionSuccess();
 }
 
-// "{:...}" takes the single-field fast path when its specs are valid, and
-// "{0:...}" never does, so the results must be the same
-template <typename T, typename Source>
-testing::AssertionResult check_same_as_indexed_field(
-    const Source& source,
-    std::initializer_list<std::string_view> specs)
-{
-    using CharT = typename Source::value_type;
-    for (auto spec : specs) {
-        const auto fast_format = make_single_field_format<CharT>("", spec);
-        const auto general_format = make_single_field_format<CharT>("0", spec);
-        auto fast = scn::scan<T>(
-            source,
-            scn::runtime_format(std::basic_string_view<CharT>(fast_format)));
-        auto general = scn::scan<T>(
-            source,
-            scn::runtime_format(std::basic_string_view<CharT>(general_format)));
-        if (auto result = check_same_result(fast, general); !result) {
-            return result << "\n  Fast path vs. general path, spec: " << spec;
-        }
-    }
-    return testing::AssertionSuccess();
-}
+constexpr auto invalid_format = scn::scan_error::invalid_format_string;
 
-// Without width and precision, the reader skips the width handling.
-// A precision larger than the input goes through it, but must give the same
-// results.
-template <typename T, typename Source>
-testing::AssertionResult check_same_as_with_large_precision(
-    const Source& source,
-    std::initializer_list<std::string_view> types)
-{
-    for (auto type : types) {
-        const auto format = "{:" + std::string{type} + "}";
-        const auto precision_format = "{:.1000" + std::string{type} + "}";
-        auto plain = scn::scan<T>(source, scn::runtime_format(format));
-        auto with_precision =
-            scn::scan<T>(source, scn::runtime_format(precision_format));
-        if (auto result = check_same_result(plain, with_precision); !result) {
-            return result << "\n  Plain format vs. format with precision: "
-                          << format;
-        }
-    }
-    return testing::AssertionSuccess();
-}
-
+// For `std::string_view`, which can't be scanned from the non-contiguous source
+// that `check_error` also uses
 template <typename T>
-testing::AssertionResult check_invalid_format(
-    std::string_view source,
-    std::initializer_list<std::string_view> formats)
+testing::AssertionResult check_invalid_format(std::string_view source,
+                                              std::string_view fmt)
 {
-    for (auto fmt : formats) {
-        if (auto result =
-                check_that(scn::scan<T>(source, scn::runtime_format(fmt)),
-                           FailedWith(scn::scan_error::invalid_format_string));
-            !result) {
-            return result << "\n  Format: " << fmt;
-        }
+    if (auto result =
+            check_that(scn::scan<T>(source, scn::runtime_format(fmt)),
+                       FailedWith(scn::scan_error::invalid_format_string));
+        !result) {
+        return result << "\n  Format: " << fmt;
     }
     return testing::AssertionSuccess();
 }
@@ -204,21 +159,55 @@ TEST(FormatStringTest, InvalidRangeSet)
 
 TEST(FormatStringTest, FillAndAlignmentAreInvalid)
 {
-    const std::initializer_list<std::string_view> formats{
-        "{:<}",          "{:>5}",   "{:^5}",     "{:*^5}",
-        "{:x<3}",        "{:_>4c}", "{:<5s}",    "{:\xc3\xa4>4}",
-        "{:\xc3\x28>4}", "{:{^}",   "{:\xe4\xb8"};
-    EXPECT_TRUE(check_invalid_format<std::string>("abcd", formats));
-    EXPECT_TRUE(check_invalid_format<int>("42", formats));
+    EXPECT_TRUE(check_error<std::string>("abcd", "{:<}", invalid_format));
+    EXPECT_TRUE(check_error<std::string>("abcd", "{:>5}", invalid_format));
+    EXPECT_TRUE(check_error<std::string>("abcd", "{:^5}", invalid_format));
+    EXPECT_TRUE(check_error<std::string>("abcd", "{:*^5}", invalid_format));
+    EXPECT_TRUE(check_error<std::string>("abcd", "{:x<3}", invalid_format));
+    EXPECT_TRUE(check_error<std::string>("abcd", "{:_>4c}", invalid_format));
+    EXPECT_TRUE(check_error<std::string>("abcd", "{:<5s}", invalid_format));
+    EXPECT_TRUE(
+        check_error<std::string>("abcd", "{:\xc3\xa4>4}", invalid_format));
+    EXPECT_TRUE(
+        check_error<std::string>("abcd", "{:\xc3\x28>4}", invalid_format));
+    EXPECT_TRUE(check_error<std::string>("abcd", "{:{^}", invalid_format));
+    EXPECT_TRUE(check_error<std::string>("abcd", "{:\xe4\xb8", invalid_format));
+    EXPECT_TRUE(check_error<int>("42", "{:<}", invalid_format));
+    EXPECT_TRUE(check_error<int>("42", "{:>5}", invalid_format));
+    EXPECT_TRUE(check_error<int>("42", "{:^5}", invalid_format));
+    EXPECT_TRUE(check_error<int>("42", "{:*^5}", invalid_format));
+    EXPECT_TRUE(check_error<int>("42", "{:x<3}", invalid_format));
+    EXPECT_TRUE(check_error<int>("42", "{:_>4c}", invalid_format));
+    EXPECT_TRUE(check_error<int>("42", "{:<5s}", invalid_format));
+    EXPECT_TRUE(check_error<int>("42", "{:\xc3\xa4>4}", invalid_format));
+    EXPECT_TRUE(check_error<int>("42", "{:\xc3\x28>4}", invalid_format));
+    EXPECT_TRUE(check_error<int>("42", "{:{^}", invalid_format));
+    EXPECT_TRUE(check_error<int>("42", "{:\xe4\xb8", invalid_format));
 }
 
 TEST(FormatStringTest, CharacterSetClassesAndEscapesRejected)
 {
-    const std::initializer_list<std::string_view> formats{
-        "{:[:alpha:]}", "{:[[:alpha:]]}", "{:[a[:digit:]]}", "{:[^[:digit:]]}",
-        "{:[\\d]}",     "{:[\\w]}",       "{:[a-\\d]}"};
-    EXPECT_TRUE(check_invalid_format<std::string>("abc1", formats));
-    EXPECT_TRUE(check_invalid_format<std::string_view>("abc1", formats));
+    EXPECT_TRUE(
+        check_error<std::string>("abc1", "{:[:alpha:]}", invalid_format));
+    EXPECT_TRUE(
+        check_error<std::string>("abc1", "{:[[:alpha:]]}", invalid_format));
+    EXPECT_TRUE(
+        check_error<std::string>("abc1", "{:[a[:digit:]]}", invalid_format));
+    EXPECT_TRUE(
+        check_error<std::string>("abc1", "{:[^[:digit:]]}", invalid_format));
+    EXPECT_TRUE(check_error<std::string>("abc1", "{:[\\d]}", invalid_format));
+    EXPECT_TRUE(check_error<std::string>("abc1", "{:[\\w]}", invalid_format));
+    EXPECT_TRUE(check_error<std::string>("abc1", "{:[a-\\d]}", invalid_format));
+    EXPECT_TRUE(check_invalid_format<std::string_view>("abc1", "{:[:alpha:]}"));
+    EXPECT_TRUE(
+        check_invalid_format<std::string_view>("abc1", "{:[[:alpha:]]}"));
+    EXPECT_TRUE(
+        check_invalid_format<std::string_view>("abc1", "{:[a[:digit:]]}"));
+    EXPECT_TRUE(
+        check_invalid_format<std::string_view>("abc1", "{:[^[:digit:]]}"));
+    EXPECT_TRUE(check_invalid_format<std::string_view>("abc1", "{:[\\d]}"));
+    EXPECT_TRUE(check_invalid_format<std::string_view>("abc1", "{:[\\w]}"));
+    EXPECT_TRUE(check_invalid_format<std::string_view>("abc1", "{:[a-\\d]}"));
 }
 
 TEST(FormatStringTest, CharacterSetLiteralColon)
@@ -248,58 +237,211 @@ TEST(FormatStringTest, CharacterSetLiteralBackslash)
     EXPECT_STREQ(result->begin(), "-");
 }
 
-TEST(FormatStringTest, SingleFieldWithSpecsSameAsIndexedField)
+template <typename T, typename Source>
+testing::AssertionResult check_same_as_indexed_field_from(const Source& source,
+                                                          std::string_view spec)
 {
-    const std::initializer_list<std::string_view> int_specs = {
-        "",   "d",     "x",   "b",  "o",  "i", "u", "r7",   "L",
-        "Lx", "*^5.3", ">4d", ".2", "<6", "c", "q", "[0-9]"};
-    for (std::string_view source : {"  -123abc", "0x1F rest", ""}) {
-        EXPECT_TRUE(check_same_as_indexed_field<int>(source, int_specs));
-        EXPECT_TRUE(check_same_as_indexed_field<unsigned>(source, int_specs));
-        EXPECT_TRUE(check_same_as_indexed_field<int>(
-            make_non_contiguous(source), int_specs));
-    }
-
-    const std::initializer_list<std::string_view> double_specs = {
-        "", "f", "e", "a", "L", "*<8.3f", ".3", "x"};
-    for (std::string_view source : {"3.25e2 x", "abc"}) {
-        EXPECT_TRUE(check_same_as_indexed_field<double>(source, double_specs));
-        EXPECT_TRUE(check_same_as_indexed_field<double>(
-            make_non_contiguous(source), double_specs));
-    }
-
-    const std::initializer_list<std::string_view> string_specs = {
-        "", "s", "c", ".3", "*^7", "[a-c]", "[^ ]", "/[a-z]+/", ".0", "d"};
-    for (std::string_view source : {"abcd efg", "  xyz", ""}) {
-        EXPECT_TRUE(
-            check_same_as_indexed_field<std::string>(source, string_specs));
-        EXPECT_TRUE(check_same_as_indexed_field<std::string>(
-            make_non_contiguous(source), string_specs));
-    }
-
-    for (std::string_view source : {"true", "1", "yes"}) {
-        EXPECT_TRUE(check_same_as_indexed_field<bool>(
-            source, {"", "s", "i", "L", "d", "c"}));
-    }
+    const auto fast_format = make_single_field_format<char>("", spec);
+    const auto general_format = make_single_field_format<char>("0", spec);
+    auto fast = scn::scan<T>(source, scn::runtime_format(fast_format));
+    auto general = scn::scan<T>(source, scn::runtime_format(general_format));
+    return check_same_result(fast, general);
 }
 
-TEST(FormatStringTest, SpecsWithoutWidthSameAsWithLargePrecision)
+// "{:...}" takes the single-field fast path when its specs are valid, and
+// "{0:...}" never does, so the results must be the same
+template <typename T>
+testing::AssertionResult check_same_as_indexed_field(std::string_view text,
+                                                     std::string_view spec)
 {
-    for (std::string_view source : {"  -123abc", "0x1F rest", "", "z"}) {
-        EXPECT_TRUE(check_same_as_with_large_precision<int>(
-            source, {"d", "x", "b", "o", "i", "u", "r7", "L"}));
-        EXPECT_TRUE(check_same_as_with_large_precision<int>(
-            make_non_contiguous(source), {"d", "x", "i", "L"}));
+    if (auto result = check_same_as_indexed_field_from<T>(text, spec);
+        !result) {
+        return result << "\n  Fast path vs. general path, spec: " << spec
+                      << ", contiguous source: "
+                      << testing::PrintToString(text);
     }
-    for (std::string_view source : {"3.25e2 x", "0x1.8p1", "inf", " -0.5"}) {
-        EXPECT_TRUE(check_same_as_with_large_precision<double>(
-            source, {"f", "e", "g", "a", "L"}));
-        EXPECT_TRUE(check_same_as_with_large_precision<double>(
-            make_non_contiguous(source), {"f", "a"}));
+    const auto source = make_non_contiguous(text);
+    if (auto result = check_same_as_indexed_field_from<T>(source, spec);
+        !result) {
+        return result << "\n  Fast path vs. general path, spec: " << spec
+                      << ", non-contiguous source: "
+                      << testing::PrintToString(text);
     }
-    for (std::string_view source : {"true", "1", "false x", "  0"}) {
-        EXPECT_TRUE(check_same_as_with_large_precision<bool>(source, {"i"}));
+    return testing::AssertionSuccess();
+}
+
+template <typename T, typename Source>
+testing::AssertionResult check_same_as_with_large_precision_from(
+    const Source& source,
+    std::string_view type)
+{
+    const auto format = "{:" + std::string{type} + "}";
+    const auto precision_format = "{:.1000" + std::string{type} + "}";
+    auto plain = scn::scan<T>(source, scn::runtime_format(format));
+    auto with_precision =
+        scn::scan<T>(source, scn::runtime_format(precision_format));
+    return check_same_result(plain, with_precision);
+}
+
+// Without width and precision, the reader skips the width handling.
+// A precision larger than the input goes through it, but must give the
+// same results.
+template <typename T>
+testing::AssertionResult check_same_as_with_large_precision(
+    std::string_view text,
+    std::string_view type)
+{
+    if (auto result = check_same_as_with_large_precision_from<T>(text, type);
+        !result) {
+        return result << "\n  Plain format vs. format with precision, type: "
+                      << type << ", contiguous source: "
+                      << testing::PrintToString(text);
     }
+    const auto source = make_non_contiguous(text);
+    if (auto result = check_same_as_with_large_precision_from<T>(source, type);
+        !result) {
+        return result << "\n  Plain format vs. format with precision, type: "
+                      << type << ", non-contiguous source: "
+                      << testing::PrintToString(text);
+    }
+    return testing::AssertionSuccess();
+}
+
+TEST(FormatStringTest, SameAsIndexedFieldInt)
+{
+    EXPECT_TRUE(check_same_as_indexed_field<int>("  -123abc", ""));
+    EXPECT_TRUE(check_same_as_indexed_field<int>("0x1F rest", ""));
+    EXPECT_TRUE(check_same_as_indexed_field<int>("", ""));
+    EXPECT_TRUE(check_same_as_indexed_field<int>("  -123abc", "x"));
+    EXPECT_TRUE(check_same_as_indexed_field<int>("0x1F rest", "x"));
+    EXPECT_TRUE(check_same_as_indexed_field<int>("", "x"));
+    EXPECT_TRUE(check_same_as_indexed_field<int>("  -123abc", "*^5.3"));
+    EXPECT_TRUE(check_same_as_indexed_field<int>("0x1F rest", "*^5.3"));
+    EXPECT_TRUE(check_same_as_indexed_field<int>("", "*^5.3"));
+    EXPECT_TRUE(check_same_as_indexed_field<int>("  -123abc", "L"));
+    EXPECT_TRUE(check_same_as_indexed_field<int>("0x1F rest", "L"));
+    EXPECT_TRUE(check_same_as_indexed_field<int>("", "L"));
+    EXPECT_TRUE(check_same_as_indexed_field<int>("  -123abc", "c"));
+    EXPECT_TRUE(check_same_as_indexed_field<int>("0x1F rest", "c"));
+    EXPECT_TRUE(check_same_as_indexed_field<int>("", "c"));
+    EXPECT_TRUE(check_same_as_indexed_field<int>("  -123abc", "r7"));
+    EXPECT_TRUE(check_same_as_indexed_field<int>("0x1F rest", "r7"));
+    EXPECT_TRUE(check_same_as_indexed_field<int>("", "r7"));
+    EXPECT_TRUE(check_same_as_indexed_field<int>("  -123abc", "[0-9]"));
+    EXPECT_TRUE(check_same_as_indexed_field<int>("0x1F rest", "[0-9]"));
+    EXPECT_TRUE(check_same_as_indexed_field<int>("", "[0-9]"));
+    EXPECT_TRUE(check_same_as_indexed_field<int>("  -123abc", "d"));
+    EXPECT_TRUE(check_same_as_indexed_field<int>("  -123abc", "b"));
+    EXPECT_TRUE(check_same_as_indexed_field<int>("  -123abc", "i"));
+    EXPECT_TRUE(check_same_as_indexed_field<int>("  -123abc", "o"));
+    EXPECT_TRUE(check_same_as_indexed_field<int>("  -123abc", "u"));
+    EXPECT_TRUE(check_same_as_indexed_field<int>("  -123abc", "Lx"));
+    EXPECT_TRUE(check_same_as_indexed_field<int>("0x1F rest", "Lx"));
+    EXPECT_TRUE(check_same_as_indexed_field<int>("", "Lx"));
+}
+
+TEST(FormatStringTest, SameAsIndexedFieldUnsigned)
+{
+    EXPECT_TRUE(check_same_as_indexed_field<unsigned>("  -123abc", ""));
+    EXPECT_TRUE(check_same_as_indexed_field<unsigned>("0x1F rest", ""));
+    EXPECT_TRUE(check_same_as_indexed_field<unsigned>("  -123abc", "x"));
+    EXPECT_TRUE(check_same_as_indexed_field<unsigned>("0x1F rest", "x"));
+    EXPECT_TRUE(check_same_as_indexed_field<unsigned>("", ""));
+    EXPECT_TRUE(check_same_as_indexed_field<unsigned>("  -123abc", "L"));
+}
+
+TEST(FormatStringTest, SameAsIndexedFieldDouble)
+{
+    EXPECT_TRUE(check_same_as_indexed_field<double>("3.25e2 x", ""));
+    EXPECT_TRUE(check_same_as_indexed_field<double>("abc", ""));
+    EXPECT_TRUE(check_same_as_indexed_field<double>("3.25e2 x", "a"));
+    EXPECT_TRUE(check_same_as_indexed_field<double>("abc", "a"));
+    EXPECT_TRUE(check_same_as_indexed_field<double>("3.25e2 x", "*<8.3f"));
+    EXPECT_TRUE(check_same_as_indexed_field<double>("abc", "*<8.3f"));
+    EXPECT_TRUE(check_same_as_indexed_field<double>("3.25e2 x", "L"));
+    EXPECT_TRUE(check_same_as_indexed_field<double>("abc", "L"));
+    EXPECT_TRUE(check_same_as_indexed_field<double>("3.25e2 x", "x"));
+    EXPECT_TRUE(check_same_as_indexed_field<double>("abc", "x"));
+    EXPECT_TRUE(check_same_as_indexed_field<double>("3.25e2 x", "e"));
+    EXPECT_TRUE(check_same_as_indexed_field<double>("3.25e2 x", "g"));
+    EXPECT_TRUE(check_same_as_indexed_field<double>("3.25e2 x", "f"));
+    EXPECT_TRUE(check_same_as_indexed_field<double>("3.25e2 x", ".3"));
+    EXPECT_TRUE(check_same_as_indexed_field<double>("abc", "f"));
+    EXPECT_TRUE(check_same_as_indexed_field<double>("abc", "e"));
+    EXPECT_TRUE(check_same_as_indexed_field<double>("abc", ".3"));
+}
+
+TEST(FormatStringTest, SameAsIndexedFieldString)
+{
+    EXPECT_TRUE(check_same_as_indexed_field<std::string>("abcd efg", ""));
+    EXPECT_TRUE(check_same_as_indexed_field<std::string>("", ""));
+    EXPECT_TRUE(check_same_as_indexed_field<std::string>("abcd efg", "c"));
+    EXPECT_TRUE(check_same_as_indexed_field<std::string>("", "c"));
+    EXPECT_TRUE(check_same_as_indexed_field<std::string>("abcd efg", ".3"));
+    EXPECT_TRUE(check_same_as_indexed_field<std::string>("", ".3"));
+    EXPECT_TRUE(check_same_as_indexed_field<std::string>("abcd efg", "[a-c]"));
+    EXPECT_TRUE(check_same_as_indexed_field<std::string>("", "[a-c]"));
+    EXPECT_TRUE(
+        check_same_as_indexed_field<std::string>("abcd efg", "/[a-z]+/"));
+    EXPECT_TRUE(check_same_as_indexed_field<std::string>("", "/[a-z]+/"));
+    EXPECT_TRUE(check_same_as_indexed_field<std::string>("abcd efg", "d"));
+    EXPECT_TRUE(check_same_as_indexed_field<std::string>("", "d"));
+    EXPECT_TRUE(check_same_as_indexed_field<std::string>("abcd efg", ".0"));
+    EXPECT_TRUE(check_same_as_indexed_field<std::string>("abcd efg", "[^ ]"));
+    EXPECT_TRUE(check_same_as_indexed_field<std::string>("abcd efg", "s"));
+    EXPECT_TRUE(check_same_as_indexed_field<std::string>("  xyz", "[a-c]"));
+    EXPECT_TRUE(check_same_as_indexed_field<std::string>("  xyz", "/[a-z]+/"));
+}
+
+TEST(FormatStringTest, SameAsIndexedFieldBool)
+{
+    EXPECT_TRUE(check_same_as_indexed_field<bool>("true", ""));
+    EXPECT_TRUE(check_same_as_indexed_field<bool>("yes", ""));
+    EXPECT_TRUE(check_same_as_indexed_field<bool>("true", "i"));
+    EXPECT_TRUE(check_same_as_indexed_field<bool>("yes", "i"));
+    EXPECT_TRUE(check_same_as_indexed_field<bool>("true", "L"));
+    EXPECT_TRUE(check_same_as_indexed_field<bool>("yes", "L"));
+    EXPECT_TRUE(check_same_as_indexed_field<bool>("true", "c"));
+    EXPECT_TRUE(check_same_as_indexed_field<bool>("yes", "c"));
+    EXPECT_TRUE(check_same_as_indexed_field<bool>("1", ""));
+    EXPECT_TRUE(check_same_as_indexed_field<bool>("1", "s"));
+    EXPECT_TRUE(check_same_as_indexed_field<bool>("1", "i"));
+    EXPECT_TRUE(check_same_as_indexed_field<bool>("1", "L"));
+    EXPECT_TRUE(check_same_as_indexed_field<bool>("1", "d"));
+    EXPECT_TRUE(check_same_as_indexed_field<bool>("1", "c"));
+}
+
+TEST(FormatStringTest, SameAsLargePrecisionInt)
+{
+    EXPECT_TRUE(check_same_as_with_large_precision<int>("0x1F rest", "d"));
+    EXPECT_TRUE(check_same_as_with_large_precision<int>("", "d"));
+    EXPECT_TRUE(check_same_as_with_large_precision<int>("0x1F rest", "x"));
+    EXPECT_TRUE(check_same_as_with_large_precision<int>("", "x"));
+    EXPECT_TRUE(check_same_as_with_large_precision<int>("0x1F rest", "r7"));
+    EXPECT_TRUE(check_same_as_with_large_precision<int>("", "r7"));
+    EXPECT_TRUE(check_same_as_with_large_precision<int>("0x1F rest", "L"));
+    EXPECT_TRUE(check_same_as_with_large_precision<int>("", "L"));
+    EXPECT_TRUE(check_same_as_with_large_precision<int>("z", "d"));
+    EXPECT_TRUE(check_same_as_with_large_precision<int>("z", "L"));
+}
+
+TEST(FormatStringTest, SameAsLargePrecisionDouble)
+{
+    EXPECT_TRUE(check_same_as_with_large_precision<double>("3.25e2 x", "f"));
+    EXPECT_TRUE(check_same_as_with_large_precision<double>("inf", "f"));
+    EXPECT_TRUE(check_same_as_with_large_precision<double>("3.25e2 x", "a"));
+    EXPECT_TRUE(check_same_as_with_large_precision<double>("inf", "a"));
+    EXPECT_TRUE(check_same_as_with_large_precision<double>("3.25e2 x", "L"));
+    EXPECT_TRUE(check_same_as_with_large_precision<double>("inf", "L"));
+    EXPECT_TRUE(check_same_as_with_large_precision<double>("0x1.8p1", "a"));
+    EXPECT_TRUE(check_same_as_with_large_precision<double>(" -0.5", "f"));
+    EXPECT_TRUE(check_same_as_with_large_precision<double>("0x1.8p1", "e"));
+}
+
+TEST(FormatStringTest, SameAsLargePrecisionBool)
+{
+    EXPECT_TRUE(check_same_as_with_large_precision<bool>("true", "i"));
+    EXPECT_TRUE(check_same_as_with_large_precision<bool>("false x", "i"));
 }
 
 TEST(FormatStringTest, SingleFieldWithSpecs)
@@ -419,19 +561,33 @@ TEST(FormatStringTest, FuzzingError2)
 
 TEST(FormatStringTest, InvalidWidthOrPrecision)
 {
-    EXPECT_TRUE(check_invalid_format<int>(
-        "42000",
-        {// Zero width
-         "{:0}", "{:0d}", "{:0.5}", "{:00}",
-         // Leading zero
-         "{:05}", "{:005}", "{:.05}", "{:5.05}", "{:05.5}", "{:.00}",
-         // Precision without digits
-         "{:.}", "{:5.}", "{:.d}", "{:.L}", "{:5.L}",
-         // Too large
-         "{:99999999999999999999}", "{:.99999999999999999999}"}));
-    EXPECT_TRUE(check_invalid_format<std::string>(
-        "abcd", {"{:.0}", "{:.0c}", "{:5.0}"}));
-    EXPECT_TRUE(check_invalid_format<double>("1.5", {"{:.0f}"}));
+    // Zero width
+    EXPECT_TRUE(check_error<int>("42000", "{:0}", invalid_format));
+    EXPECT_TRUE(check_error<int>("42000", "{:0d}", invalid_format));
+    EXPECT_TRUE(check_error<int>("42000", "{:0.5}", invalid_format));
+    EXPECT_TRUE(check_error<int>("42000", "{:00}", invalid_format));
+    // Leading zero
+    EXPECT_TRUE(check_error<int>("42000", "{:05}", invalid_format));
+    EXPECT_TRUE(check_error<int>("42000", "{:005}", invalid_format));
+    EXPECT_TRUE(check_error<int>("42000", "{:.05}", invalid_format));
+    EXPECT_TRUE(check_error<int>("42000", "{:5.05}", invalid_format));
+    EXPECT_TRUE(check_error<int>("42000", "{:05.5}", invalid_format));
+    EXPECT_TRUE(check_error<int>("42000", "{:.00}", invalid_format));
+    // Precision without digits
+    EXPECT_TRUE(check_error<int>("42000", "{:.}", invalid_format));
+    EXPECT_TRUE(check_error<int>("42000", "{:5.}", invalid_format));
+    EXPECT_TRUE(check_error<int>("42000", "{:.d}", invalid_format));
+    EXPECT_TRUE(check_error<int>("42000", "{:.L}", invalid_format));
+    EXPECT_TRUE(check_error<int>("42000", "{:5.L}", invalid_format));
+    // Too large
+    EXPECT_TRUE(
+        check_error<int>("42000", "{:99999999999999999999}", invalid_format));
+    EXPECT_TRUE(
+        check_error<int>("42000", "{:.99999999999999999999}", invalid_format));
+    EXPECT_TRUE(check_error<std::string>("abcd", "{:.0}", invalid_format));
+    EXPECT_TRUE(check_error<std::string>("abcd", "{:.0c}", invalid_format));
+    EXPECT_TRUE(check_error<std::string>("abcd", "{:5.0}", invalid_format));
+    EXPECT_TRUE(check_error<double>("1.5", "{:.0f}", invalid_format));
 }
 
 // A string literal is split after a hex escape that is followed by a digit

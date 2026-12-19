@@ -22,7 +22,6 @@
 #include <scn/istream.h>
 #include <scn/scan.h>
 
-#include <array>
 #include <cstdio>
 #include <deque>
 #include <locale>
@@ -236,21 +235,34 @@ TEST(CustomTypeTest, IntegerWrapperWithDefaultAndCustomFormatString)
     EXPECT_EQ(result->value().value, 0x123);
 }
 
+testing::AssertionResult check_integer_wrapper_format_error(
+    std::string_view format)
+{
+    auto result =
+        scn::scan<integer_wrapper>("12345", scn::runtime_format(format));
+    if (auto error_result = check_that(
+            result, FailedWith(scn::scan_error::invalid_format_string));
+        !error_result) {
+        return error_result << "\n  Format: " << format;
+    }
+
+    // Same message as for the built-in type
+    auto int_result = scn::scan<int>("12345", scn::runtime_format(format));
+    if (auto error_result = check_that(
+            int_result, FailedWith(scn::scan_error::invalid_format_string));
+        !error_result) {
+        return error_result << "\n  Format: " << format;
+    }
+    return check_that(std::string(result.error().msg()),
+                      testing::Eq(int_result.error().msg()))
+           << "\n  Format: " << format;
+}
+
 TEST(CustomTypeTest, IntegerWrapperWithInvalidRuntimeFormatString)
 {
-    for (auto fmt : {"{:q}", "{:5.3}", "{:<5}"}) {
-        auto result =
-            scn::scan<integer_wrapper>("12345", scn::runtime_format(fmt));
-        ASSERT_THAT(result, FailedWith(scn::scan_error::invalid_format_string))
-            << fmt;
-
-        // Same message as for the built-in type
-        auto int_result = scn::scan<int>("12345", scn::runtime_format(fmt));
-        ASSERT_THAT(int_result,
-                    FailedWith(scn::scan_error::invalid_format_string))
-            << fmt;
-        EXPECT_STREQ(result.error().msg(), int_result.error().msg()) << fmt;
-    }
+    EXPECT_TRUE(check_integer_wrapper_format_error("{:q}"));
+    EXPECT_TRUE(check_integer_wrapper_format_error("{:5.3}"));
+    EXPECT_TRUE(check_integer_wrapper_format_error("{:<5}"));
 }
 
 TEST(CustomTypeTest, IntegerWrapperWithWidthInRuntimeFormatString)
@@ -465,14 +477,16 @@ TEST(CustomTypeTest, OverrunningIterator)
 
 TEST(CustomTypeTest, IteratorAtEndOfSourceIsAccepted)
 {
-    for (auto fmt : {"{}", "{:}"}) {
-        SCOPED_TRACE(fmt);
-        for_each_source("abc", [fmt](auto& source) {
-            auto r = scn::scan<exact_type>(source, scn::runtime_format(fmt));
-            ASSERT_THAT(r, Succeeded());
-            EXPECT_TRUE(check_source_consumed(source, r));
-        });
-    }
+    for_each_source("abc", [](auto& source) {
+        auto r = scn::scan<exact_type>(source, scn::runtime_format("{}"));
+        ASSERT_THAT(r, Succeeded());
+        EXPECT_TRUE(check_source_consumed(source, r));
+    });
+    for_each_source("abc", [](auto& source) {
+        auto r = scn::scan<exact_type>(source, scn::runtime_format("{:}"));
+        ASSERT_THAT(r, Succeeded());
+        EXPECT_TRUE(check_source_consumed(source, r));
+    });
 }
 
 // Scans its value by calling `scn::scan<int>` on `ctx.range()`,

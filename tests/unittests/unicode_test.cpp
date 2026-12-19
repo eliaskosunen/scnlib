@@ -19,8 +19,6 @@
 
 #include <scn/scan.h>
 
-#include <array>
-
 namespace {
 
 using namespace scn::test;
@@ -84,25 +82,33 @@ TEST(UnicodeTest, Utf16CpLength)
               0);
 }
 
+testing::AssertionResult check_utf8_decode_invalid(std::string_view input)
+{
+    return check_that(scn::detail::decode_utf8_code_point_exhaustive(input),
+                      testing::Eq(scn::detail::invalid_code_point))
+           << "Input: " << testing::PrintToString(input);
+}
+
 TEST(UnicodeTest, Utf8DecodeInvalid)
 {
-    constexpr auto invalid = scn::detail::invalid_code_point;
-    constexpr std::array<std::string_view, 9> inputs{
-        "\xc0\xaf"sv,          // overlong '/'
-        "\xc1\xbf"sv,          // overlong U+007F
-        "\xe0\x80\xaf"sv,      // overlong '/'
-        "\xe0\x9f\xbf"sv,      // overlong U+07FF
-        "\xf0\x80\x80\xaf"sv,  // overlong '/'
-        "\xf0\x8f\xbf\xbf"sv,  // overlong U+FFFF
-        "\xed\xa0\x80"sv,      // U+D800
-        "\xed\xbf\xbf"sv,      // U+DFFF
-        "\xf4\x90\x80\x80"sv,  // U+110000
-    };
-    for (auto input : inputs) {
-        EXPECT_EQ(scn::detail::decode_utf8_code_point_exhaustive(input),
-                  invalid)
-            << testing::PrintToString(input);
-    }
+    // overlong '/'
+    EXPECT_TRUE(check_utf8_decode_invalid("\xc0\xaf"sv));
+    // overlong U+007F
+    EXPECT_TRUE(check_utf8_decode_invalid("\xc1\xbf"sv));
+    // overlong '/'
+    EXPECT_TRUE(check_utf8_decode_invalid("\xe0\x80\xaf"sv));
+    // overlong U+07FF
+    EXPECT_TRUE(check_utf8_decode_invalid("\xe0\x9f\xbf"sv));
+    // overlong '/'
+    EXPECT_TRUE(check_utf8_decode_invalid("\xf0\x80\x80\xaf"sv));
+    // overlong U+FFFF
+    EXPECT_TRUE(check_utf8_decode_invalid("\xf0\x8f\xbf\xbf"sv));
+    // U+D800
+    EXPECT_TRUE(check_utf8_decode_invalid("\xed\xa0\x80"sv));
+    // U+DFFF
+    EXPECT_TRUE(check_utf8_decode_invalid("\xed\xbf\xbf"sv));
+    // U+110000
+    EXPECT_TRUE(check_utf8_decode_invalid("\xf4\x90\x80\x80"sv));
 }
 
 TEST(UnicodeTest, Utf8DecodeBoundaries)

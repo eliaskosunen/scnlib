@@ -29,7 +29,6 @@ namespace {
 
 using namespace scn::test;
 
-using namespace std::string_literals;
 using namespace std::string_view_literals;
 
 using scn::impl::field_unit;
@@ -357,41 +356,61 @@ TEST(BoundedRangeTest, RemainingAndDecrement)
     EXPECT_EQ(it, range.begin());
 }
 
+testing::AssertionResult check_decrement_round_trips(const std::string& input)
+{
+    const auto list = std::list<char>(input.begin(), input.end());
+    auto range = scn::impl::make_bounded_range<field_unit::code_point>(
+        scn::ranges::subrange{list.begin(), list.end()}, 2);
+
+    std::vector<std::ptrdiff_t> remaining;
+    auto it = range.begin();
+    for (; it != range.end(); ++it) {
+        remaining.push_back(it.remaining());
+    }
+    const auto end = it;
+    while (it != range.begin()) {
+        --it;
+        if (it.remaining() != remaining.back()) {
+            return testing::AssertionFailure()
+                   << "Remaining after decrement: " << it.remaining()
+                   << ", expected: " << remaining.back()
+                   << ", input: " << testing::PrintToString(input);
+        }
+        remaining.pop_back();
+        if (it == range.end()) {
+            return testing::AssertionFailure()
+                   << "Decremented iterator is at the end, input: "
+                   << testing::PrintToString(input);
+        }
+
+        auto forward = it;
+        while (forward != range.end()) {
+            ++forward;
+        }
+        if (forward != end || forward.base() != end.base()) {
+            return testing::AssertionFailure()
+                   << "Incrementing back doesn't reach the end, input: "
+                   << testing::PrintToString(input);
+        }
+    }
+    return testing::AssertionSuccess();
+}
+
 TEST(BoundedRangeTest, DecrementRoundTrips)
 {
     // Valid, truncated, and stray continuation units, around the bound
-    for (auto input : {"a\xc3\xa4"
-                       "b"s,
-                       "a\xe2\x82"
-                       "b"s,
-                       "a\x80\xc3\xa4\x80"
-                       "b"s,
-                       "\xff\x80"
-                       "a"s}) {
-        const auto list = std::list<char>(input.begin(), input.end());
-        auto range = scn::impl::make_bounded_range<field_unit::code_point>(
-            scn::ranges::subrange{list.begin(), list.end()}, 2);
-
-        std::vector<std::ptrdiff_t> remaining;
-        auto it = range.begin();
-        for (; it != range.end(); ++it) {
-            remaining.push_back(it.remaining());
-        }
-        const auto end = it;
-        while (it != range.begin()) {
-            --it;
-            EXPECT_EQ(it.remaining(), remaining.back());
-            remaining.pop_back();
-            EXPECT_NE(it, range.end());
-
-            auto forward = it;
-            while (forward != range.end()) {
-                ++forward;
-            }
-            EXPECT_EQ(forward, end);
-            EXPECT_EQ(forward.base(), end.base());
-        }
-    }
+    EXPECT_TRUE(
+        check_decrement_round_trips("a\xc3\xa4"
+                                    "b"));
+    EXPECT_TRUE(
+        check_decrement_round_trips("a\xe2\x82"
+                                    "b"));
+    EXPECT_TRUE(
+        check_decrement_round_trips("a\x80\xc3\xa4\x80"
+                                    "b"));
+    EXPECT_TRUE(
+        check_decrement_round_trips("\xff\x80"
+                                    "a"));
 }
 
 template <typename CharT>
@@ -420,35 +439,40 @@ testing::AssertionResult check_iterator_end_matches_find_bounded_end(
 
 TEST(BoundedRangeTest, IteratorEndMatchesFindBoundedEnd)
 {
-    for (auto input : {
-             "abc"sv,
-             "a\xc3\xa4"
-             "b"sv,
-             "\xf0\x9f\x98\x82"
-             "a"sv,
-             "\xe2\x82"
-             "ab"sv,
-             "\xe2\x82"sv,
-             "a\x80\x80"
-             "b\x80"sv,
-             "\x80"
-             "a\x80"sv,
-             "\xc3\xa4\x80\xc3\xa4"sv,
-             "\xf8\x80"
-             "a\xff\x80\x80"sv,
-             "\xf0\x9f\x98\x82\x80\x80"sv,
-         }) {
-        EXPECT_TRUE(check_iterator_end_matches_find_bounded_end(input));
-    }
+    EXPECT_TRUE(check_iterator_end_matches_find_bounded_end("abc"sv));
+    EXPECT_TRUE(
+        check_iterator_end_matches_find_bounded_end("a\xc3\xa4"
+                                                    "b"sv));
+    EXPECT_TRUE(
+        check_iterator_end_matches_find_bounded_end("\xf0\x9f\x98\x82"
+                                                    "a"sv));
+    EXPECT_TRUE(
+        check_iterator_end_matches_find_bounded_end("\xe2\x82"
+                                                    "ab"sv));
+    EXPECT_TRUE(check_iterator_end_matches_find_bounded_end("\xe2\x82"sv));
+    EXPECT_TRUE(
+        check_iterator_end_matches_find_bounded_end("a\x80\x80"
+                                                    "b\x80"sv));
+    EXPECT_TRUE(
+        check_iterator_end_matches_find_bounded_end("\x80"
+                                                    "a\x80"sv));
+    EXPECT_TRUE(
+        check_iterator_end_matches_find_bounded_end("\xc3\xa4\x80\xc3\xa4"sv));
+    EXPECT_TRUE(
+        check_iterator_end_matches_find_bounded_end("\xf8\x80"
+                                                    "a\xff\x80\x80"sv));
+    EXPECT_TRUE(check_iterator_end_matches_find_bounded_end(
+        "\xf0\x9f\x98\x82\x80\x80"sv));
 
-    for (auto input : {u"a\U0001F602b"sv,
-                       u"\xd83d"
-                       u"ab"sv,
-                       u"a\xdc00\xdc00"
-                       u"b"sv,
-                       u"\U0001F602\xdc00"sv}) {
-        EXPECT_TRUE(check_iterator_end_matches_find_bounded_end(input));
-    }
+    EXPECT_TRUE(check_iterator_end_matches_find_bounded_end(u"a\U0001F602b"sv));
+    EXPECT_TRUE(
+        check_iterator_end_matches_find_bounded_end(u"\xd83d"
+                                                    u"ab"sv));
+    EXPECT_TRUE(
+        check_iterator_end_matches_find_bounded_end(u"a\xdc00\xdc00"
+                                                    u"b"sv));
+    EXPECT_TRUE(
+        check_iterator_end_matches_find_bounded_end(u"\U0001F602\xdc00"sv));
 
     EXPECT_TRUE(check_iterator_end_matches_find_bounded_end(U"a\U0001F602b"sv));
     EXPECT_TRUE(

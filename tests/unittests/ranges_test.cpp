@@ -184,6 +184,15 @@ TEST(RangesTest, VectorInvalidElementType)
     ASSERT_THAT(result, Failed());
 }
 
+TEST(RangesTest, WideMap)
+{
+    auto result = scn::scan<std::map<int, int>>(L"{1: 2, 3: 4}", L"{}");
+    ASSERT_THAT(result, Succeeded());
+    EXPECT_THAT(result->value(),
+                testing::ElementsAre(std::pair<const int, int>{1, 2},
+                                     std::pair<const int, int>{3, 4}));
+}
+
 TEST(RangesTest, WcharVectorFromNarrowSource)
 {
     auto result = scn::scan<std::vector<wchar_t>>("[65, 66]",
@@ -192,12 +201,12 @@ TEST(RangesTest, WcharVectorFromNarrowSource)
     EXPECT_THAT(result->value(), testing::ElementsAre(L'A', L'B'));
     EXPECT_THAT(result->range(), IsEmptyRange());
 
-    for (auto fmt : {"{}", "{::c}"}) {
-        EXPECT_THAT(
-            scn::scan<std::vector<wchar_t>>("[A, B]", scn::runtime_format(fmt)),
-            FailedWith(scn::scan_error::invalid_format_string))
-            << fmt;
-    }
+    EXPECT_THAT(
+        scn::scan<std::vector<wchar_t>>("[A, B]", scn::runtime_format("{}")),
+        FailedWith(scn::scan_error::invalid_format_string));
+    EXPECT_THAT(
+        scn::scan<std::vector<wchar_t>>("[A, B]", scn::runtime_format("{::c}")),
+        FailedWith(scn::scan_error::invalid_format_string));
 }
 
 // Each element type needs its scanner instantiated in the library
@@ -415,18 +424,27 @@ TEST(RangesTest, IntegerElementsWithHexSpec)
     EXPECT_THAT(result->value(), testing::ElementsAre(10, 255));
 }
 
+testing::AssertionResult check_range_format_rejected(std::string_view format)
+{
+    if (auto result =
+            check_that(scn::scan<std::vector<std::string>>(
+                           "[a]", scn::runtime_format(format)),
+                       FailedWith(scn::scan_error::invalid_format_string));
+        !result) {
+        return result << "\n  Format: " << format << ", vector<string>";
+    }
+    return check_that(
+               scn::scan<std::vector<int>>("[1]", scn::runtime_format(format)),
+               FailedWith(scn::scan_error::invalid_format_string))
+           << "\n  Format: " << format << ", vector<int>";
+}
+
 TEST(RangesTest, RangeFormatSpecifiersAreNotSupported)
 {
-    for (auto fmt : {"{:s}", "{:5}", "{:n}", "{:m}"}) {
-        EXPECT_THAT(scn::scan<std::vector<std::string>>(
-                        "[a]", scn::runtime_format(fmt)),
-                    FailedWith(scn::scan_error::invalid_format_string))
-            << fmt;
-        EXPECT_THAT(
-            scn::scan<std::vector<int>>("[1]", scn::runtime_format(fmt)),
-            FailedWith(scn::scan_error::invalid_format_string))
-            << fmt;
-    }
+    EXPECT_TRUE(check_range_format_rejected("{:s}"));
+    EXPECT_TRUE(check_range_format_rejected("{:5}"));
+    EXPECT_TRUE(check_range_format_rejected("{:n}"));
+    EXPECT_TRUE(check_range_format_rejected("{:m}"));
 }
 
 TEST(RangesTest, MapElementSpecsAreNotSupported)

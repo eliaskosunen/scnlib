@@ -20,12 +20,21 @@
 #include <scn/scan.h>
 #include <scn/xchar.h>
 
-#include <array>
 #include <iterator>
 
 namespace {
 
 using namespace scn::test;
+
+testing::AssertionResult check_leading_invalid_code_point(
+    std::string_view format)
+{
+    return check_that(scn::scan<std::string>("\xff"
+                                             "cd",
+                                             scn::runtime_format(format)),
+                      FailedWithMessage(scn::scan_error::invalid_scanned_value,
+                                        "Invalid encoding in scanned string"));
+}
 
 TYPED_TEST(StringSourceTest, DefaultAndStringPresentation)
 {
@@ -54,12 +63,14 @@ TYPED_TEST(StringSourceTest, CharacterPresentation)
         EXPECT_TRUE(this->check_scan("abc def", "{:2.5c}", "abc d", "ef"));
     }
     else {
-        for (const char* fmt : {"{:1c}", "{:.4c}"}) {
-            EXPECT_TRUE(this->check_error(
-                "abc def", fmt, scn::scan_error::invalid_format_string));
-            EXPECT_TRUE(this->check_error(
-                "", fmt, scn::scan_error::invalid_format_string));
-        }
+        EXPECT_TRUE(this->check_error("abc def", "{:1c}",
+                                      scn::scan_error::invalid_format_string));
+        EXPECT_TRUE(this->check_error("", "{:1c}",
+                                      scn::scan_error::invalid_format_string));
+        EXPECT_TRUE(this->check_error("abc def", "{:.4c}",
+                                      scn::scan_error::invalid_format_string));
+        EXPECT_TRUE(this->check_error("", "{:.4c}",
+                                      scn::scan_error::invalid_format_string));
     }
 }
 
@@ -135,16 +146,9 @@ TEST(StringTest, UnicodePresentationStopsAtInvalidCodePoint)
 
 TEST(StringTest, UnicodePresentationDoesNotMatchLeadingInvalidCodePoint)
 {
-    for (auto fmt : {"{:.5U}", "{:2U}", "{:1.5U}"}) {
-        auto result = scn::scan<std::string>(
-            "\xff"
-            "cd",
-            scn::runtime_format(fmt));
-        ASSERT_THAT(result, FailedWith(scn::scan_error::invalid_scanned_value))
-            << fmt;
-        EXPECT_STREQ(result.error().msg(), "Invalid encoding in scanned string")
-            << fmt;
-    }
+    EXPECT_TRUE(check_leading_invalid_code_point("{:.5U}"));
+    EXPECT_TRUE(check_leading_invalid_code_point("{:2U}"));
+    EXPECT_TRUE(check_leading_invalid_code_point("{:1.5U}"));
 }
 
 TEST(StringTest, UnicodePresentationStopsAtLoneSurrogateWide)
@@ -166,25 +170,18 @@ TEST(StringTest, UnicodePresentationStopsAtLoneSurrogateWide)
 // U+4E00 is 3 bytes long in UTF-8. Precision counts code points.
 TEST(StringTest, PrecisionOfOneMultibyteCodePoint)
 {
-    const std::string wide_char = "\xe4\xb8\x80";
-
-    constexpr std::array<const char*, 3> formats{"{:.1}", "{:.1[^x]}",
-                                                 "{:.1s}"};
-    for (auto fmt : formats) {
-        const auto input = wide_char + "a";
-        auto result = scn::scan<std::string>(input, scn::runtime_format(fmt));
-        ASSERT_THAT(result, Succeeded()) << fmt;
-        EXPECT_EQ(result->value(), wide_char) << fmt;
-        EXPECT_EQ(result->begin(), input.begin() + 3) << fmt;
-
-        auto deque_source = make_non_contiguous(wide_char);
-        deque_source.push_back('a');
-        auto from_deque =
-            scn::scan<std::string>(deque_source, scn::runtime_format(fmt));
-        ASSERT_THAT(from_deque, Succeeded()) << fmt;
-        EXPECT_EQ(from_deque->value(), wide_char) << fmt;
-        EXPECT_EQ(from_deque->begin(), deque_source.begin() + 3) << fmt;
-    }
+    EXPECT_TRUE(
+        check_value<std::string>("\xe4\xb8\x80"
+                                 "a",
+                                 "{:.1}", "\xe4\xb8\x80", "a"));
+    EXPECT_TRUE(
+        check_value<std::string>("\xe4\xb8\x80"
+                                 "a",
+                                 "{:.1[^x]}", "\xe4\xb8\x80", "a"));
+    EXPECT_TRUE(
+        check_value<std::string>("\xe4\xb8\x80"
+                                 "a",
+                                 "{:.1s}", "\xe4\xb8\x80", "a"));
 }
 
 // Precision longer than the input takes all of it

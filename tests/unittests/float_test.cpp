@@ -84,12 +84,14 @@ TEST(FloatTest, Float16Overflow)
 {
     // Candidates for the fast path (small decimal significand and exponent)
     // that exceed the range of float16_t
-    for (std::string_view input :
-         {"656e2", "66e3", "7e4", "1e5", "65520", "65520.0", "6.552e4"}) {
-        EXPECT_THAT(scn::scan<std::float16_t>(input, "{}"),
-                    FailedWith(scn::scan_error::value_positive_overflow))
-            << input;
-    }
+    constexpr auto overflow = scn::scan_error::value_positive_overflow;
+    EXPECT_TRUE(check_error<std::float16_t>("656e2", "{}", overflow));
+    EXPECT_TRUE(check_error<std::float16_t>("66e3", "{}", overflow));
+    EXPECT_TRUE(check_error<std::float16_t>("7e4", "{}", overflow));
+    EXPECT_TRUE(check_error<std::float16_t>("1e5", "{}", overflow));
+    EXPECT_TRUE(check_error<std::float16_t>("65520", "{}", overflow));
+    EXPECT_TRUE(check_error<std::float16_t>("65520.0", "{}", overflow));
+    EXPECT_TRUE(check_error<std::float16_t>("6.552e4", "{}", overflow));
 
     auto max = scn::scan<std::float16_t>("65519.99", "{}");
     ASSERT_THAT(max, Succeeded());
@@ -149,34 +151,12 @@ TEST(FloatTest, HexFloatWithoutPrefix)
     ASSERT_THAT(result, Succeeded());
     EXPECT_DOUBLE_EQ(result->value(), -12.0);
 
-    for (std::string_view source : {"--2", "-+2", "+-2", "- 2", "-x2"}) {
-        EXPECT_THAT(scn::scan<double>(source, "{:a}"),
-                    FailedWith(scn::scan_error::invalid_scanned_value))
-            << source;
-        EXPECT_THAT(scn::scan<double>(make_non_contiguous(source), "{:a}"),
-                    FailedWith(scn::scan_error::invalid_scanned_value))
-            << source;
-    }
-}
-
-testing::AssertionResult check_stops_before_exponent(std::string_view format,
-                                                     std::string_view source)
-{
-    const auto result = scn::scan<double>(source, scn::runtime_format(format));
-    if (!result) {
-        return testing::AssertionFailure()
-               << "Scanning " << source << " with " << format << " failed";
-    }
-    if (auto value_result = check_that(result->value(), testing::DoubleEq(1.0));
-        !value_result) {
-        return value_result << "\n  Scanning " << source << " with " << format;
-    }
-    if (result->begin() != source.begin() + 3) {
-        return testing::AssertionFailure()
-               << "Scanning " << source << " with " << format << " consumed "
-               << (result->begin() - source.begin()) << " characters";
-    }
-    return testing::AssertionSuccess();
+    constexpr auto invalid_value = scn::scan_error::invalid_scanned_value;
+    EXPECT_TRUE(check_error<double>("--2", "{:a}", invalid_value));
+    EXPECT_TRUE(check_error<double>("-+2", "{:a}", invalid_value));
+    EXPECT_TRUE(check_error<double>("+-2", "{:a}", invalid_value));
+    EXPECT_TRUE(check_error<double>("- 2", "{:a}", invalid_value));
+    EXPECT_TRUE(check_error<double>("-x2", "{:a}", invalid_value));
 }
 
 // In "0x1p+-1", the exponent has a second sign where its digit should be, so

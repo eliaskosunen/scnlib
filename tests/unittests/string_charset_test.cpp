@@ -26,6 +26,59 @@ namespace {
 
 using namespace scn::test;
 
+template <typename Fixture>
+testing::AssertionResult check_empty_charset(const text& format)
+{
+    using char_type = typename Fixture::source_char;
+    if (auto result =
+            Fixture::check_error("", format, scn::scan_error::end_of_input);
+        !result) {
+        return result;
+    }
+
+    auto deque_source = std::deque<char_type>{};
+    return check_that(
+               scn::scan<typename Fixture::string_type>(
+                   deque_source, scn::runtime_format(format.as<char_type>())),
+               FailedWith(scn::scan_error::end_of_input))
+           << "\n  Format: " << format.narrow;
+}
+
+testing::AssertionResult check_leading_invalid_code_point(
+    std::string_view format)
+{
+    return check_that(
+        scn::scan<std::string>("\xff"
+                               "cd",
+                               scn::runtime_format(format)),
+        FailedWithMessage(scn::scan_error::invalid_scanned_value,
+                          "No characters matched in [character set]"));
+}
+
+testing::AssertionResult check_wide_set_stops_at_lone_surrogate(
+    const std::wstring& input,
+    std::wstring_view format)
+{
+    auto result = scn::scan<std::wstring>(input, scn::runtime_format(format));
+    if (!result) {
+        return testing::AssertionFailure()
+               << "Scan failed: " << testing::PrintToString(result.error());
+    }
+    if (result->value() != L"ab" || result->begin() != input.begin() + 2) {
+        return testing::AssertionFailure() << "Unexpected result";
+    }
+    return testing::AssertionSuccess();
+}
+
+testing::AssertionResult check_wide_inverted_set_rejects_lone_surrogate(
+    const std::wstring& input,
+    std::wstring_view format)
+{
+    return check_that(
+        scn::scan<std::wstring>(input, scn::runtime_format(format)),
+        FailedWith(scn::scan_error::invalid_scanned_value));
+}
+
 TYPED_TEST(StringSourceTest, CharacterSetPresentation)
 {
     EXPECT_TRUE(this->check_scan("abc def", "{:[a-z]}", "abc", " def"));
@@ -61,26 +114,19 @@ TYPED_TEST(StringSourceTest, CharacterSetLeadingBracket)
 
 TEST(StringTest, CharacterSetBracketErrors)
 {
-    for (auto fmt : {"{:[]}", "{:[^]}", "{:[a]]}"}) {
-        EXPECT_THAT(scn::scan<std::string>("]a", scn::runtime_format(fmt)),
-                    FailedWith(scn::scan_error::invalid_format_string))
-            << fmt;
-    }
+    EXPECT_TRUE(check_error<std::string>(
+        "]a", "{:[]}", scn::scan_error::invalid_format_string));
+    EXPECT_TRUE(check_error<std::string>(
+        "]a", "{:[^]}", scn::scan_error::invalid_format_string));
+    EXPECT_TRUE(check_error<std::string>(
+        "]a", "{:[a]]}", scn::scan_error::invalid_format_string));
 }
 
 TYPED_TEST(StringSourceTest, CharacterSetOnEmptyInput)
 {
-    using char_type = typename TestFixture::source_char;
-    for (const text& fmt : {text{"{:[a-z]}"}, text{"{:[^\xc3\xa4-\xc3\xb6]}",
-                                                   L"{:[^\u00e4-\u00f6]}"}}) {
-        EXPECT_TRUE(this->check_error("", fmt, scn::scan_error::end_of_input));
-
-        auto deque_source = std::deque<char_type>{};
-        EXPECT_THAT(scn::scan<typename TestFixture::string_type>(
-                        deque_source, scn::runtime_format(fmt.as<char_type>())),
-                    FailedWith(scn::scan_error::end_of_input))
-            << fmt.narrow;
-    }
+    EXPECT_TRUE(check_empty_charset<TestFixture>("{:[a-z]}"));
+    EXPECT_TRUE(check_empty_charset<TestFixture>(
+        text{"{:[^\xc3\xa4-\xc3\xb6]}", L"{:[^\u00e4-\u00f6]}"}));
 }
 
 TYPED_TEST(StringSourceTest, CharacterSetNonMatchingInputIsNotEndOfInput)
@@ -105,44 +151,39 @@ TYPED_TEST(StringSourceTest, CharacterSetMatchingNothing)
 // with or without non-ASCII members
 TEST(StringTest, CharacterSetStopsAtInvalidCodePoint)
 {
-    const std::string_view input =
-        "ab\xff"
-        "cd";
-    for (auto fmt : {"{:[a-z]}", "{:[a-z\xc3\xa4]}"}) {
-        auto result = scn::scan<std::string>(input, scn::runtime_format(fmt));
-        ASSERT_THAT(result, Succeeded()) << fmt;
-        EXPECT_EQ(result->value(), "ab") << fmt;
-        EXPECT_EQ(result->begin(), input.begin() + 2) << fmt;
-    }
+    EXPECT_TRUE(
+        check_value<std::string>("ab\xff"
+                                 "cd",
+                                 "{:[a-z]}", "ab",
+                                 "\xff"
+                                 "cd"));
+    EXPECT_TRUE(
+        check_value<std::string>("ab\xff"
+                                 "cd",
+                                 "{:[a-z\xc3\xa4]}", "ab",
+                                 "\xff"
+                                 "cd"));
 }
 
 // Fails because nothing matched, not because of the invalid encoding
 TEST(StringTest, CharacterSetDoesNotMatchLeadingInvalidCodePoint)
 {
-    for (auto fmt : {"{:[a-z]}", "{:[a-z\xc3\xa4]}"}) {
-        auto result = scn::scan<std::string>(
-            "\xff"
-            "cd",
-            scn::runtime_format(fmt));
-        ASSERT_THAT(result, FailedWith(scn::scan_error::invalid_scanned_value))
-            << fmt;
-        EXPECT_STREQ(result.error().msg(),
-                     "No characters matched in [character set]")
-            << fmt;
-    }
+    EXPECT_TRUE(check_leading_invalid_code_point("{:[a-z]}"));
+    EXPECT_TRUE(check_leading_invalid_code_point("{:[a-z\xc3\xa4]}"));
 }
 
 // An inverted set consumes an invalid code point,
 // and the result fails validation
 TEST(StringTest, InvertedCharacterSetRejectsInvalidCodePoint)
 {
-    for (auto fmt : {"{:[^,]}", "{:[^,\xc3\xa4]}"}) {
-        EXPECT_THAT(scn::scan<std::string>("ab\xff"
-                                           "cd,x",
-                                           scn::runtime_format(fmt)),
-                    FailedWith(scn::scan_error::invalid_scanned_value))
-            << fmt;
-    }
+    EXPECT_TRUE(check_error<std::string>(
+        "ab\xff"
+        "cd,x",
+        "{:[^,]}", scn::scan_error::invalid_scanned_value));
+    EXPECT_TRUE(check_error<std::string>(
+        "ab\xff"
+        "cd,x",
+        "{:[^,\xc3\xa4]}", scn::scan_error::invalid_scanned_value));
 }
 
 // Unlike a high surrogate followed by something else, a lone low surrogate
@@ -152,15 +193,11 @@ TEST(StringTest, CharacterSetStopsAtLoneSurrogateWide)
     std::wstring input = L"ab";
     input.push_back(static_cast<wchar_t>(0xdc00));
     input += L"cd,x";
-    for (auto fmt : {L"{:[a-z]}", L"{:[a-zä]}"}) {
-        auto result = scn::scan<std::wstring>(input, scn::runtime_format(fmt));
-        ASSERT_THAT(result, Succeeded());
-        EXPECT_EQ(result->value(), L"ab");
-        EXPECT_EQ(result->begin(), input.begin() + 2);
-    }
-    for (auto fmt : {L"{:[^,]}", L"{:[^,ä]}"}) {
-        EXPECT_THAT(scn::scan<std::wstring>(input, scn::runtime_format(fmt)),
-                    FailedWith(scn::scan_error::invalid_scanned_value));
-    }
+    EXPECT_TRUE(check_wide_set_stops_at_lone_surrogate(input, L"{:[a-z]}"));
+    EXPECT_TRUE(check_wide_set_stops_at_lone_surrogate(input, L"{:[a-zä]}"));
+    EXPECT_TRUE(
+        check_wide_inverted_set_rejects_lone_surrogate(input, L"{:[^,]}"));
+    EXPECT_TRUE(
+        check_wide_inverted_set_rejects_lone_surrogate(input, L"{:[^,ä]}"));
 }
 }  // namespace

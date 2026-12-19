@@ -21,16 +21,36 @@
 #include <scn/scan.h>
 #include <scn/xchar.h>
 
-#include <deque>
-#include <initializer_list>
-#include <locale>
 #include <string>
 #include <string_view>
-#include <utility>
 
 namespace {
 
 using namespace scn::test;
+
+testing::AssertionResult check_string_view_prefix(std::string_view input,
+                                                  std::string_view format,
+                                                  std::string_view expected)
+{
+    auto result =
+        scn::scan<std::string_view>(input, scn::runtime_format(format));
+    if (!result) {
+        return testing::AssertionFailure()
+               << "Scan failed: " << testing::PrintToString(result.error());
+    }
+    if (result->value() != expected) {
+        return testing::AssertionFailure()
+               << "Expected " << testing::PrintToString(expected) << ", got "
+               << testing::PrintToString(result->value());
+    }
+    if (result->value().data() != input.data()) {
+        return testing::AssertionFailure() << "Value is not a view of input";
+    }
+    if (result->begin() != input.begin() + expected.size()) {
+        return testing::AssertionFailure() << "Unexpected end of range";
+    }
+    return testing::AssertionSuccess();
+}
 
 TEST(WidthPrecisionTest, DefaultWithRightAlignedChar)
 {
@@ -198,19 +218,10 @@ TEST(WidthPrecisionTest, StringCharacters)
 TEST(WidthPrecisionTest, StringViewCharacters)
 {
     const std::string_view input = "a\xff\xc3\xa4 b";
-    for (auto [fmt, expected] :
-         std::initializer_list<std::pair<const char*, std::string_view>>{
-             {"{:1c}", "a"},
-             {"{:3c}", "a\xff\xc3"},
-             {"{:.4c}", "a\xff\xc3\xa4"},
-             {"{:2.8c}", input}}) {
-        auto result =
-            scn::scan<std::string_view>(input, scn::runtime_format(fmt));
-        ASSERT_THAT(result, Succeeded()) << fmt;
-        EXPECT_EQ(result->value(), expected) << fmt;
-        EXPECT_EQ(result->value().data(), input.data()) << fmt;
-        EXPECT_EQ(result->begin(), input.begin() + expected.size()) << fmt;
-    }
+    EXPECT_TRUE(check_string_view_prefix(input, "{:1c}", "a"));
+    EXPECT_TRUE(check_string_view_prefix(input, "{:3c}", "a\xff\xc3"));
+    EXPECT_TRUE(check_string_view_prefix(input, "{:.4c}", "a\xff\xc3\xa4"));
+    EXPECT_TRUE(check_string_view_prefix(input, "{:2.8c}", input));
     EXPECT_THAT(scn::scan<std::string_view>("ab", scn::runtime_format("{:3c}")),
                 FailedWith(scn::scan_error::length_too_short));
     EXPECT_THAT(scn::scan<std::string_view>("", scn::runtime_format("{:1c}")),
@@ -262,30 +273,23 @@ TEST(WidthPrecisionTest, StringUnicodeInvalidEncoding)
     EXPECT_TRUE(check_error<std::string>(
         "\xe4\xb8", "{:.5U}", scn::scan_error::invalid_scanned_value));
 
-    for (auto fmt : {"{:5[a-z]}", "{:.5[a-z]}"}) {
-        EXPECT_TRUE(check_error<std::string>(
-            "\xff"
-            "cd",
-            fmt, scn::scan_error::invalid_scanned_value));
-    }
+    EXPECT_TRUE(check_error<std::string>(
+        "\xff"
+        "cd",
+        "{:5[a-z]}", scn::scan_error::invalid_scanned_value));
+    EXPECT_TRUE(check_error<std::string>(
+        "\xff"
+        "cd",
+        "{:.5[a-z]}", scn::scan_error::invalid_scanned_value));
 }
 
 TEST(WidthPrecisionTest, StringViewUnicode)
 {
     const std::string_view input = "a\xc3\xa4 b";
-    for (auto [fmt, expected] :
-         std::initializer_list<std::pair<const char*, std::string_view>>{
-             {"{:1U}", "a"},
-             {"{:2U}", "a\xc3\xa4"},
-             {"{:.3U}", "a\xc3\xa4 "},
-             {"{:2.8U}", input}}) {
-        auto result =
-            scn::scan<std::string_view>(input, scn::runtime_format(fmt));
-        ASSERT_THAT(result, Succeeded()) << fmt;
-        EXPECT_EQ(result->value(), expected) << fmt;
-        EXPECT_EQ(result->value().data(), input.data()) << fmt;
-        EXPECT_EQ(result->begin(), input.begin() + expected.size()) << fmt;
-    }
+    EXPECT_TRUE(check_string_view_prefix(input, "{:1U}", "a"));
+    EXPECT_TRUE(check_string_view_prefix(input, "{:2U}", "a\xc3\xa4"));
+    EXPECT_TRUE(check_string_view_prefix(input, "{:.3U}", "a\xc3\xa4 "));
+    EXPECT_TRUE(check_string_view_prefix(input, "{:2.8U}", input));
     EXPECT_THAT(scn::scan<std::string_view>("ab", scn::runtime_format("{:3U}")),
                 FailedWith(scn::scan_error::length_too_short));
     EXPECT_THAT(scn::scan<std::string_view>("", scn::runtime_format("{:1U}")),

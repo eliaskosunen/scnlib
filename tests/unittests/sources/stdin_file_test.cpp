@@ -46,6 +46,9 @@ namespace {
 
 using namespace scn::test;
 
+enum class outer_kind;
+enum class nested_action;
+
 class StdinFile : public testing::Test {
 protected:
     void SetUp() override
@@ -67,6 +70,9 @@ protected:
             std::freopen(m_input->path().c_str(), "rb", stdin);
         ASSERT_NE(reopened, nullptr);
     }
+
+    testing::AssertionResult check_nested_scan_refused(outer_kind kind,
+                                                       nested_action action);
 
 private:
     void remove_input()
@@ -346,7 +352,7 @@ public:
         std::fflush(stdout);
         restore();
         std::rewind(m_file);
-        std::string output(256, '\0');
+        std::string output(4096, '\0');
         output.resize(std::fread(output.data(), 1, output.size(), m_file));
         return output;
     }
@@ -575,37 +581,82 @@ std::optional<scn::scan_error::code_t> run_nested(outer_kind kind,
     return nested().error->code();
 }
 
+testing::AssertionResult StdinFile::check_nested_scan_refused(
+    outer_kind kind,
+    nested_action action)
+{
+    SCOPED_TRACE(testing::Message()
+                 << "outer " << name(kind) << ", nested " << name(action));
+    feed("1 2 3");
+    if (HasFatalFailure()) {
+        return testing::AssertionFailure() << "Feeding stdin failed";
+    }
+
+#if SCN_POSIX
+    // A refused nested prompt must not print
+    stdout_capture capture;
+    if (!capture.valid()) {
+        return testing::AssertionFailure() << "Capturing stdout failed";
+    }
+#endif
+    const auto error = run_nested(kind, action);
+#if SCN_POSIX
+    // Checked first, because the failures in `run_nested` are captured, too
+    if (auto result = check_that(capture.finish(), testing::IsEmpty());
+        !result) {
+        return result << "\n  In the output printed by the scans";
+    }
+#endif
+    if (auto result = check_that(
+            error,
+            testing::Eq(std::optional{scn::scan_error::invalid_source_state}));
+        !result) {
+        return result;
+    }
+
+    // The outer scan consumed 1 and 2, and the refused nested scan
+    // consumed nothing, so 3 is next
+    auto rest = scn::input<int>("{}");
+    if (!rest) {
+        return testing::AssertionFailure() << "Scanning the rest failed";
+    }
+    return check_that(rest->value(), testing::Eq(3));
+}
+
 TEST_F(StdinFile, NestedStdinScanFails)
 {
-    const outer_kind kinds[] = {outer_kind::input, outer_kind::locked,
-                                outer_kind::raw_file};
-    const nested_action actions[] = {
-        nested_action::input, nested_action::prompt, nested_action::scan_locked,
-        nested_action::raw_file};
-    for (auto kind : kinds) {
-        for (auto action : actions) {
-            SCOPED_TRACE(testing::Message() << "outer " << name(kind)
-                                            << ", nested " << name(action));
-            feed("1 2 3");
+    EXPECT_TRUE(
+        check_nested_scan_refused(outer_kind::input, nested_action::input));
+    EXPECT_TRUE(
+        check_nested_scan_refused(outer_kind::input, nested_action::prompt));
+    EXPECT_TRUE(check_nested_scan_refused(outer_kind::input,
+                                          nested_action::scan_locked));
+    EXPECT_TRUE(
+        check_nested_scan_refused(outer_kind::input, nested_action::scan_file));
+    EXPECT_TRUE(
+        check_nested_scan_refused(outer_kind::locked, nested_action::input));
+    EXPECT_TRUE(
+        check_nested_scan_refused(outer_kind::locked, nested_action::prompt));
+    EXPECT_TRUE(check_nested_scan_refused(outer_kind::locked,
+                                          nested_action::scan_locked));
+}
 
-#if SCN_POSIX
-            // A refused nested prompt must not print
-            stdout_capture capture;
-            ASSERT_TRUE(capture.valid());
-#endif
-            EXPECT_EQ(run_nested(kind, action),
-                      std::optional{scn::scan_error::invalid_source_state});
-#if SCN_POSIX
-            EXPECT_EQ(capture.finish(), "");
-#endif
-
-            // The outer scan consumed 1 and 2, and the refused nested scan
-            // consumed nothing, so 3 is next
-            auto rest = scn::input<int>("{}");
-            ASSERT_TRUE(rest);
-            EXPECT_EQ(rest->value(), 3);
-        }
-    }
+// Scans of a `FILE*` are only tracked with exceptions
+#if SCN_HAS_EXCEPTIONS
+TEST_F(StdinFile, NestedStdinScanFailsWithRawFile)
+{
+    EXPECT_TRUE(
+        check_nested_scan_refused(outer_kind::input, nested_action::raw_file));
+    EXPECT_TRUE(
+        check_nested_scan_refused(outer_kind::locked, nested_action::raw_file));
+    EXPECT_TRUE(
+        check_nested_scan_refused(outer_kind::raw_file, nested_action::input));
+    EXPECT_TRUE(
+        check_nested_scan_refused(outer_kind::raw_file, nested_action::prompt));
+    EXPECT_TRUE(check_nested_scan_refused(outer_kind::raw_file,
+                                          nested_action::scan_locked));
+    EXPECT_TRUE(check_nested_scan_refused(outer_kind::raw_file,
+                                          nested_action::raw_file));
 }
 
 // A scanner that runs while the outer scan holds the lock on `stdin`. It starts
@@ -674,6 +725,7 @@ TEST_F(StdinFile, NestedStdinScanDoesNotDeadlockWithAnotherThread)
     EXPECT_EQ(blocked_nested().error,
               std::optional{scn::scan_error::invalid_source_state});
 }
+#endif  // SCN_HAS_EXCEPTIONS
 
 SCN_GCC_COMPAT_POP
 }  // namespace

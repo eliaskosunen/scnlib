@@ -401,11 +401,12 @@ TEST(ScanTest, LiteralMismatch)
 
 TEST(ScanTest, BoolRejectsWidthAndPrecisionWithoutIntegerPresentation)
 {
-    for (auto fmt : {"{:3}", "{:.3}", "{:2.3}", "{:3s}", "{:.3s}"}) {
-        EXPECT_THAT(scn::scan<bool>("true", scn::runtime_format(fmt)),
-                    FailedWith(scn::scan_error::invalid_format_string))
-            << fmt;
-    }
+    constexpr auto invalid_format = scn::scan_error::invalid_format_string;
+    EXPECT_TRUE(check_error<bool>("true", "{:3}", invalid_format));
+    EXPECT_TRUE(check_error<bool>("true", "{:.3}", invalid_format));
+    EXPECT_TRUE(check_error<bool>("true", "{:2.3}", invalid_format));
+    EXPECT_TRUE(check_error<bool>("true", "{:3s}", invalid_format));
+    EXPECT_TRUE(check_error<bool>("true", "{:.3s}", invalid_format));
 }
 
 TEST(ScanTest, BoolWidthWithIntegerPresentationAllowed)

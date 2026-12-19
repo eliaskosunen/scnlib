@@ -243,14 +243,19 @@ TEST(ScanIntTest, AutoDetectedBase)
     EXPECT_THAT(result->range(), IsEmptyRange());
     EXPECT_EQ(result->value(), 16);
 }
+testing::AssertionResult check_invalid_base(int base)
+{
+    return check_that(scn::scan_int<int>("1", base),
+                      FailedWith(scn::scan_error::invalid_format_string))
+           << "\n  Base: " << base;
+}
+
 TEST(ScanIntTest, InvalidBase)
 {
-    constexpr std::array<int, 4> invalid_bases{-1, 1, 37, 100};
-    for (int base : invalid_bases) {
-        auto result = scn::scan_int<int>("1", base);
-        ASSERT_THAT(result, FailedWith(scn::scan_error::invalid_format_string))
-            << base;
-    }
+    EXPECT_TRUE(check_invalid_base(-1));
+    EXPECT_TRUE(check_invalid_base(1));
+    EXPECT_TRUE(check_invalid_base(37));
+    EXPECT_TRUE(check_invalid_base(100));
 }
 
 TEST(ScanIntTest, SignsAndWhitespace)
@@ -355,14 +360,15 @@ TEST(IntegerArbitraryBaseTest, UnsignedNegative)
 
 TEST(IntegerArbitraryBaseTest, InvalidBase)
 {
-    constexpr std::array<const char*, 8> formats{"{:r}",    "{:r1}", "{:r37}",
-                                                 "{:r100}", "{:rx}", "{:r010}",
-                                                 "{:r02}",  "{:r0}"};
-    for (auto fmt : formats) {
-        auto result = scn::scan<int>("1", scn::runtime_format(fmt));
-        ASSERT_THAT(result, FailedWith(scn::scan_error::invalid_format_string))
-            << fmt;
-    }
+    constexpr auto invalid_format = scn::scan_error::invalid_format_string;
+    EXPECT_TRUE(check_error<int>("1", "{:r}", invalid_format));
+    EXPECT_TRUE(check_error<int>("1", "{:r1}", invalid_format));
+    EXPECT_TRUE(check_error<int>("1", "{:r37}", invalid_format));
+    EXPECT_TRUE(check_error<int>("1", "{:r100}", invalid_format));
+    EXPECT_TRUE(check_error<int>("1", "{:rx}", invalid_format));
+    EXPECT_TRUE(check_error<int>("1", "{:r010}", invalid_format));
+    EXPECT_TRUE(check_error<int>("1", "{:r02}", invalid_format));
+    EXPECT_TRUE(check_error<int>("1", "{:r0}", invalid_format));
 }
 
 TEST(IntegerArbitraryBaseTest, LocalizedNotSupported)
@@ -402,36 +408,35 @@ TEST(IntegerOverflowTest, WrappingRepros)
                 FailedWith(scn::scan_error::value_positive_overflow));
 }
 
+void check_narrower_limits(int base)
+{
+    SCOPED_TRACE(testing::Message() << "Base " << base);
+    const auto format = "{:r" + std::to_string(base) + "}";
+
+    check_scan_succeeds<std::uint32_t>(to_base(0xffffffff, base), format,
+                                       0xffffffff);
+    check_scan_fails<std::uint32_t>(to_base(0x100000000, base), format,
+                                    scn::scan_error::value_positive_overflow);
+
+    check_scan_succeeds<std::int32_t>("-" + to_base(0x80000000, base), format,
+                                      std::numeric_limits<std::int32_t>::min());
+    check_scan_fails<std::int32_t>("-" + to_base(0x80000001, base), format,
+                                   scn::scan_error::value_negative_overflow);
+
+    check_scan_succeeds<std::uint8_t>(to_base(255, base), format, 255);
+    check_scan_fails<std::uint8_t>(to_base(256, base), format,
+                                   scn::scan_error::value_positive_overflow);
+
+    check_scan_succeeds<std::int16_t>("-" + to_base(32768, base), format,
+                                      std::numeric_limits<std::int16_t>::min());
+    check_scan_fails<std::int16_t>("-" + to_base(32769, base), format,
+                                   scn::scan_error::value_negative_overflow);
+}
+
 TEST(IntegerOverflowTest, NarrowerTypeLimits)
 {
-    constexpr std::array<int, 3> bases{3, 10, 36};
-    for (int base : bases) {
-        const auto format = "{:r" + std::to_string(base) + "}";
-
-        check_scan_succeeds<std::uint32_t>(to_base(0xffffffff, base), format,
-                                           0xffffffff);
-        check_scan_fails<std::uint32_t>(
-            to_base(0x100000000, base), format,
-            scn::scan_error::value_positive_overflow);
-
-        check_scan_succeeds<std::int32_t>(
-            "-" + to_base(0x80000000, base), format,
-            std::numeric_limits<std::int32_t>::min());
-        check_scan_fails<std::int32_t>(
-            "-" + to_base(0x80000001, base), format,
-            scn::scan_error::value_negative_overflow);
-
-        check_scan_succeeds<std::uint8_t>(to_base(255, base), format, 255);
-        check_scan_fails<std::uint8_t>(
-            to_base(256, base), format,
-            scn::scan_error::value_positive_overflow);
-
-        check_scan_succeeds<std::int16_t>(
-            "-" + to_base(32768, base), format,
-            std::numeric_limits<std::int16_t>::min());
-        check_scan_fails<std::int16_t>(
-            "-" + to_base(32769, base), format,
-            scn::scan_error::value_negative_overflow);
-    }
+    check_narrower_limits(3);
+    check_narrower_limits(10);
+    check_narrower_limits(36);
 }
 }  // namespace

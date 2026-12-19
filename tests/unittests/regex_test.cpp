@@ -21,8 +21,6 @@
 #include <scn/scan.h>
 #include <scn/xchar.h>
 
-#include <array>
-
 namespace {
 
 using namespace scn::test;
