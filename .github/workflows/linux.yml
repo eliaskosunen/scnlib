@@ -144,7 +144,7 @@ jobs:
 
     steps:
       - name: Setup CMake and Ninja
-        uses: lukka/get-cmake@v4.4.4
+        uses: lukka/get-cmake@latest
 
       - name: Create Build Environment
         run: |
@@ -455,7 +455,7 @@ jobs:
 
     steps:
       - name: Setup CMake and Ninja
-        uses: lukka/get-cmake@v4.4.4
+        uses: lukka/get-cmake@latest
 
       - name: Checkout
         uses: actions/checkout@v7
@@ -600,7 +600,7 @@ jobs:
 
     steps:
       - name: Setup CMake and Ninja
-        uses: lukka/get-cmake@v4.4.4
+        uses: lukka/get-cmake@latest
         with:
           cmakeVersion: ${{ matrix.cmake }}
 
@@ -678,7 +678,7 @@ jobs:
 
     steps:
       - name: Setup CMake and Ninja
-        uses: lukka/get-cmake@v4.4.4
+        uses: lukka/get-cmake@latest
 
       - name: Create Build Environment
         run: |
@@ -774,7 +774,7 @@ jobs:
 
     steps:
       - name: Setup CMake and Ninja
-        uses: lukka/get-cmake@v4.4.4
+        uses: lukka/get-cmake@latest
 
       - name: Install ccache
         run: |
@@ -925,7 +925,7 @@ jobs:
 
     steps:
       - name: Setup CMake and Ninja
-        uses: lukka/get-cmake@v4.4.4
+        uses: lukka/get-cmake@latest
 
       - name: Checkout
         uses: actions/checkout@v7
@@ -1004,7 +1004,7 @@ jobs:
 
     steps:
       - name: Setup CMake and Ninja
-        uses: lukka/get-cmake@v4.4.4
+        uses: lukka/get-cmake@latest
 
       - name: Checkout
         uses: actions/checkout@v7
@@ -1072,7 +1072,7 @@ jobs:
 
     steps:
       - name: Setup CMake and Ninja
-        uses: lukka/get-cmake@v4.4.4
+        uses: lukka/get-cmake@latest
 
       - name: Install ccache
         run: |
@@ -1166,7 +1166,7 @@ jobs:
 
     steps:
       - name: Setup CMake and Ninja
-        uses: lukka/get-cmake@v4.4.4
+        uses: lukka/get-cmake@latest
 
       - name: Install ccache
         run: |

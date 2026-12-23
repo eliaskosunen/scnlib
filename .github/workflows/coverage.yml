@@ -52,7 +52,7 @@ jobs:
 
     steps:
       - name: Setup CMake and Ninja
-        uses: lukka/get-cmake@v4.4.4
+        uses: lukka/get-cmake@latest
 
       - name: Create Build Environment
         run: |
