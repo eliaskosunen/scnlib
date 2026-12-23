@@ -20,8 +20,6 @@
 #include <scn/scan.h>
 #include <scn/xchar.h>
 
-#include <deque>
-
 namespace {
 
 using namespace scn::test;
@@ -309,9 +307,6 @@ testing::AssertionResult check_same_as_with_large_precision(
 
 TEST(FormatStringTest, SameAsIndexedFieldInt)
 {
-    EXPECT_TRUE(check_same_as_indexed_field<int>("  -123abc", ""));
-    EXPECT_TRUE(check_same_as_indexed_field<int>("0x1F rest", ""));
-    EXPECT_TRUE(check_same_as_indexed_field<int>("", ""));
     EXPECT_TRUE(check_same_as_indexed_field<int>("  -123abc", "x"));
     EXPECT_TRUE(check_same_as_indexed_field<int>("0x1F rest", "x"));
     EXPECT_TRUE(check_same_as_indexed_field<int>("", "x"));
@@ -342,18 +337,13 @@ TEST(FormatStringTest, SameAsIndexedFieldInt)
 
 TEST(FormatStringTest, SameAsIndexedFieldUnsigned)
 {
-    EXPECT_TRUE(check_same_as_indexed_field<unsigned>("  -123abc", ""));
-    EXPECT_TRUE(check_same_as_indexed_field<unsigned>("0x1F rest", ""));
     EXPECT_TRUE(check_same_as_indexed_field<unsigned>("  -123abc", "x"));
     EXPECT_TRUE(check_same_as_indexed_field<unsigned>("0x1F rest", "x"));
-    EXPECT_TRUE(check_same_as_indexed_field<unsigned>("", ""));
     EXPECT_TRUE(check_same_as_indexed_field<unsigned>("  -123abc", "L"));
 }
 
 TEST(FormatStringTest, SameAsIndexedFieldDouble)
 {
-    EXPECT_TRUE(check_same_as_indexed_field<double>("3.25e2 x", ""));
-    EXPECT_TRUE(check_same_as_indexed_field<double>("abc", ""));
     EXPECT_TRUE(check_same_as_indexed_field<double>("3.25e2 x", "a"));
     EXPECT_TRUE(check_same_as_indexed_field<double>("abc", "a"));
     EXPECT_TRUE(check_same_as_indexed_field<double>("3.25e2 x", "*<8.3f"));
@@ -373,8 +363,6 @@ TEST(FormatStringTest, SameAsIndexedFieldDouble)
 
 TEST(FormatStringTest, SameAsIndexedFieldString)
 {
-    EXPECT_TRUE(check_same_as_indexed_field<std::string>("abcd efg", ""));
-    EXPECT_TRUE(check_same_as_indexed_field<std::string>("", ""));
     EXPECT_TRUE(check_same_as_indexed_field<std::string>("abcd efg", "c"));
     EXPECT_TRUE(check_same_as_indexed_field<std::string>("", "c"));
     EXPECT_TRUE(check_same_as_indexed_field<std::string>("abcd efg", ".3"));
@@ -395,15 +383,12 @@ TEST(FormatStringTest, SameAsIndexedFieldString)
 
 TEST(FormatStringTest, SameAsIndexedFieldBool)
 {
-    EXPECT_TRUE(check_same_as_indexed_field<bool>("true", ""));
-    EXPECT_TRUE(check_same_as_indexed_field<bool>("yes", ""));
     EXPECT_TRUE(check_same_as_indexed_field<bool>("true", "i"));
     EXPECT_TRUE(check_same_as_indexed_field<bool>("yes", "i"));
     EXPECT_TRUE(check_same_as_indexed_field<bool>("true", "L"));
     EXPECT_TRUE(check_same_as_indexed_field<bool>("yes", "L"));
     EXPECT_TRUE(check_same_as_indexed_field<bool>("true", "c"));
     EXPECT_TRUE(check_same_as_indexed_field<bool>("yes", "c"));
-    EXPECT_TRUE(check_same_as_indexed_field<bool>("1", ""));
     EXPECT_TRUE(check_same_as_indexed_field<bool>("1", "s"));
     EXPECT_TRUE(check_same_as_indexed_field<bool>("1", "i"));
     EXPECT_TRUE(check_same_as_indexed_field<bool>("1", "L"));

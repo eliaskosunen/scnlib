@@ -428,7 +428,7 @@ Lower is better.
 
 Clang 22.1.8:
 
-Size of `scnlib` shared library (`.so`): 2.5M
+Size of `scnlib` shared library (`.so`): 2.5 MiB
 
 | Method         | Code + data |
 |:---------------|------------:|
@@ -439,7 +439,7 @@ Size of `scnlib` shared library (`.so`): 2.5M
 
 GCC 16.2.1:
 
-Size of `scnlib` shared library (`.so`): 2.6M
+Size of `scnlib` shared library (`.so`): 2.6 MiB
 
 | Method         | Code + data |
 |:---------------|------------:|
@@ -454,7 +454,7 @@ Size of `scnlib` shared library (`.so`): 2.6M
 
 Clang 22.1.8:
 
-Size of `scnlib` shared library (`.so`): 1.7M
+Size of `scnlib` shared library (`.so`): 1.7 MiB
 
 | Method         | Code + data |
 |:---------------|------------:|
@@ -465,7 +465,7 @@ Size of `scnlib` shared library (`.so`): 1.7M
 
 GCC 16.2.1:
 
-Size of `scnlib` shared library (`.so`): 1.6M
+Size of `scnlib` shared library (`.so`): 1.6 MiB
 
 | Method         | Code + data |
 |:---------------|------------:|
@@ -480,7 +480,7 @@ Size of `scnlib` shared library (`.so`): 1.6M
 
 Clang 22.1.8:
 
-Size of `scnlib` shared library (`.so`): 18M
+Size of `scnlib` shared library (`.so`): 18.3 MiB
 
 | Method         | Code + data |
 |:---------------|------------:|
@@ -491,7 +491,7 @@ Size of `scnlib` shared library (`.so`): 18M
 
 GCC 16.2.1:
 
-Size of `scnlib` shared library (`.so`): 20M
+Size of `scnlib` shared library (`.so`): 20.0 MiB
 
 | Method         | Code + data |
 |:---------------|------------:|

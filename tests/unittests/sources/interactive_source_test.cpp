@@ -113,7 +113,8 @@ struct istream_view_source {
 #endif  // SCN_TEST_HAS_ISTREAM_VIEW
 #endif  // !SCN_DISABLE_IOSTREAM
 
-// An input-only range that reads a unit in `operator++`
+// An input-only range that reads a unit in `operator*`
+// and in the comparison with the end
 template <typename CharT>
 struct lazy_view_source {
     using char_type = CharT;
@@ -128,8 +129,8 @@ struct lazy_view_source {
     }
 };
 
-// An input-only range that also reads a unit when `begin()` creates the
-// iterator
+// An input-only range that reads a unit when `begin()` creates the iterator,
+// and in `operator++`
 template <typename CharT>
 struct eager_view_source {
     using char_type = CharT;

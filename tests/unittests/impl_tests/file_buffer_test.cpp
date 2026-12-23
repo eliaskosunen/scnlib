@@ -73,7 +73,7 @@ protected:
     void open(bool fail_with_error)
     {
         m_state.fail_with_error = fail_with_error;
-        // Only the read callback is set: no writing, seeking or closing
+        // Only the read callback is set: no writing, seeking, or closing
         cookie_io_functions_t functions{read_with_interruption, nullptr,
                                         nullptr, nullptr};
         m_handle = ::fopencookie(&m_state, "r", functions);

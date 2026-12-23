@@ -6526,6 +6526,8 @@ SCN_PUBLIC locked_stdin_file stdin_file();
  * as a `locked_stdin_file` or a `scan_file`, or as a `FILE*`.
  * The running scan isn't affected, and `scn::prompt` doesn't write
  * its message.
+ * With `SCN_USE_EXCEPTIONS=OFF`, this isn't detected if either scan is from
+ * `stdin` as a `FILE*` or a separate `scn::scan_file`.
  *
  * Deadlocks: `scn::input` takes this mutex first,
  * and then the `FILE` lock of `stdin` (see `flockfile`).
@@ -6578,7 +6580,8 @@ public:
     locked_stdin_file& operator=(const locked_stdin_file&) = delete;
 
     /// `false` if `*this` is empty: moved-from, or returned by
-    /// `scn::stdin_file()` inside another scan of `stdin`
+    /// `scn::stdin_file()` inside a scan of `stdin` as a `FILE*` or a separate
+    /// `scn::scan_file`
     explicit operator bool() const noexcept
     {
         return m_file != nullptr;
@@ -8253,8 +8256,8 @@ constexpr auto make_value(T& value)
 template <typename... Args>
 constexpr bool check_scan_arg_types()
 {
-    // A reference, an array, or a const or volatile type would also fail the
-    // checks below, with messages that don't name the problem, so it's reported
+    // A reference, an array, or a const or volatile type would also fail later
+    // checks, with messages that don't name the problem, so it's reported
     // alone. The result is `false` for such a type, so that the check of the
     // format string can be skipped.
     constexpr bool has_reference =

@@ -60,6 +60,7 @@ public:
     range_source(range_source&&) = delete;
     range_source& operator=(const range_source&) = delete;
     range_source& operator=(range_source&&) = delete;
+    ~range_source() = default;
 
     bool ok() const
     {
@@ -131,6 +132,7 @@ public:
     wrapper_source(wrapper_source&&) = delete;
     wrapper_source& operator=(const wrapper_source&) = delete;
     wrapper_source& operator=(wrapper_source&&) = delete;
+    ~wrapper_source() = default;
 
     bool ok() const
     {
@@ -233,7 +235,8 @@ struct forward_list_source
     static constexpr const char* name = "forward_list";
 };
 
-// An input-only range that reads a unit in `operator++`
+// An input-only range that reads a unit in `operator*`
+// and in the comparison with the end
 struct lazy_view_source
     : range_source<tripwire_view_storage<scn::test::lazy_tripwire_view>> {
     using range_source::range_source;
@@ -241,8 +244,8 @@ struct lazy_view_source
     static constexpr bool single_pass = true;
 };
 
-// An input-only range that also reads a unit when `begin()` creates the
-// iterator
+// An input-only range that reads a unit when `begin()` creates the iterator,
+// and in `operator++`
 struct eager_view_source
     : range_source<tripwire_view_storage<scn::test::eager_tripwire_view>> {
     using range_source::range_source;

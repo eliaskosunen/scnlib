@@ -97,7 +97,7 @@ protected:
     std::size_t m_putbacks_in_a_row{0};
 };
 
-// Adds `tell`, `seek_back` and `seek_to` to a mock file.
+// Adds `tell`, `seek_back`, and `seek_to` to a mock file.
 // `Derived` provides `logical_position`, the number of characters consumed from
 // the file, and `set_logical_position`.
 template <typename Derived>

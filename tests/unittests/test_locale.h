@@ -59,9 +59,9 @@ private:
 };
 
 // The classic locale with a `numpunct` facet using the given grouping and
-// separators. With the default arguments, digits aren't grouped.
+// separators
 template <typename CharT>
-std::locale make_numpunct_locale(std::string grouping = {},
+std::locale make_numpunct_locale(std::string grouping,
                                  CharT thousands_sep = CharT{','},
                                  CharT decimal_point = CharT{'.'})
 {

@@ -22,8 +22,6 @@
 #include <scn/istream.h>
 #include <scn/scan.h>
 
-#include <cstdio>
-#include <deque>
 #include <locale>
 #include <sstream>
 
@@ -574,8 +572,13 @@ TEST(CustomTypeTest, DelegatingFromInputRangeLeavesNothingBehind)
 // so the next scan reads only what was left in the buffer
 TEST(CustomTypeTest, ChainedScansFromInputRange)
 {
-    auto input = scn::ranges::views::to_input(std::string_view{"1e+x"});
-    auto number = scn::scan<double>(input, "{}");
+    auto input = scn::ranges::views::to_input(std::string_view{"5 1e+x"});
+    auto integer = scn::scan<int>(input, "{}");
+    ASSERT_THAT(integer, Succeeded());
+    EXPECT_EQ(integer->value(), 5);
+
+    auto after_integer = std::move(integer->range());
+    auto number = scn::scan<double>(after_integer, "{}");
     ASSERT_THAT(number, Succeeded());
     EXPECT_EQ(number->value(), 1.0);
 

@@ -225,7 +225,7 @@ TEST(StreambufTest, StreambufExceptionFromBulkReadIsSourceError)
 }
 
 // The scan ends on the peeked character, which syncing consumes from the
-// stream. An exception from that keeps the characters in the source.
+// stream. An exception from that keeps the character in the stream.
 TEST(StreambufTest, StreambufExceptionWhileSyncingKeepsCharacters)
 {
     throwing_streambuf buf{"x rest", 0};

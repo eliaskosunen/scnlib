@@ -215,29 +215,34 @@ void test_strtod_ignores_rounding_mode()
 #else   // SCN_DISABLE_STRTOD
     using traits = scn::impl::float_conversion::convert_strtod_traits;
     if constexpr (traits::enabled<CharT, FloatT>) {
-        const auto convert = [](std::string_view narrow_source) {
+        const auto convert =
+            [](std::string_view narrow_source) -> std::optional<FloatT> {
             const auto source = widen<CharT>(narrow_source);
             FloatT value{};
             bool can_fallback = true;
             auto result = traits::convert(
                 std::basic_string_view<CharT>{source}, value,
                 scn::impl::float_conversion::kind_type::decimal, can_fallback);
-            EXPECT_TRUE(result) << narrow_source;
+            if (!result) {
+                return std::nullopt;
+            }
             return value;
         };
 
         const rounding_mode_guard guard;
         ASSERT_EQ(std::fesetround(FE_TONEAREST), 0);
-        const FloatT tenth = convert("0.1");
-        const FloatT large = convert("1e23");
+        const auto tenth = convert("0.1");
+        ASSERT_TRUE(tenth);
+        const auto large = convert("1e23");
+        ASSERT_TRUE(large);
 
         const auto check_ignores_mode = [&](int mode) {
             if (std::fesetround(mode) != 0) {
                 return testing::AssertionFailure()
                        << "fesetround failed for mode " << mode;
             }
-            const FloatT tenth_in_mode = convert("0.1");
-            const FloatT large_in_mode = convert("1e23");
+            const auto tenth_in_mode = convert("0.1");
+            const auto large_in_mode = convert("1e23");
             const int mode_after = std::fegetround();
 
             if (mode_after != mode) {

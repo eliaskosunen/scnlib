@@ -424,29 +424,6 @@ enum class nested_action {
     raw_file,
 };
 
-const char* name(nested_action action)
-{
-    switch (action) {
-        case nested_action::input:
-            return "input";
-        case nested_action::prompt:
-            return "prompt";
-        case nested_action::scan_locked:
-            return "scan_locked";
-        case nested_action::scan_file:
-            return "scan_file";
-        case nested_action::raw_file:
-            return "raw_file";
-
-            SCN_CLANG_PUSH
-            SCN_CLANG_IGNORE("-Wcovered-switch-default")
-        default:
-            SCN_UNREACHABLE;
-            SCN_CLANG_POP
-    }
-    SCN_UNREACHABLE;
-}
-
 struct nested_state {
     nested_action action{nested_action::input};
     bool ran{false};
@@ -520,25 +497,6 @@ enum class outer_kind {
     raw_file,
 };
 
-const char* name(outer_kind kind)
-{
-    switch (kind) {
-        case outer_kind::input:
-            return "input";
-        case outer_kind::locked:
-            return "locked";
-        case outer_kind::raw_file:
-            return "raw_file";
-
-            SCN_CLANG_PUSH
-            SCN_CLANG_IGNORE("-Wcovered-switch-default")
-        default:
-            SCN_UNREACHABLE;
-            SCN_CLANG_POP
-    }
-    SCN_UNREACHABLE;
-}
-
 // Scans "{} {} {}" from stdin as `kind`, where the second field runs the nested
 // action. Returns the error of the nested scan, if it failed.
 std::optional<scn::scan_error::code_t> run_nested(outer_kind kind,
@@ -585,8 +543,6 @@ testing::AssertionResult StdinFile::check_nested_scan_refused(
     outer_kind kind,
     nested_action action)
 {
-    SCOPED_TRACE(testing::Message()
-                 << "outer " << name(kind) << ", nested " << name(action));
     feed("1 2 3");
     if (HasFatalFailure()) {
         return testing::AssertionFailure() << "Feeding stdin failed";

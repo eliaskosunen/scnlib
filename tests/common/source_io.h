@@ -17,7 +17,7 @@
 
 // Helpers for the tests and fuzzers that read from `FILE*`s, streams,
 // and pipes. Free of gtest, so the fuzzers can use them: failures are reported
-// with a null handle, an empty path, or `false`, and the callers check.
+// with a null handle or `false`, and the callers check.
 
 #pragma once
 

@@ -40,6 +40,7 @@ template <typename T>
 struct wrapped {
     T value{};
 };
+
 // Scans a word, and then throws an exception from the scanner
 struct thrower {};
 

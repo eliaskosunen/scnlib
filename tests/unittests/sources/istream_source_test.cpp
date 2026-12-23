@@ -375,9 +375,9 @@ TEST(IstreamSourceTest, Spanstream)
 }
 #endif
 
-// With the Microsoft standard library, a `std::basic_filebuf` opened for
-// writing only can't be told apart from an empty one, so the error is the end
-// of input. MinGW uses libstdc++, where the two can be told apart.
+// With the Microsoft standard library, and with libc++ on Windows, a
+// `std::basic_filebuf` opened for writing only can't be told apart from an
+// empty one, so the error is the end of input.
 constexpr scn::scan_error::code_t write_only_filebuf_error =
 #if SCN_WINDOWS && !SCN_STDLIB_GLIBCXX
     scn::scan_error::end_of_input;

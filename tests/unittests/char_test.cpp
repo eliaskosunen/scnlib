@@ -20,7 +20,6 @@
 #include <scn/scan.h>
 #include <scn/xchar.h>
 
-#include <string>
 #include <string_view>
 
 namespace {
@@ -142,6 +141,7 @@ TEST(CharTest, WcharScannerSubclassFromNarrowWithIntegerPresentation)
     EXPECT_TRUE(check_format_rejected<wchar_wrapper>("a", "{}"));
     EXPECT_TRUE(check_format_rejected<wchar_wrapper>("a", "{:c}"));
 }
+
 TEST(CharTest, CharWithWhitespace)
 {
     auto result = scn::scan<char, char>("a b", "{} {}");

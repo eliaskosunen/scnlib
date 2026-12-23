@@ -53,8 +53,8 @@ struct input_views {
     std::wstring wide_copied;
     // The bytes copied as they are into a buffer of `wchar_t`
     std::wstring wide_reinterpreted;
-    // `narrow` transcoded to UTF-16 or UTF-32, whichever `wchar_t` uses.
-    // Empty if `narrow` is invalid UTF-8.
+    // `narrow` transcoded to UTF-16 or UTF-32, whichever `wchar_t` uses,
+    // with U+FFFD for invalid UTF-8
     std::wstring wide_transcoded;
 };
 

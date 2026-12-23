@@ -2,7 +2,7 @@
 #   name: the fuzzer is built from <name>_fuzz.cpp as scn_fuzz_<name>
 #   data: the name of its dictionary (dictionaries/<data>.txt) and seed corpus
 #         (seed-corpora/<data>/), or - if it has neither
-# CMake and .clusterfuzzlite/build.sh both read this file.
+# CMake, .clusterfuzzlite/build.sh, and run-fuzz.sh read this file.
 int             int
 float           float
 float_roundtrip -

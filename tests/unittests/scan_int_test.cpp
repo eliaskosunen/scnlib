@@ -243,6 +243,7 @@ TEST(ScanIntTest, AutoDetectedBase)
     EXPECT_THAT(result->range(), IsEmptyRange());
     EXPECT_EQ(result->value(), 16);
 }
+
 testing::AssertionResult check_invalid_base(int base)
 {
     return check_that(scn::scan_int<int>("1", base),
@@ -408,9 +409,16 @@ TEST(IntegerOverflowTest, WrappingRepros)
                 FailedWith(scn::scan_error::value_positive_overflow));
 }
 
-void check_narrower_limits(int base)
+class IntegerNarrowerLimitsTest : public testing::TestWithParam<int> {};
+
+INSTANTIATE_TEST_SUITE_P(Bases,
+                         IntegerNarrowerLimitsTest,
+                         testing::Values(3, 10, 36),
+                         testing::PrintToStringParamName());
+
+TEST_P(IntegerNarrowerLimitsTest, Limits)
 {
-    SCOPED_TRACE(testing::Message() << "Base " << base);
+    const int base = GetParam();
     const auto format = "{:r" + std::to_string(base) + "}";
 
     check_scan_succeeds<std::uint32_t>(to_base(0xffffffff, base), format,
@@ -431,12 +439,5 @@ void check_narrower_limits(int base)
                                       std::numeric_limits<std::int16_t>::min());
     check_scan_fails<std::int16_t>("-" + to_base(32769, base), format,
                                    scn::scan_error::value_negative_overflow);
-}
-
-TEST(IntegerOverflowTest, NarrowerTypeLimits)
-{
-    check_narrower_limits(3);
-    check_narrower_limits(10);
-    check_narrower_limits(36);
 }
 }  // namespace
