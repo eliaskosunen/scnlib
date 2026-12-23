@@ -52,6 +52,12 @@ function(add_module_library target)
     target_compile_features(${target} PUBLIC cxx_std_20)
     set_target_properties(${target} PROPERTIES LINKER_LANGUAGE CXX)
 
+    # Importers don't get SCN_DISABLE_EXCEPTIONS_FLAGS, and clang rejects
+    # importing a module file built with a different exception setting
+    set(private_flags ${SCN_LIBRARY_PRIVATE_FLAGS})
+    list(REMOVE_ITEM private_flags ${SCN_DISABLE_EXCEPTIONS_FLAGS})
+    target_compile_options(${target} PRIVATE ${private_flags})
+
     if(SCN_USE_CMAKE_MODULES)
         target_sources(
             ${target}
@@ -85,11 +91,6 @@ function(add_module_library target)
             PREPEND "-D"
             OUTPUT_VARIABLE definition_flags
         )
-        # Importers don't get SCN_DISABLE_EXCEPTIONS_FLAGS, and clang rejects
-        # importing a module file built with a different exception setting
-        set(private_flags ${SCN_LIBRARY_PRIVATE_FLAGS})
-        list(REMOVE_ITEM private_flags ${SCN_DISABLE_EXCEPTIONS_FLAGS})
-
         set(pcms)
         foreach(src ${sources})
             get_filename_component(pcm_name ${src} NAME_WE)
