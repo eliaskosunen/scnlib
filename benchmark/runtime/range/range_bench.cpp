@@ -131,12 +131,17 @@ struct istream_source {
 #endif  // SCN_BENCH_HAS_STD_RANGES && !SCN_DISABLE_IOSTREAM
 
 #if SCN_BENCH_HAS_GENERATOR
+// GCC before 15 gives false -Wswitch-default warnings for coroutines
+// (GCC bug 109867)
+SCN_GCC_PUSH
+SCN_GCC_IGNORE("-Wswitch-default")
 std::generator<char> generate(const std::string& text)
 {
     for (char ch : text) {
         co_yield ch;
     }
 }
+SCN_GCC_POP
 
 struct generator_source {
     explicit generator_source(const std::string& t) : text(t) {}

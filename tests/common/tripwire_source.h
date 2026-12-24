@@ -355,6 +355,10 @@ private:
 };
 
 #if SCN_TEST_HAS_GENERATOR
+// GCC before 15 gives false -Wswitch-default warnings for coroutines
+// (GCC bug 109867)
+SCN_GCC_PUSH
+SCN_GCC_IGNORE("-Wswitch-default")
 // A generator that reads a unit from the state each time it is resumed, so it
 // reads eagerly like `eager_tripwire_view`.
 template <typename CharT>
@@ -369,6 +373,7 @@ std::generator<CharT> tripwire_generator(tripwire_state<CharT>& state)
         ++state.position;
     }
 }
+SCN_GCC_POP
 #endif  // SCN_TEST_HAS_GENERATOR
 
 }  // namespace scn::test
