@@ -94,7 +94,7 @@ struct to_input_source {
 
 #if SCN_BENCH_HAS_STD_RANGES
 struct always_true {
-    bool operator()(char) const
+    bool operator()(char) const noexcept
     {
         return true;
     }
