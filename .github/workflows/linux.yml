@@ -1076,6 +1076,7 @@ jobs:
 
       - name: Install ccache
         run: |
+          sudo apt-get update
           ${APT_INSTALL} ccache
 
       - name: Install ICU
