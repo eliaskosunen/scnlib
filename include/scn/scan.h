@@ -9519,21 +9519,15 @@ public:
         source_tag_type<Source>,
         std::basic_string_view<CharT> format_str,
         int num_args,
-        const arg_type* types,
         int next_arg_id = 0)
         : base(source_tag<Source>, format_str, next_arg_id),
-          m_num_args(num_args),
-          m_types(types)
+          m_num_args(num_args)
     {
     }
 
     SCN_NODISCARD constexpr int get_num_args() const
     {
         return m_num_args;
-    }
-    SCN_NODISCARD constexpr arg_type get_arg_type(std::size_t id) const
-    {
-        return m_types[id];
     }
 
     SCN_GCC_PUSH
@@ -9559,7 +9553,6 @@ public:
 
 private:
     int m_num_args;
-    const arg_type* m_types;
 
     SCN_GCC_POP  // -Wsign-conversion
 };
@@ -10560,7 +10553,7 @@ constexpr const CharT* parse_replacement_field(const CharT* begin,
     return begin + 1;
 }
 
-template <bool IsConstexpr, typename CharT, typename Handler>
+template <typename CharT, typename Handler>
 constexpr void parse_format_string_impl(std::basic_string_view<CharT> format,
                                         Handler&& handler)
 {
@@ -10594,12 +10587,12 @@ constexpr void parse_format_string_impl(std::basic_string_view<CharT> format,
     handler.on_literal_text(begin, end);
 }
 
-template <bool IsConstexpr, typename CharT, typename Handler>
+template <typename CharT, typename Handler>
 constexpr scan_expected<void> parse_format_string(
     std::basic_string_view<CharT> format,
     Handler&& handler)
 {
-    parse_format_string_impl<IsConstexpr>(format, handler);
+    parse_format_string_impl(format, handler);
     handler.check_args_exhausted();
     return handler.get_error();
 }
@@ -11549,7 +11542,7 @@ public:
 
     explicit constexpr format_string_checker(
         std::basic_string_view<CharT> format_str)
-        : m_parse_context(source_tag<Source>, format_str, num_args, m_types),
+        : m_parse_context(source_tag<Source>, format_str, num_args),
           m_parse_funcs{&parse_format_specs<Args,
                                             default_context<CharT>,
                                             parse_context_type>...},
@@ -11697,8 +11690,7 @@ constexpr auto check_format_string(Str format_str)
     SCN_GCC_POP
 
     using checker = format_string_checker<char_type, Source, Args...>;
-    constexpr bool invalid_format =
-        (parse_format_string<true>(s, checker(s)), true);
+    constexpr bool invalid_format = (parse_format_string(s, checker(s)), true);
     SCN_UNUSED(invalid_format);
 }
 
@@ -11758,8 +11750,7 @@ public:
 #if SCN_HAS_CONSTEVAL
             using checker =
                 detail::format_string_checker<CharT, Source, Args...>;
-            const auto e =
-                detail::parse_format_string<true>(m_str, checker(m_str));
+            const auto e = detail::parse_format_string(m_str, checker(m_str));
             SCN_UNUSED(e);
 #else
             detail::check_format_string<Source, Args...>(s);

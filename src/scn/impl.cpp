@@ -2373,36 +2373,6 @@ auto get_arg(Context& ctx, ID id, Handler& handler)
     return arg;
 }
 
-struct auto_id {};
-
-template <typename Context>
-class specs_handler : public detail::specs_setter {
-public:
-    using char_type = typename Context::char_type;
-
-    constexpr specs_handler(detail::format_specs& specs,
-                            basic_scan_parse_context<char_type>& parse_ctx,
-                            Context& ctx)
-        : detail::specs_setter(specs), m_parse_ctx(parse_ctx), m_ctx(ctx)
-    {
-    }
-
-private:
-    constexpr auto get_arg(auto_id)
-    {
-        return get_arg(m_ctx, m_parse_ctx.next_arg_id(), *this);
-    }
-
-    constexpr auto get_arg(std::size_t arg_id)
-    {
-        m_parse_ctx.check_arg_id(arg_id);
-        return get_arg(m_ctx, arg_id, *this);
-    }
-
-    basic_scan_parse_context<char_type>& m_parse_ctx;
-    Context& m_ctx;
-};
-
 struct format_handler_base {
     format_handler_base(std::size_t argcount) : args_count(argcount)
     {
@@ -2712,9 +2682,8 @@ struct format_handler : format_handler_base {
         }
 
         auto specs = detail::format_specs{};
-        detail::specs_checker<specs_handler<context_type>> handler{
-            specs_handler<context_type>{specs, parse_ctx, get_ctx()},
-            detail::get_arg_type(arg)};
+        detail::specs_checker<detail::specs_setter> handler{
+            detail::specs_setter{specs}, detail::get_arg_type(arg)};
 
         begin = detail::parse_format_specs(begin, end, handler);
         if (auto e = handler.get_error(); SCN_UNLIKELY(!e)) {
@@ -2755,7 +2724,7 @@ scan_expected<std::ptrdiff_t> vscan_parse_format_string(
     Handler& handler)
 {
     const auto beg = handler.get_ctx().begin();
-    detail::parse_format_string<false>(format, handler);
+    detail::parse_format_string(format, handler);
     if (auto err = handler.get_error(); SCN_UNLIKELY(!err)) {
         return unexpected(err.error());
     }
