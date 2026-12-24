@@ -1250,6 +1250,8 @@ static_assert("\u00A7"[1] == '\xA7',
 
 #define SCN_UNUSED(x) (void)sizeof(x)
 
+#include <cassert>
+
 // SCN_ASSERT
 // Not an assumption in release builds. Making it an assumption showed no
 // measurable speedup, and a violated condition would be undefined behavior.
