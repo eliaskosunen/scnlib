@@ -100,10 +100,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      # Homebrew has no prebuilt packages for Intel macs, and building ccache and
+      # its dependencies from source takes hours
       - name: Create Build Environment
         run: |
           mkdir ${{ runner.workspace }}/build
-          brew install --overwrite ccache
+          curl -fsSL https://github.com/ccache/ccache/releases/download/v4.14.4/ccache-4.14.4-darwin.tar.gz \
+          | tar xz -C ${{ runner.temp }}
+          echo "${{ runner.temp }}/ccache-4.14.4-darwin" >> $GITHUB_PATH
 
       - name: Setup Homebrew clang
         if: ${{ matrix.cxx == 'brew-clang++' }}
