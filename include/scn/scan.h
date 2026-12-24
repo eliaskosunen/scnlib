@@ -53,10 +53,6 @@ SCN_BEGIN_NAMESPACE
 
 namespace detail {
 
-template <typename T>
-using integer_type_for_char =
-    std::conditional_t<std::is_signed_v<T>, int, unsigned>;
-
 template <typename T, template <typename...> class Templ>
 struct is_specialization_of_impl : std::false_type {};
 template <typename... T, template <typename...> class Templ>
@@ -81,11 +77,7 @@ using mp_identity_t = typename mp_identity<T>::type;
 template <bool B>
 using mp_bool = std::integral_constant<bool, B>;
 template <typename T>
-using mp_to_bool = mp_bool<static_cast<bool>(T::value)>;
-template <typename T>
 using mp_not = mp_bool<!T::value>;
-template <auto A>
-using mp_value = std::integral_constant<decltype(A), A>;
 
 template <bool C, typename T, typename... E>
 struct mp_if_c_impl;
@@ -138,34 +130,17 @@ struct mp_eval_if_c_impl<true, T, F, U...> {
 template <class T, template <class...> class F, class... U>
 struct mp_eval_if_c_impl<false, T, F, U...> : mp_defer<F, U...> {};
 
-template <bool C, class T, template <class...> class F, class... U>
-using mp_eval_if_c = typename mp_eval_if_c_impl<C, T, F, U...>::type;
 template <class C, class T, template <class...> class F, class... U>
 using mp_eval_if =
     typename mp_eval_if_c_impl<static_cast<bool>(C::value), T, F, U...>::type;
-template <class C, class T, class Q, class... U>
-using mp_eval_if_q = typename mp_eval_if_c_impl<static_cast<bool>(C::value),
-                                                T,
-                                                Q::template fn,
-                                                U...>::type;
 
 // mp_eval_if_not
 template <class C, class T, template <class...> class F, class... U>
 using mp_eval_if_not = mp_eval_if<mp_not<C>, T, F, U...>;
-template <class C, class T, class Q, class... U>
-using mp_eval_if_not_q = mp_eval_if<mp_not<C>, T, Q::template fn, U...>;
 
 // mp_eval_or
 template <class T, template <class...> class F, class... U>
 using mp_eval_or = mp_eval_if_not<mp_valid<F, U...>, T, F, U...>;
-template <class T, class Q, class... U>
-using mp_eval_or_q = mp_eval_or<T, Q::template fn, U...>;
-
-// mp_valid_and_true
-template <template <class...> class F, class... T>
-using mp_valid_and_true = mp_eval_or<std::false_type, F, T...>;
-template <class Q, class... T>
-using mp_valid_and_true_q = mp_valid_and_true<Q::template fn, T...>;
 
 // extension
 template <template <typename...> class F, typename... T>
@@ -1015,9 +990,6 @@ private:
     alignas(required_alignment) unsigned char m_memory[required_size];
     bool m_has_value;
 };
-
-template <typename T, typename U>
-using is_void_or = std::conditional_t<std::is_void_v<T>, std::true_type, U>;
 
 /*
  * Like the reinit-expected operation of `std::expected`'s assignment
@@ -2682,20 +2654,6 @@ using iterator_category_t = typename iterator_category<T>::type;
 
 namespace detail {
 
-template <typename T, typename = void>
-struct legacy_iterator_category : iterator_category<T> {};
-
-template <typename T>
-struct legacy_iterator_category<
-    T,
-    std::enable_if_t<
-        std::is_same_v<iterator_category_t<T>, contiguous_iterator_tag>>> {
-    using type = random_access_iterator_tag;
-};
-
-template <typename T>
-using legacy_iterator_category_t = typename legacy_iterator_category<T>::type;
-
 // ITER_CONCEPT
 //
 // ITER_TRAITS(I) is `I` if `std::iterator_traits<I>` is the primary template,
@@ -2830,9 +2788,6 @@ inline constexpr bool writable =
     detail::requires_<detail::writable_concept, Out, T>;
 
 namespace detail {
-
-template <typename T>
-inline constexpr bool is_integer_like = std::is_integral_v<T>;
 
 template <typename T>
 inline constexpr bool is_signed_integer_like =
@@ -5137,8 +5092,6 @@ using pair_concat_iterator_storage =
             pair_concat_iterator_copyable_storage<FirstIt, SecondIt>,
             pair_concat_iterator_noncopyable_storage<FirstIt, SecondIt>>;
 
-struct pair_concat_access;
-
 }  // namespace detail
 
 template <typename First, typename Second>
@@ -5150,8 +5103,6 @@ class pair_concat_view : view_interface<pair_concat_view<First, Second>> {
     static_assert(std::is_same_v<range_value_t<First>, range_value_t<Second>>);
     static_assert(
         std::is_same_v<range_difference_t<First>, range_difference_t<Second>>);
-
-    friend struct pair_concat_access;
 
     template <typename R>
     using const_iterator_t =
@@ -5175,18 +5126,12 @@ class pair_concat_view : view_interface<pair_concat_view<First, Second>> {
         static_assert(std::is_same_v<iter_difference_t<first_iterator>,
                                      iter_difference_t<second_iterator>>);
 
-        friend struct pair_concat_access;
-
-        template <std::size_t N>
         void _satisfy()
         {
             SCN_EXPECT(m_parent);
-            if constexpr (N == 0) {
-                if (base::_get_first() == ranges::end(m_parent->m_first)) {
-                    base::_destroy();
-                    base::_make_second(ranges::begin(m_parent->m_second));
-                    _satisfy<N + 1>();
-                }
+            if (base::_get_first() == ranges::end(m_parent->m_first)) {
+                base::_destroy();
+                base::_make_second(ranges::begin(m_parent->m_second));
             }
         }
 
@@ -5225,14 +5170,6 @@ class pair_concat_view : view_interface<pair_concat_view<First, Second>> {
         using base::_get_second;
         using base::_is_first;
 
-        iterator& _until_second()
-        {
-            while (_is_first()) {
-                operator++();
-            }
-            return *this;
-        }
-
         value_type operator*() const
         {
             if (_is_first()) {
@@ -5247,11 +5184,10 @@ class pair_concat_view : view_interface<pair_concat_view<First, Second>> {
         {
             if (_is_first()) {
                 ++_get_first();
-                _satisfy<0>();
+                _satisfy();
             }
             else {
                 ++_get_second();
-                _satisfy<1>();
             }
             return *this;
         }
@@ -5352,7 +5288,7 @@ public:
     {
         auto it = iterator<false>{detail::pair_concat_first_tag{}, this,
                                   ranges::begin(m_first)};
-        it.template _satisfy<0>();
+        it._satisfy();
         return it;
     }
 
@@ -5366,7 +5302,7 @@ public:
     {
         auto it = iterator<true>{detail::pair_concat_first_tag{}, this,
                                  ranges::begin(m_first)};
-        it.template _satisfy<0>();
+        it._satisfy();
         return it;
     }
 
@@ -5447,31 +5383,7 @@ private:
 static_assert(
     input_range<pair_concat_view<std::string_view, std::string_view>>);
 
-template <typename First, typename Second>
-pair_concat_view(First&&, Second&&)
-    -> pair_concat_view<views::all_t<First>, views::all_t<Second>>;
-
 namespace detail {
-struct pair_concat_access {
-    template <typename First, typename Second>
-    static First& get_first(pair_concat_view<First, Second>& v)
-    {
-        return v.m_first;
-    }
-
-    template <typename Iterator>
-    static bool is_iterator_first(const Iterator& it)
-    {
-        return it._is_first();
-    }
-
-    template <typename Iterator>
-    static decltype(auto) get_iterator_first(Iterator& it)
-    {
-        return it._get_first();
-    }
-};
-
 // The rest of an input-only range after a scan, returned by `range()` of the
 // result.
 //
@@ -5520,35 +5432,6 @@ private:
 template <typename V>
 inline constexpr bool enable_borrowed_range<detail::input_drop_view<V>> =
     enable_borrowed_range<V>;
-
-namespace views {
-
-namespace pair_concat_ {
-struct fn {
-    template <typename T,
-              std::enable_if_t<input_range<T> && viewable_range<T>>* = nullptr>
-    auto operator()(T&& t) const noexcept(noexcept(views::all(SCN_FWD(t))))
-        -> decltype(views::all(SCN_FWD(t)))
-    {
-        return views::all(SCN_FWD(t));
-    }
-
-    template <
-        typename F,
-        typename S,
-        std::enable_if_t<viewable_range<F> && viewable_range<S>>* = nullptr>
-    auto operator()(F&& f, S&& s) const
-        noexcept(noexcept(pair_concat_view(SCN_FWD(f), SCN_FWD(s))))
-            -> decltype(pair_concat_view(SCN_FWD(f), SCN_FWD(s)))
-    {
-        return pair_concat_view(SCN_FWD(f), SCN_FWD(s));
-    }
-};
-}  // namespace pair_concat_
-
-inline constexpr auto pair_concat = pair_concat_::fn{};
-
-}  // namespace views
 
 }  // namespace ranges
 
@@ -5625,53 +5508,12 @@ inline constexpr bool
 namespace detail {
 
 /**
- * Implementation of `std::min_element` without including `<algorithm>`
- */
-template <typename It>
-constexpr It min_element(It first, It last)
-{
-    if (first == last) {
-        return last;
-    }
-
-    It smallest = first;
-    ++first;
-    for (; first != last; ++first) {
-        if (*first < *smallest) {
-            smallest = first;
-        }
-    }
-    return smallest;
-}
-
-/**
  * Implementation of `std::min` without including `<algorithm>`
  */
 template <typename T>
 constexpr T min(T a, T b) noexcept
 {
     return (b < a) ? b : a;
-}
-
-template <bool IsConstexpr, typename T, typename Ptr = const T*>
-constexpr Ptr find(Ptr first, Ptr last, T value)
-{
-    for (; first != last; ++first) {
-        if (*first == value) {
-            return first;
-        }
-    }
-    return last;
-}
-
-template <>
-inline const char* find<false, char>(const char* first,
-                                     const char* last,
-                                     char value)
-{
-    auto ptr = static_cast<const char*>(
-        std::memchr(first, value, static_cast<std::size_t>(last - first)));
-    return ptr != nullptr ? ptr : last;
 }
 
 }  // namespace detail
@@ -5969,12 +5811,6 @@ struct is_expected_impl<scan_expected<T>> : std::true_type {};
 
 namespace detail {
 
-template <typename T>
-struct is_string_view : std::false_type {};
-template <typename CharT, typename Traits>
-struct is_string_view<std::basic_string_view<CharT, Traits>> : std::true_type {
-};
-
 // workarounds for MSVC string_view debug iterators
 template <typename CharT>
 constexpr std::basic_string_view<CharT> make_string_view_from_iterators(
@@ -6044,11 +5880,6 @@ constexpr auto make_string_view_iterator_from_pointer(
 /////////////////////////////////////////////////////////////////
 // Lightweight Unicode facilities
 /////////////////////////////////////////////////////////////////
-
-constexpr inline bool is_ascii_code_point(char32_t cp)
-{
-    return cp <= 0x7f;
-}
 
 inline constexpr char utf8_code_point_lengths[] =
     "\1\1\1\1\1\1\1\1"  // highest bit is 0 -> single-byte
@@ -6765,12 +6596,6 @@ protected:
     basic_scan_buffer(non_contiguous_tag,
                       std::basic_string_view<char_type> sv = {}) noexcept
         : m_current_view(sv), m_is_contiguous(false)
-    {
-    }
-
-    basic_scan_buffer(bool is_contiguous,
-                      std::basic_string_view<char_type> sv) noexcept
-        : m_current_view(sv), m_is_contiguous(is_contiguous)
     {
     }
 
@@ -8088,19 +7913,6 @@ struct arg_mapper {
     }
 
 #if !SCN_DISABLE_REGEX
-    // regex_matches treated as a custom type, not packed,
-    // to save bits in the packed value,
-    // and since regex reading isn't fast anyway
-    template <typename T, typename Context>
-    static auto map(basic_regex_matches<char_type>& val)
-    {
-        if constexpr (is_type_disabled<char_type>) {
-            return unscannable_disabled{val};
-        }
-        else {
-            return custom_wrapper<T, Context>{val};
-        }
-    }
     static unscannable_char map(basic_regex_matches<other_char_type>&)
     {
         return {};
@@ -8879,29 +8691,6 @@ protected:
 /////////////////////////////////////////////////////////////////
 
 namespace detail {
-
-template <class T, class U>
-constexpr auto&& forward_like(U&& x) noexcept
-{
-    constexpr bool is_adding_const =
-        std::is_const_v<std::remove_reference_t<T>>;
-    if constexpr (std::is_lvalue_reference_v<T&&>) {
-        if constexpr (is_adding_const) {
-            return static_cast<std::add_const_t<U>&>(x);
-        }
-        else {
-            return static_cast<U&>(x);
-        }
-    }
-    else {
-        if constexpr (is_adding_const) {
-            return SCN_MOVE(static_cast<std::add_const_t<U>&>(x));
-        }
-        else {
-            return SCN_MOVE(x);
-        }
-    }
-}
 
 struct scan_result_source_access;
 

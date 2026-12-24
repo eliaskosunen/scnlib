@@ -359,10 +359,6 @@ struct tuple_element_scanners<Tuple, CharT, std::index_sequence<Is...>> {
         scanner<remove_cvref_t<std::tuple_element_t<Is, Tuple>>, CharT>...>;
 };
 
-template <typename T>
-struct is_std_pair : std::false_type {};
-template <typename First, typename Second>
-struct is_std_pair<std::pair<First, Second>> : std::true_type {};
 }  // namespace detail
 
 template <typename Tuple, typename CharT>
