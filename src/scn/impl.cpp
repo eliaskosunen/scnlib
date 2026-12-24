@@ -1100,7 +1100,6 @@ float_parts<CharT> parse_float_parts(
     }
 
     SCN_ENSURE(idx == source.size());
-    parts.end = source.end();
     return parts;
 }
 

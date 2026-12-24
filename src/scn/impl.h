@@ -116,9 +116,6 @@ SCN_BEGIN_NAMESPACE
 
 namespace ranges {
 
-template <typename R>
-using const_iterator_t = iterator_t<std::add_const_t<R>>;
-
 // Like std::ranges::distance, utilizing .position if available
 namespace detail::distance_ {
 struct fn {
@@ -506,8 +503,6 @@ int count_trailing_zeroes(T val)
     }
     return ret;
 
-#define SCN_HAS_NATIVE_BITS_IMPL 0
-
 #endif
 }
 
@@ -621,24 +616,9 @@ int count_leading_zeroes(T val)
 }
 #endif
 
-#ifndef SCN_HAS_NATIVE_BITS_IMPL
-#define SCN_HAS_NATIVE_BITS_IMPL 1
-#endif
-
 constexpr std::uint64_t has_zero_byte(std::uint64_t word)
 {
     return (word - 0x0101010101010101ull) & ~word & 0x8080808080808080ull;
-}
-
-constexpr std::uint64_t has_byte_between(std::uint64_t word,
-                                         std::uint8_t a,
-                                         std::uint8_t b)
-{
-    const auto m = static_cast<std::uint64_t>(a) - 1,
-               n = static_cast<std::uint64_t>(b) + 1;
-    return (((~0ull / 255 * (127 + n) - (word & ~0ull / 255 * 127)) & ~word &
-             ((word & ~0ull / 255 * 127) + ~0ull / 255 * (127 - m))) &
-            (~0ull / 255 * 128));
 }
 
 constexpr std::uint64_t has_byte_greater(std::uint64_t word, std::uint8_t n)
@@ -647,25 +627,6 @@ constexpr std::uint64_t has_byte_greater(std::uint64_t word, std::uint8_t n)
     SCN_GCC_IGNORE("-Wsign-conversion")
     return ((word + ~0ull / 255 * (127 - n)) | word) & ~0ull / 255 * 128;
     SCN_GCC_POP
-}
-
-inline std::size_t get_index_of_first_nonmatching_byte(std::uint64_t word)
-{
-    word ^= 0x8080808080808080ull;
-    if (word == 0) {
-        return 8;
-    }
-    return static_cast<std::size_t>(count_trailing_zeroes(word)) / 8;
-}
-
-inline std::size_t get_index_of_first_matching_byte(std::uint64_t word,
-                                                    std::uint64_t pattern)
-{
-    constexpr auto mask = 0x7f7f7f7f7f7f7f7full;
-    auto input = word ^ pattern;
-    auto tmp = (input & mask) + mask;
-    tmp = ~(tmp | input | mask);
-    return static_cast<std::size_t>(count_trailing_zeroes(tmp)) / 8;
 }
 
 constexpr std::uint64_t byteswap(std::uint64_t val)
@@ -1273,10 +1234,6 @@ struct stdio_file_interface_impl<File, default_file_tag>
     {
         return {};
     }
-    static bool is_buffer_readable()
-    {
-        SCN_UNREACHABLE;
-    }
     static void unsafe_advance_n(std::ptrdiff_t)
     {
         SCN_UNREACHABLE;
@@ -1654,41 +1611,6 @@ namespace impl {
 #define SCN_NEED_MS_DEBUG_ITERATOR_WORKAROUND 0
 #endif
 
-template <typename T>
-constexpr bool range_supports_nocopy() noexcept
-{
-#if SCN_NEED_MS_DEBUG_ITERATOR_WORKAROUND
-    return ranges::contiguous_range<T> ||
-           (ranges::random_access_range<T> &&
-            detail::can_make_address_from_iterator<ranges::iterator_t<T>>);
-#else
-    return ranges::contiguous_range<T>;
-#endif
-}
-
-template <typename R>
-constexpr auto range_nocopy_data(const R& r) noexcept
-{
-    static_assert(range_supports_nocopy<R>());
-#if SCN_NEED_MS_DEBUG_ITERATOR_WORKAROUND
-    return detail::to_address(ranges::begin(r));
-#else
-    return ranges::data(r);
-#endif
-}
-
-template <typename R>
-constexpr auto range_nocopy_size(const R& r) noexcept
-{
-    static_assert(range_supports_nocopy<R>());
-#if SCN_NEED_MS_DEBUG_ITERATOR_WORKAROUND
-    return static_cast<std::size_t>(ranges::distance(
-        detail::to_address(r.begin()), detail::to_address(r.end())));
-#else
-    return r.size();
-#endif
-}
-
 template <typename I, typename S>
 SCN_NODISCARD constexpr bool is_range_eof(I begin, S end)
 {
@@ -1739,33 +1661,6 @@ bool is_entire_source_contiguous(Range r)
     }
     else {
         return false;
-    }
-}
-
-template <typename Range>
-std::size_t contiguous_beginning_size(Range r)
-{
-    SCN_UNUSED(r);
-
-    if constexpr (ranges::contiguous_range<Range> &&
-                  ranges::sized_range<Range>) {
-        return r.size();
-    }
-    else if constexpr (std::is_same_v<ranges::iterator_t<Range>,
-                                      typename detail::basic_scan_buffer<
-                                          detail::char_t<Range>>::iterator>) {
-        if constexpr (ranges::common_range<Range>) {
-            auto seg = r.begin().contiguous_segment();
-            auto dist =
-                static_cast<std::size_t>(ranges::distance(r.begin(), r.end()));
-            return std::min(seg.size(), dist);
-        }
-        else {
-            return r.begin().contiguous_segment().size();
-        }
-    }
-    else {
-        return 0;
     }
 }
 
@@ -2151,33 +2046,6 @@ void transcode_valid_to_string(std::basic_string_view<SourceCharT> src,
     SCN_UNREACHABLE;
 }
 
-template <typename CharT>
-constexpr void for_each_code_point(std::basic_string_view<CharT> input,
-                                   function_ref<void(char32_t)> cb)
-{
-    // TODO: Could be optimized by being eager
-    auto it = input.begin();
-    while (it != input.end()) {
-        auto res = get_next_code_point(
-            detail::make_string_view_from_iterators<CharT>(it, input.end()));
-        cb(res.value);
-        it = detail::make_string_view_iterator(input, res.iterator);
-    }
-}
-
-template <typename CharT>
-constexpr void for_each_code_point_valid(std::basic_string_view<CharT> input,
-                                         function_ref<void(char32_t)> cb)
-{
-    auto it = input.begin();
-    while (it != input.end()) {
-        auto res = get_next_code_point_valid(
-            detail::make_string_view_from_iterators<CharT>(it, input.end()));
-        cb(res.value);
-        it = detail::make_string_view_iterator(input, res.iterator);
-    }
-}
-
 /////////////////////////////////////////////////////////////////
 // Field width bounds
 /////////////////////////////////////////////////////////////////
@@ -2460,11 +2328,6 @@ struct string_view_wrapper {
         return false;
     }
 
-    [[noreturn]] string_type get_allocated_string() const
-    {
-        SCN_UNREACHABLE;
-    }
-
     string_view_type sv;
 };
 
@@ -2663,14 +2526,6 @@ extern template auto locale_ref::get() const -> std::locale;
 }  // namespace detail
 
 namespace impl {
-template <typename Facet>
-const Facet& get_facet(detail::locale_ref loc)
-{
-    auto stdloc = loc.get<std::locale>();
-    SCN_EXPECT(std::has_facet<Facet>(stdloc));
-    return std::use_facet<Facet>(stdloc);
-}
-
 template <typename Facet>
 const Facet& get_or_add_facet(std::locale& stdloc)
 {
@@ -3040,62 +2895,6 @@ auto read_while1_code_unit(Range range,
     return it;
 }
 
-template <typename Range, typename CodeUnits>
-auto read_until_code_units(Range range, const CodeUnits& needle)
-    -> ranges::iterator_t<Range>
-{
-    static_assert(ranges::common_range<CodeUnits>);
-
-    if constexpr (ranges::common_range<Range>) {
-        return std::search(range.begin(), range.end(), needle.begin(),
-                           needle.end());
-    }
-    else {
-        auto first = range.begin();
-        while (true) {
-            auto it = first;
-            for (auto needle_it = needle.begin();; ++it, (void)++needle_it) {
-                if (needle_it == needle.end()) {
-                    it = SCN_MOVE(first);
-                    return it;
-                }
-                if (it == range.end()) {
-                    return it;
-                }
-                if (*it != *needle_it) {
-                    break;
-                }
-            }
-            ++first;
-        }
-    }
-}
-
-template <typename Range, typename CodeUnits>
-auto read_while_code_units(Range range, const CodeUnits& needle)
-    -> ranges::iterator_t<Range>
-{
-    static_assert(ranges::common_range<CodeUnits>);
-
-    auto it = range.begin();
-    while (it != range.end()) {
-        auto r = read_exactly_n_code_units(
-            ranges::subrange{it, range.end()},
-            static_cast<std::ptrdiff_t>(needle.size()));
-        if (!r) {
-            return it;
-        }
-        static_assert(
-            std::is_same_v<decltype(it), detail::remove_cvref_t<decltype(*r)>>);
-        if (!std::equal(it, *r, needle.begin())) {
-            return it;
-        }
-        it = *r;
-    }
-    SCN_ENSURE(it == range.end());
-    return it;
-}
-
 template <typename Range>
 auto read_until_code_point(Range range, function_ref<bool(char32_t)> pred)
     -> ranges::iterator_t<Range>
@@ -3232,21 +3031,6 @@ auto read_matching_code_unit(Range range, detail::char_t<Range> ch)
     }
 
     return ranges::next(range.begin());
-}
-
-template <typename Range>
-auto read_matching_code_point(Range range, char32_t cp)
-    -> parse_expected<ranges::iterator_t<Range>>
-{
-    auto val = read_code_point_into(range);
-    if (!val.is_valid()) {
-        return unexpected(parse_error::error);
-    }
-    auto decoded_cp = decode_code_point_exhaustive(val.codepoint);
-    if (SCN_UNLIKELY(cp != decoded_cp)) {
-        return unexpected(parse_error::error);
-    }
-    return val.iterator;
 }
 
 template <typename Range>
@@ -3643,12 +3427,6 @@ auto parse_numeric_sign(Range range)
     }
     return std::pair{it, sign_type::plus_sign};
 }
-
-template <typename CharT>
-class numeric_reader {
-public:
-    contiguous_range_factory<CharT> m_buffer{};
-};
 
 /////////////////////////////////////////////////////////////////
 // Integer reader
@@ -4867,7 +4645,6 @@ struct float_parts {
     std::basic_string_view<CharT> before_radix_point;
     std::basic_string_view<CharT> after_radix_point;
     std::basic_string_view<CharT> exponent;
-    typename std::basic_string_view<CharT>::iterator end;
     bool exponent_positive{true};
 };
 
@@ -6996,7 +6773,6 @@ auto read_regex_matches_impl(std::basic_string_view<CharT> pattern,
             submatches[static_cast<std::size_t>(idx - 1)].name = SCN_MOVE(name);
         }
     }
-    names.clear();
 
     const auto n = static_cast<std::ptrdiff_t>(full_match.size());
     value =
