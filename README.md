@@ -123,13 +123,15 @@ int main() {
 
 ```cpp
 #include <scn/scan.h>
+#include <string>
 #include <vector>
 
 int main() {
     std::vector<int> vec{};
-    auto input = scn::ranges::subrange{"123 456 789"sv};
+    std::string source{"123 456 789"};
+    auto input = scn::ranges::subrange{source};
     
-    while (auto result = scn::scan<int>(input), "{}")) {
+    while (auto result = scn::scan<int>(input, "{}")) {
         vec.push_back(result->value());
         input = result->range();
     }
